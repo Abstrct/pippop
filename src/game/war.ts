@@ -87,13 +87,13 @@ function volley(x: Arm): [number, number][] {
 
 /** The guards that would act for a mark: those awake and still at its side. */
 export function guardsOf(t: OwnedStruct, owner: PlayerState | null): OwnedStruct[] {
-  if (!owner) return [];
+  if (!owner || !owner.online) return [];   // out of juice: nothing of theirs answers or guards
   return (t.defenders || []).map((id) => owner.structs.get(id)).filter((g): g is OwnedStruct => !!g && g.id !== t.id && alive(g) && g.online && !!g.type?.canDefend);
 }
 
 /** Hallows on the mark's isle that lash whoever strikes there (the Thunder Spire). */
 function spiresOver(t: OwnedStruct, owner: PlayerState | null) {
-  if (!owner || t.type?.category !== 'planet') return 0;
+  if (!owner || !owner.online || t.type?.category !== 'planet') return 0;
   let n = 0;
   for (const s of owner.structs.values()) if (alive(s) && s.online && s.type?.planetaryDefenses === 'defensiveCannon' && s.locationId === t.locationId) n++;
   return n;
@@ -109,7 +109,7 @@ export function forecast(a: OwnedStruct, t: OwnedStruct, w: WeaponSystem, theirs
   const guard = guards.find((g) => g.ambit === t.ambit);
   const counterers = x.counterable ? guards.filter((g) => answers(g, a.ambit)) : [];
   const spire = x.counterable ? spiresOver(t, theirs) : 0;
-  const markAnswers = x.counterable && t.online && answers(t, a.ambit) ? counterOf(t, a.ambit) : 0;
+  const markAnswers = x.counterable && t.online && theirs?.online !== false && answers(t, a.ambit) ? counterOf(t, a.ambit) : 0;
   const on = guard || t, ot = on.type!;
   const stone = ot.attackReduction && !x.ap ? ot.attackReduction : 0;
   const net = (rolled: number) => (rolled && stone ? (stone >= rolled ? 1 : rolled - stone) : rolled);

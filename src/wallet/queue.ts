@@ -48,6 +48,8 @@ export interface TxJob {
   height?: number;
   gasUsed?: number;
   error?: string;
+  /** The chain's own words for a refusal. */
+  log?: string;
   code?: number;
   createdAt: number;
   updatedAt: number;
@@ -270,7 +272,7 @@ class TxQueue {
     const earlier = this.jobs.slice(0, this.jobs.indexOf(j));
     if (earlier.some((x) => x.account === j.account && x.status === 'signing')) return 'signing';
     const sent = this.sentAt.get(j.account);
-    // Without a live height (socket down) a block is about 6 s; wait that long instead.
+    // Without a live height (socket down), wait long enough for a block to have come.
     if (sent && sent.n >= PER_BLOCK && (live.height ? sent.height >= live.height : Date.now() - sent.at < 7000)) return 'next bell';
     if (j.lane === 'action') {
       if (earlier.some((x) => x.account === j.account && x.lane === 'action' && ['queued', 'waiting', 'signing'].includes(x.status))) return 'behind another action';
@@ -303,7 +305,7 @@ class TxQueue {
       const height = live.height || (await lcd.latestHeight()).height;
       const timeout = BigInt(height + TX_LIFETIME_BLOCKS);
       // Proofs are judged at the inclusion height, but simulation runs a block behind and would
-      // refuse a proof that is valid next block. Their gas is small and fixed; skip the dry run.
+      // refuse a proof that is good from the next block on. Their gas is small and fixed; skip the dry run.
       if (!j.msgs.some((m) => PROOF_MSGS.has(msgName(m.typeUrl)))) try {
         const used = await simulate(signTx(key, j.msgs, { chainId: cid, ...s }, fee0, j.memo, timeout));
         gas = Math.max(200_000, Math.ceil(used * GAS_MULTIPLIER));
@@ -339,20 +341,19 @@ class TxQueue {
       // blind. Treat it as pending; confirmation (or the account's sequence) decides.
       if (!ce && sent && j.hash) { this.seq.delete(j.account); this.set(j, { status: 'pending', pendingSince: Date.now() }); return; }
       const msg = ce ? ce.message : (e as Error).message || String(e);
-      const proof = j.msgs.some((m) => PROOF_MSGS.has(msgName(m.typeUrl)));
-      const transient = !ce || isTransient(ce.log || msg, ce.code, proof);
+      const transient = !ce || isTransient(ce.log || msg, ce.code);
       // A failed simulation leaves the sequence alone; a network failure might not have.
       if (!ce) this.seq.delete(j.account);
       if (transient && j.attempts < j.maxAttempts) {
         this.set(j, { status: 'waiting', waitReason: msg, hash: undefined, timeoutHeight: undefined, notBefore: Date.now() + backoff(j.attempts) });
       } else {
-        this.fail(j, msg, ce?.code);
+        this.fail(j, msg, ce?.code, false, ce?.log);
       }
     }
   }
 
-  private fail(j: TxJob, error: string, code?: number, uncertain = false) {
-    this.set(j, { status: 'failed', error, code, uncertain: uncertain || undefined });
+  private fail(j: TxJob, error: string, code?: number, uncertain = false, log?: string) {
+    this.set(j, { status: 'failed', error, code, log, uncertain: uncertain || undefined });
     safeEach(this.doneL, (f) => f(j));
   }
 
@@ -397,9 +398,9 @@ class TxQueue {
           safeEach(this.doneL, (f) => f(j));
         } else {
           this.set(j, { height: r.height, gasUsed: r.gasUsed });
-          const msg = humanError(r.code, '', r.log);
-          if (isTransient(r.log, r.code, j.msgs.some((m) => PROOF_MSGS.has(msgName(m.typeUrl)))) && j.attempts < j.maxAttempts) this.set(j, { status: 'waiting', waitReason: msg, hash: undefined, timeoutHeight: undefined, notBefore: Date.now() + backoff(j.attempts) });
-          else this.fail(j, msg, r.code);
+          const msg = humanError(r.code, r.codespace, r.log);
+          if (isTransient(r.log, r.code) && j.attempts < j.maxAttempts) this.set(j, { status: 'waiting', waitReason: msg, hash: undefined, timeoutHeight: undefined, notBefore: Date.now() + backoff(j.attempts) });
+          else this.fail(j, msg, r.code, false, r.log);
         }
       }
     } finally {
@@ -451,7 +452,7 @@ function applyOp(jobs: TxJob[], o: QueueOp) {
   if (i < 0) return;
   const j = jobs[i];
   if (o.op === 'cancel' && ['queued', 'waiting'].includes(j.status)) Object.assign(j, { status: 'cancelled', error: 'Cancelled', updatedAt: now });
-  if (o.op === 'retry' && ['failed', 'cancelled'].includes(j.status)) Object.assign(j, { status: 'queued', attempts: 0, error: undefined, code: undefined, hash: undefined, notBefore: undefined, signedSeq: undefined, timeoutHeight: undefined, updatedAt: now });
+  if (o.op === 'retry' && ['failed', 'cancelled'].includes(j.status)) Object.assign(j, { status: 'queued', attempts: 0, error: undefined, log: undefined, code: undefined, hash: undefined, notBefore: undefined, signedSeq: undefined, timeoutHeight: undefined, updatedAt: now });
   if (o.op === 'move') { const k = i + o.delta; if (k >= 0 && k < jobs.length) [jobs[i], jobs[k]] = [jobs[k], jobs[i]]; }
 }
 
@@ -464,10 +465,10 @@ const backoff = (attempt: number) => Math.min(60_000, 4000 * 2 ** Math.max(0, at
 
 /** Reasons that time (a block, a recharge) can fix. The ledger's ante handler's per-block
  * limits (one charge action, one proof per object, five txs per address) clear next block. */
-function isTransient(log: string, code?: number, proof = false): boolean {
+function isTransient(log: string, code?: number): boolean {
   if (code != null && [2021, 2022, 2031, 2033, 2040, 2041, 2043].includes(code)) return true;
-  // A proof refused for work is usually a block early; the proof engine re-checks the clock.
-  if (/work failure/i.test(log)) return proof;
+  // A refused proof (1800) goes back to the proof engine, which knows when its job opens and keeps it.
+  if (code === 1800 || /work failure/i.test(log)) return false;
   return /insufficient charge|charge|timed out|timeout|ECONN|fetch|network|503|502|429|mempool is full|sequence|took too long|this block/i.test(log);
 }
 

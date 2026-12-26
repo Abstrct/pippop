@@ -2,7 +2,7 @@
  * replicant. Player + grid, home planet + attributes, fleet, and every struct in their slots.
  * Read from the LCD, refreshed when the chain says something of yours changed (live tx events),
  * after your own transactions land, and every few blocks as a backstop. */
-import { lcd, big, num, type PlayerFull, type PlanetFull, type RawFleet, type StructFull } from '../chain/lcd';
+import { b64Hex, lcd, big, num, type PlayerFull, type PlayerProduction, type PlanetFull, type RawFleet, type RawWork, type StructFull } from '../chain/lcd';
 import { live } from '../chain/live';
 import { wallet } from '../wallet/wallet';
 import { txq } from '../wallet/queue';
@@ -10,12 +10,17 @@ import { safeEach, sleep } from '../core/util';
 import { typeOf, type StructType } from '../data/catalogue';
 import { vaultOf } from './funds';
 
+/** A make or a grab as a puzzle: the challenge to hash, when it opened, and how fast it gets easier. */
+export interface TimedJob { challenge: string; start: number; range: number }
+
 export interface OwnedStruct {
   id: string; typeId: number; type: StructType | undefined;
   locationType: string; locationId: string; ambit: string; slot: number;
   health: number; status: number;
   built: boolean; online: boolean; hidden: boolean; destroyed: boolean; materialized: boolean; locked: boolean;
-  blockStartBuild: number; blockStartOreMine: number; blockStartOreRefine: number;
+  blockStartBuild: number;
+  /** The make's puzzle, while it is being made. */
+  work: TimedJob | null;
   defenders: string[];
   protectedStructIndex: number;
   ore: number;
@@ -42,6 +47,10 @@ export interface PlayerState {
   fleet: RawFleet | null;
   /** The planet our fleet sits at while away (a raid target), with its raid clock and shield. */
   target: PlanetFull | null;
+  /** Our wagon's grab at `target`, once it is first in line. */
+  raid: TimedJob | null;
+  /** Today's digging and popping, when there is a Digger or a Popper. */
+  production: PlayerProduction | null;
   structs: Map<string, OwnedStruct>;
   readAt: number;
   readHeight: number;
@@ -59,18 +68,25 @@ class Empire {
   private lastFull = 0;
   /** Object ids (isles, warbands, beasts) → owning warden of ours, for event routing. */
   private owner = new Map<string, string>();
+  /** Kids with a toy just destroyed → the height its spot is free again (the chain sweeps it then). */
+  private sweeps = new Map<string, number>();
 
   constructor() {
     if (typeof window === 'undefined') return;
     wallet.onChange(() => this.sync());
     live.onBlock((b) => {
-      if (b.height - this.lastFull >= 8) {
+      if (b.height - this.lastFull >= BACKSTOP) {
         this.lastFull = b.height;
         for (const id of this.players.keys()) this.dirty.add(id);
         // a warden whose first read failed (the ledger was down) is asked for again, not forgotten
         for (const a of wallet.accounts) if (a.playerId && !this.players.has(a.playerId)) this.dirty.add(a.playerId);
         for (const w of this.watched.keys()) if (!this.players.has(w)) this.dirty.add(w);
       }
+      // A new day turns every Digger and Popper off without a word from the chain, so ask again (each
+      // block, until the answer is about the new day). The same for a spot whose wreck was just swept.
+      const now = live.now();
+      for (const p of this.players.values()) if (p.production && now >= Number(p.production.window.deadline)) this.dirty.add(p.playerId);
+      for (const [id, at] of this.sweeps) if (b.height >= at) { this.sweeps.delete(id); if (this.players.has(id)) this.dirty.add(id); }
       void this.flush();
     });
     live.onTx((tx) => {
@@ -80,6 +96,8 @@ class Empire {
         for (const id of ids) {
           const who = mine.has(id) ? id : this.owner.get(id);   // ours and watched alike
           if (who) this.dirty.add(who);
+          // the mat our wagon is parked over: its fort and its line decide our grab
+          for (const p of this.players.values()) if (p.target?.Planet.id === id) this.dirty.add(p.playerId);
         }
       }
       if (this.dirty.size) void this.flush();
@@ -182,6 +200,17 @@ class Empire {
         const chunk = await Promise.all(list.slice(i, i + 8).map((id) => lcd.struct(id).catch(() => null)));
         for (const s of chunk) if (s) { const o = toOwned(s); if (o.typeId) structs.set(o.id, o); }
       }
+      // The puzzles: one per toy being made (it never changes, so it is asked for once), the grab, and
+      // today's digging and popping. One that can't be read now is left as it was.
+      const all = [...structs.values()];
+      const [raid, production] = await Promise.all([
+        target ? lcd.raidWork(P.fleetId).then(timedJob).catch(() => (prev?.target?.Planet.id === target.Planet.id ? prev.raid : null)) : Promise.resolve(null),
+        all.some((s) => s.built && !s.destroyed && isRig(s.type)) ? lcd.production(playerId).catch(() => prev?.production ?? null) : Promise.resolve(null),
+        ...all.filter((s) => s.materialized && !s.built && !s.destroyed).map(async (s) => {
+          const was = prev?.structs.get(s.id)?.work;
+          s.work = was && was.start === s.blockStartBuild ? was : await lcd.buildWork(s.id).then(timedJob).catch(() => null);
+        }),
+      ]);
       const height = live.height || (await lcd.latestHeight().then((r) => r.height).catch(() => 0));
       const st: PlayerState = {
         playerId, account: acct ? acct.index : -1, address: acct ? acct.address : P.primaryAddress,
@@ -191,11 +220,12 @@ class Empire {
         load: big(g.load), structsLoad: big(g.structsLoad), capacity: big(g.capacity), connectionCapacity: share,
         lastAction: num(g.lastAction),
         online: big(g.load) + big(g.structsLoad) <= big(g.capacity) + share,
-        planet, fleet, target, structs, readAt: Date.now(), readHeight: height,
+        planet, fleet, target, raid, production, structs, readAt: Date.now(), readHeight: height,
       };
       // unwatched (or its soulstone forgotten) while the read was in flight: do not keep a stale warden
       if (!wallet.byPlayer(playerId) && !this.watched.has(playerId)) return;
       this.players.set(playerId, st);
+      if (all.some((s) => s.destroyed)) { if (!this.sweeps.has(playerId)) this.sweeps.set(playerId, height + SWEEP); }
       for (const [k, v] of this.owner) if (v === playerId) this.owner.delete(k);
       if (st.planetId) this.owner.set(st.planetId, playerId);
       if (st.fleetId) this.owner.set(st.fleetId, playerId);
@@ -223,16 +253,31 @@ class Empire {
   isTracked(objectId: string) { return this.owner.has(objectId) || this.players.has(objectId); }
 }
 
+/** Every kid is read again at least this often, in blocks (about 40 s): events do the rest. */
+const BACKSTOP = 25;
+/** A destroyed toy keeps its spot for this many blocks. */
+const SWEEP = 5;
+
+export const isDigger = (t?: StructType) => !!t && t.planetaryMining !== 'noPlanetaryMining';
+export const isPopper = (t?: StructType) => !!t && t.planetaryRefinery !== 'noPlanetaryRefinery';
+/** A toy that works by the day: woken each day, asleep again once the day's step is done. */
+export const isRig = (t?: StructType) => isDigger(t) || isPopper(t);
+
+/** A job there is something to hash for, or null (closed, or still behind another wagon). */
+function timedJob(w: RawWork): TimedJob | null {
+  if (w.proofVersion !== 1 || !w.challenge || (w.status !== 'waiting' && w.status !== 'eligible')) return null;
+  return { challenge: b64Hex(w.challenge), start: num(w.startHeight), range: num(w.workRange) };
+}
+
 function toOwned(s: StructFull): OwnedStruct {
   const a = s.structAttributes || {};
   const st = num(a.status);
-  const x = a as Record<string, unknown>;
   return {
     id: s.Struct.id, typeId: Number(s.Struct.type), type: typeOf(s.Struct.type),
     locationType: s.Struct.locationType, locationId: s.Struct.locationId, ambit: s.Struct.operatingAmbit, slot: num(s.Struct.slot),
     health: num(a.health), status: st,
     materialized: !!(st & 1), built: !!(st & 2), online: !!(st & 4), hidden: !!(st & 16), destroyed: !!(st & 32), locked: !!(st & 64),
-    blockStartBuild: num(a.blockStartBuild), blockStartOreMine: num(x.blockStartOreMine as string), blockStartOreRefine: num(x.blockStartOreRefine as string),
+    blockStartBuild: num(a.blockStartBuild), work: null,
     defenders: s.structDefenders || [], protectedStructIndex: num(a.protectedStructIndex), ore: num(s.gridAttributes?.ore),
   };
 }
@@ -261,6 +306,10 @@ export function touchedIds(type: string, d: any): string[] {
       push(x.playerId); push(x.victimPlayerId); push(x.thiefPlayerId); break;
     }
     case 'EventHashSuccess': { const x = u('eventHashSuccessDetail'); push(x.objectId); push(x.planetId); break; }
+    case 'EventWork': { const x = u('job'); push(x.objectId); push(x.planetId); break; }
+    case 'EventProduction': { const x = u('production'); const y = x.production || x; push(y.playerId); push(y.structId); push(y.planetId); break; }
+    case 'EventProductionOwner': { const x = u('snapshot'); push((x.owner || x).playerId); break; }
+    case 'EventStructDestroyed': { const x = u('eventStructDestroyedDetail'); push(x.structId); push(x.ownerId); push(x.locationId); break; }
     default:
       for (const v of Object.values(d)) { push(v); if (v && typeof v === 'object') for (const w of Object.values(v as object)) push(w); }
   }

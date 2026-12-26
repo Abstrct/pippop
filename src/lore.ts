@@ -96,7 +96,7 @@ export const fmtMana = fmtJuice;
 export const fmtAlpha = fmtStars;
 export const fmtBreath = (n: number) => (n >= 99 ? '99' : String(n));
 
-/** Ticks as a wait a person can feel. One tick is about six seconds. */
+/** Ticks of six seconds as a wait a person can feel. */
 export function ticksAsTime(n: number) {
   const s = Math.max(0, n) * 6;
   if (s < 60) return `${Math.max(5, Math.round(s / 5) * 5)}s`;
@@ -134,6 +134,7 @@ export const kidName = (p: { name?: string; playerId?: string; id?: string }) =>
 /* ── One word for every refusal ── */
 export interface Word { w: string; i: string }
 const OOPS: [RegExp, Word][] = [
+  [/done for today|solved_today/i, { w: 'Done', i: 'check' }],
   [/sealed|locked|soulstone|unseal|passphrase/i, { w: 'Key', i: 'key' }],
   [/breath|charge|next bell|this bell|one .* at a time/i, { w: 'Wind', i: 'wind' }],
   [/mana|load|capacity|overdrawn|drink more|power/i, { w: 'Juice', i: 'juice' }],
@@ -157,7 +158,7 @@ const OOPS: [RegExp, Word][] = [
 const CODES: Record<string, Word> = {
   nap: { w: 'Nap', i: 'nap' }, juice: { w: 'Juice', i: 'juice' }, bear: { w: 'Bear', i: 'bear' }, away: { w: 'Away', i: 'wagon' },
   rocks: { w: 'Rocks', i: 'rock' }, wind: { w: 'Wind', i: 'wind' }, full: { w: 'Full', i: 'full' }, key: { w: 'Key', i: 'key' },
-  stars: { w: 'Stars', i: 'star' },
+  stars: { w: 'Stars', i: 'star' }, done: { w: 'Done', i: 'check' }, empty: { w: 'Empty', i: 'empty' },
 };
 export function oops(text?: string): Word {
   const t = String(text || '');

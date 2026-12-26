@@ -1,7 +1,7 @@
 /* Writes src/wallet/schema.gen.ts: every Msg the ledger's structs module accepts, its fields and
  * their wire kinds, read from a structsd checkout at an exact ref (the commit, not its working tree).
  *
- *   node scripts/gen-msgs.mjs /path/to/structsd v0.22.0
+ *   node scripts/gen-msgs.mjs /path/to/structsd v0.24.0
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';

@@ -52,13 +52,17 @@ export interface RawPlayer {
 }
 export interface Grid {
   ore?: string; fuel?: string; capacity?: string; load?: string; structsLoad?: string; power?: string;
-  connectionCapacity?: string; connectionCount?: string; lastAction?: string; nonce?: string; ready?: string;
+  connectionCapacity?: string; connectionCount?: string; /** A substation's cap on each player's share (v0.23; 0 = none). The share arrives already capped. */ connectionCapacityMaximum?: string; lastAction?: string; nonce?: string; ready?: string;
 }
 export interface RawPlanet {
   id: string; maxOre: string; creator: string; owner: string; space: string[]; air: string[]; land: string[]; water: string[];
   spaceSlots: string; airSlots: string; landSlots: string; waterSlots: string; status: string; name: string;
   locationListStart: string; locationListLast: string; locationListExtra: string; locationListCount: string;
+  /** The part of space it was found in (v0.23): looks only. */ sector?: string;
+  raidOpening?: WorkOpening | null;
 }
+/** The block a timed job was opened in: what its challenge is made from (v0.24). */
+export interface WorkOpening { startHeight: string; header: string }
 export interface PlanetAttributes {
   planetaryShield?: string; repairNetworkQuantity?: string; defensiveCannonQuantity?: string; coordinatedGlobalShieldNetworkQuantity?: string;
   lowOrbitBallisticsInterceptorNetworkQuantity?: string; advancedLowOrbitBallisticsInterceptorNetworkQuantity?: string;
@@ -70,10 +74,10 @@ export interface RawFleet {
   id: string; owner: string; locationType: string; locationId: string; status: string; locationListForward: string; locationListBackward: string;
   space: string[]; air: string[]; land: string[]; water: string[]; commandStruct: string;
 }
-export interface RawStruct { id: string; index: string; type: string; creator: string; owner: string; locationType: string; locationId: string; operatingAmbit: string; slot: string }
+export interface RawStruct { id: string; index: string; type: string; creator: string; owner: string; locationType: string; locationId: string; operatingAmbit: string; slot: string; buildOpening?: WorkOpening | null }
 export interface StructAttributes {
   health?: string; status?: string; blockStartBuild?: string; protectedStructIndex?: string;
-  isMaterialized?: boolean; isBuilt?: boolean; isOnline?: boolean; isHidden?: boolean; isDestroyed?: boolean; isLocked?: boolean;
+  isMaterialized?: boolean; isBuilt?: boolean; isOnline?: boolean; isHidden?: boolean; isDestroyed?: boolean; isLocked?: boolean; isShippedIn?: boolean; isShippedOut?: boolean;
 }
 export interface RawGuild {
   id: string; index: string; endpoint: string; creator: string; owner: string; joinInfusionMinimum: string; primaryReactorId: string;
@@ -90,6 +94,30 @@ export interface RawInfusion { destinationType: string; destinationId: string; f
 export interface PlayerFull { Player: RawPlayer; gridAttributes?: Grid; playerInventory?: { rocks?: { denom: string; amount: string } } }
 export interface PlanetFull { Planet: RawPlanet; gridAttributes?: Grid; planetAttributes?: PlanetAttributes }
 export interface StructFull { Struct: RawStruct; structAttributes?: StructAttributes; gridAttributes?: Grid; structDefenders?: string[] }
+
+/* Proof-of-work jobs as the chain tells them (v0.24). Challenges are 32 bytes in base64. */
+
+/** A make or a grab. 'waiting' has a challenge and opens at firstLegalHeight; 'eligible' takes proofs now;
+ * 'queued' is a wagon not first in line; 'closed' and 'invalid' have nothing to do. */
+export interface RawWork {
+  category: string; objectId: string; planetId: string; status: 'closed' | 'queued' | 'waiting' | 'eligible' | 'invalid'; proofVersion: number;
+  challenge: string | null; height: string; startHeight: string; firstLegalHeight: string; workRange: string; displayedShield: string;
+  openingBits: number; requiredBits: number; work: string; limit: string;
+}
+export interface RawProductionJob { day: string; startHeight: string; startSeconds: string; draw: string; step: number; work: string; challenge: string | null; version: number }
+/** A kid's digging or popping: one step a day, `required` steps to a rock or a star. */
+export interface RawProduction {
+  playerId: string; structId: string; planetId: string; kind: number; required: number; progress: number; solvedToday: boolean; online: boolean;
+  attempt: string; job: RawProductionJob | null; nextStep: number;
+  /** Why it can't be started now: '', solved_today, unbound, destroyed, building, invalid_location, bound_elsewhere, no_ore, active. */
+  activationBlocker: string;
+  /** Why a finished step would be refused now: '', inactive, under_raid, no_ore, invalid_challenge, activation_block. */
+  submissionBlocker: string;
+  underRaid: boolean; hasOre: boolean; firstLegalHeight: string;
+}
+/** Today, by the chain's clock: `deadline` (unix seconds) is when every unfinished step is lost. */
+export interface RawWindow { chainId: string; version: number; height: string; day: string; deadline: string; work: string; limit: string }
+export interface PlayerProduction { window: RawWindow; mine: RawProduction; refine: RawProduction }
 
 /* ── Queries ────────────────────────────────────────────────────────────── */
 
@@ -111,6 +139,12 @@ export const lcd = {
   /** One address's position in a reactor or generator; null when it holds none. */
   infusion: (destinationId: string, address: string) => get<{ Infusion: RawInfusion }>(`/structs/infusion/${encodeURIComponent(destinationId)}/${encodeURIComponent(address)}`)
     .then((r) => r.Infusion, (e) => { if (/not found/i.test((e as Error).message)) return null; throw e; }),
+  /** A toy being made: its challenge and when it opens. */
+  buildWork: (structId: string) => get<RawWork>(`/structs/work/build/${encodeURIComponent(structId)}`),
+  /** A wagon's grab at the mat it is parked over. */
+  raidWork: (fleetId: string) => get<RawWork>(`/structs/work/raid/${encodeURIComponent(fleetId)}`),
+  /** A kid's digging and popping today. */
+  production: (playerId: string) => get<PlayerProduction>(`/structs/production/player/${encodeURIComponent(playerId)}`),
   planetsByPlayer: (id: string) => get<{ Planet: RawPlanet[] }>(`/structs/planet_by_player/${encodeURIComponent(id)}`).then((r) => r.Planet || []),
   /** Any entity with its grid attributes: reactor, substation, allocation, provider… */
   entity: <T>(kind: string, id: string) => get<T>(`/structs/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`),
@@ -140,10 +174,12 @@ export const lcd = {
 /* ── Small conversions ──────────────────────────────────────────────────── */
 
 export const num = (v: string | number | undefined | null) => (v == null || v === '' ? 0 : Number(v));
+/** Bytes in base64 (how the LCD sends them) as lowercase hex; '' when there are none. */
+export const b64Hex = (v: string | undefined | null) => (v ? Array.from(atob(v), (ch) => ch.charCodeAt(0).toString(16).padStart(2, '0')).join('') : '');
 export const big = (v: string | undefined | null) => { try { return BigInt(String(v || '0').split('.')[0]); } catch { return 0n; } };
 
 /** Struct status bit flags (types/keys.go). */
-export const STATUS_FLAGS = { materialized: 1, built: 2, online: 4, stored: 8, hidden: 16, destroyed: 32, locked: 64 } as const;
+export const STATUS_FLAGS = { materialized: 1, built: 2, online: 4, stored: 8, hidden: 16, destroyed: 32, locked: 64, shippedIn: 128, shippedOut: 256 } as const;
 export function statusText(mask: number): string {
   if (mask & 32) return 'Destroyed';
   if (!(mask & 2)) return mask & 1 ? 'Building' : 'Planned';
@@ -153,7 +189,7 @@ export function statusText(mask: number): string {
 }
 
 /** the ledger node grid attribute ids: the first part of a gridRecord's `attributeId` ("<attr>-<objectType>-<index>"). */
-const GRID_FIELDS: Record<number, keyof Grid> = { 0: 'ore', 1: 'fuel', 2: 'capacity', 3: 'load', 4: 'structsLoad', 5: 'power', 6: 'connectionCapacity', 7: 'connectionCount', 11: 'lastAction', 12: 'nonce' };
+const GRID_FIELDS: Record<number, keyof Grid> = { 0: 'ore', 1: 'fuel', 2: 'capacity', 3: 'load', 4: 'structsLoad', 5: 'power', 6: 'connectionCapacity', 7: 'connectionCount', 11: 'lastAction', 12: 'nonce', 15: 'connectionCapacityMaximum' };
 
 /** An EventGrid payload as the object it touched, the field and the new value; null if it isn't one. */
 export function gridRecord(data: unknown): { objectId: string; objectType: number; field: keyof Grid; value: string } | null {

@@ -263,7 +263,7 @@ export function mountBusyBox() {
     setOpen(show && !(phone && !open));
     tab.hidden = open;
     // the toy that comes soonest is behind the door
-    const soon = tasks.map((t) => ({ t, e: pow.eta(t) })).sort((a, b) => a.e.secs - b.e.secs)[0];
+    const soon = tasks.map((t) => ({ t, e: pow.eta(t) })).sort((a, b) => (a.e.secs - b.e.secs) || 0)[0];
     const s0 = empire.commander?.structs.get(soon.t.objectId);
     const typeId = s0?.typeId ?? 0;
     // a toy being made, or the Digger/Popper at work; a grab (raid) has no toy of its own

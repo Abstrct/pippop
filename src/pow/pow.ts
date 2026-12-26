@@ -1,22 +1,23 @@
-/* The proof-of-work engine. Finds every proof your empire owes the ledger — beasts being
- * built, ore to mine, ore to refine, raids to finish — hashes them on a pool of Web Workers,
- * and submits each proof the moment the chain will accept it.
+/* The proof-of-work engine. Finds every proof your empire owes the ledger — toys being made, the day's
+ * digging and popping, grabs to finish — hashes them on a pool of Web Workers, and submits each proof
+ * the moment the chain will accept it.
  *
- * The chain's bar falls with age (64 hex zeros at age 1, one zero at age = range), so the
- * engine keeps the best proof found so far and submits as soon as the bar for the *next*
- * block drops to meet it. Starting early costs nothing but CPU; a lucky proof lands blocks
- * before a patient one would. Workers go to the tasks closest to finishing; a WebGPU device,
- * when there is one (gpu.ts), takes the hardest task it can still finish within a minute. */
+ * Since v0.24 a job is a challenge the chain hands out, and a proof is a nonce with a low enough score
+ * (target.ts). The challenge stays the same while the job lives, so the engine keeps the lowest score
+ * found so far: once it is low enough for the *next* block, it is sent. Makes and grabs open late and
+ * get easier with age, so hashing starts just early enough to be ready when they open; a day's dig or
+ * pop is one fixed amount of work, done straight away. Workers go to the jobs closest to finishing; a
+ * WebGPU device, when there is one (gpu.ts), takes the biggest. */
 import { live } from '../chain/live';
-import { empire, type PlayerState } from '../game/empire';
+import { empire, isRig, type PlayerState } from '../game/empire';
 import { txq } from '../wallet/queue';
 import { wallet } from '../wallet/wallet';
-import { ageFor, difficultyAt } from './sha';
-import { GpuHasher } from './gpu';
+import { scoreLimit, scoreOf, timedSteps, timedWork } from './target';
+import { GpuHasher, proofHex } from './gpu';
 import { safeEach } from '../core/util';
 import { leader } from '../core/leader';
-import { num } from '../chain/lcd';
-import { fmtWait } from '../lore';
+import { b64Hex, num, type RawProduction, type RawWindow } from '../chain/lcd';
+import { fmtWait, toy } from '../lore';
 
 export type TaskKind = 'build' | 'mine' | 'refine' | 'raid';
 export type TaskStatus = 'idle' | 'hashing' | 'submitting' | 'done' | 'failed';
@@ -26,13 +27,19 @@ export interface PowTask {
   kind: TaskKind;
   objectId: string;        // struct (build/mine/refine) or fleet (raid)
   planetId?: string;
-  blockStart: number;
+  /** What is hashed: 32 bytes the chain chose, as hex. */
+  challenge: string;
+  /** A make or a grab: when it began, and the range it gets easier over (a grab's follows the fort). */
+  start: number;
   range: number;
+  /** A day's dig or pop instead: the hashes it takes on average, the first height it may be sent, and
+   * the chain time (unix seconds) when the day, and the step with it, is over. */
+  day?: { work: number; opens: number; deadline: number };
   account: number;
   playerId: string;
   label: string;
-  prefix: string;
-  best: { zeros: number; nonce: string; hash: string } | null;
+  /** The lowest score found so far (a digest sorts by its score). */
+  best: { nonce: string; hash: string } | null;
   hashes: number;
   rate: number;            // hashes / s, smoothed
   workers: number;
@@ -41,6 +48,10 @@ export interface PowTask {
   error?: string;
   /** No auto-submit before this height (after a refusal). */
   holdUntil?: number;
+  /** Refusals in a row, for how long to wait before the next try. */
+  refused?: number;
+  /** The chain took it. */
+  landed?: boolean;
   /** A raid's isle owner: their Elder Wyrm, standing at home, keeps the plunder out. */
   owner?: string;
   /** Why a ripe chant is not being spoken yet (their Wyrm still guards the isle). */
@@ -52,9 +63,11 @@ export interface PowTask {
 type Fn = () => void;
 const SETTINGS = 'pippop.chant';
 const STEADY = 'pippop.chant.rate';
+/** The best proof per challenge, so a reload does not start a day's dig over. */
+const BEST = 'pippop.chant.best';
 
 export type PowEngineKind = 'auto' | 'cpu' | 'gpu';
-interface PowSettings { enabled: boolean; threads: number; startAt: number; autoSubmit: boolean; engine: PowEngineKind; signers?: Record<string, number> }
+interface PowSettings { enabled: boolean; threads: number; autoSubmit: boolean; engine: PowEngineKind; signers?: Record<string, number> }
 /** The GPU lane: `available` once a WebGPU device is up; `error` says why it isn't. */
 export interface GpuState { available: boolean; adapter: string; rate: number; task: string | null; error?: string }
 
@@ -73,7 +86,7 @@ class PowEngine {
 
   constructor() {
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
-    this.settings = { enabled: true, threads: Math.max(1, Math.min(8, Math.floor(cores / 2))), startAt: 9, autoSubmit: true, engine: 'auto' };
+    this.settings = { enabled: true, threads: Math.max(1, Math.min(8, Math.floor(cores / 2))), autoSubmit: true, engine: 'auto' };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS) || '{}')); } catch { /* defaults */ }
     if (typeof window === 'undefined') return;
     try { this.helping = new Map(JSON.parse(localStorage.getItem('pippop.chant.help') || '[]')); } catch { /* none */ }
@@ -86,13 +99,15 @@ class PowEngine {
     txq.onSettled((j) => {
       for (const t of this.tasks.values()) {
         if (t.jobId !== j.id) continue;
-        if (j.status === 'success') { t.status = 'done'; t.doneAt = Date.now(); this.release(t.id); }
+        if (j.status === 'success') { t.status = 'done'; t.landed = true; t.doneAt = Date.now(); this.release(t.id); this.forget(t); }
         else {
-          // Keep the proof: a work failure is usually one block early (retry next block); any
-          // other refusal (shields up, fleet not first, grid offline) holds the task a while.
-          const early = /proof|work|clock moved/i.test(j.error || '');
+          // Keep the proof: it stays good while its job lives. The ledger says when a job opens; for
+          // anything else, look again at what the job is now and wait a little longer each time.
+          const why = `${j.log || ''} ${j.error || ''}`, opens = /not_open until height (\d+)/.exec(why);
           t.status = 'idle'; t.error = j.error; t.jobId = undefined;
-          t.holdUntil = live.height + (early ? 1 : 12);
+          t.refused = (t.refused || 0) + 1;
+          t.holdUntil = opens ? Number(opens[1]) - 1 : live.height + Math.min(40, 2 ** t.refused);
+          void empire.refresh(t.playerId);
         }
         this.emit();
       }
@@ -103,8 +118,8 @@ class PowEngine {
   onChange(f: Fn) { this.listeners.add(f); f(); return () => this.listeners.delete(f); }
 
   /* Playing with the busy box helps for real: for a little while after each twirl the engine hashes
-   * on every spare core, and tries puzzles one notch harder than it otherwise would (a lucky early
-   * find lands sooner). */
+   * on every spare core, and starts on jobs well before they open (so a proof is ready the moment they
+   * do). */
   private boostUntil = 0;
   private boostTimer = 0;
   get boosting() { return Date.now() < this.boostUntil; }
@@ -132,44 +147,41 @@ class PowEngine {
     this.emit();
   }
 
-  /** The bar a proof must clear if it is included in the next block. */
-  required(t: PowTask, height = live.height): number {
-    if (!height) return 64;
-    return difficultyAt(height + 1 - t.blockStart, t.range);
+  /** Hashes a proof takes on average if it lands in the block at `height`; 0 while none would be taken. */
+  private workAt(t: PowTask, height: number): number {
+    if (t.day) return height >= t.day.opens ? t.day.work : 0;
+    return timedWork(t.start, height, t.range);
+  }
+  /** True when the best proof so far would be taken in the next block. */
+  private ripe(t: PowTask): boolean {
+    return !!t.best && live.height > 0 && scoreOf(t.best.hash) <= scoreLimit(this.workAt(t, live.height + 1));
   }
 
-  /** Blocks from now until the bar falls to `zeros`. */
-  blocksUntil(t: PowTask, zeros: number): number {
-    const age = ageFor(t.range, zeros);
-    if (!Number.isFinite(age)) return Infinity;
-    return Math.max(0, t.blockStart + age - (live.height + 1));
+  /** The soonest a job can be done, and whether to hash for it now. For each step its work falls by,
+   * it is done when that step has come and the hashing it takes is through (hashing ahead counts); the
+   * soonest step is the plan. Hashing waits until it would be ready just in time, with a margin for bad
+   * luck, and stops once the best proof in hand is as early as any new one would be. */
+  private plan(t: PowTask, pace = this.pace()): { secs: number; hash: boolean; work: number } {
+    const next = live.height + 1;
+    const steps = t.day ? [{ height: t.day.opens, work: t.day.work }] : timedSteps(t.start, t.range);
+    const score = t.best ? scoreOf(t.best.hash) : null;
+    let have = Infinity, soon = Infinity, wait = 0, grind = 0, work = 0;
+    for (const s of steps) {
+      const w = Math.max(0, s.height - next) * live.blockTime, g = s.work / Math.max(1, pace);
+      if (w >= soon && w >= have) break;               // easier steps only come later
+      if (have === Infinity && score != null && score <= scoreLimit(s.work)) have = w;
+      if (Math.max(w, g) < soon) { soon = Math.max(w, g); wait = w; grind = g; work = s.work; }
+    }
+    const better = have > soon + live.blockTime || have === Infinity;
+    return { secs: Math.min(have, soon), hash: better && work > 0 && (this.boosting || wait <= grind * 3 + 5), work };
   }
 
-  /** When a task will be done, as a player feels it: seconds left and how far along it is (0..1).
-   * A task waits until its proof is cheap enough for this machine to find (the bar falls with every
-   * block), then hashes; both parts count, so the bar moves from the moment the toy is started. */
+  /** When a job will be done, as a player feels it: seconds left and how far along it is (0..1). */
   eta(t: PowTask): { secs: number; frac: number } {
     const h = live.height;
     if (!h) return { secs: Infinity, frac: 0 };
-    const need = this.required(t), best = t.best?.zeros ?? 0;
-    if (t.waits === 'juice') return { secs: Infinity, frac: Math.max(0.03, Math.min(0.97, best >= need ? 0.97 : (h - t.blockStart) / Math.max(1, h - t.blockStart + this.blocksUntil(t, Math.max(this.settings.startAt, best))))) };
-    if (t.status === 'submitting' || best >= need) return { secs: 0, frac: 1 };
-    // Hashing begins once the bar is down to what this machine can reach (the same rule the scheduler
-    // uses), and the bar keeps falling while it hashes. So: for each bar it could be won at, the wait
-    // for the bar to fall that far plus the hashing expected there; the soonest is the answer.
-    const pace = this.pace();
-    const start = Math.max(this.settings.startAt, this.reachableAt(pace), best);
-    let raw = Infinity, blocks = 0;
-    for (let z = Math.min(need, start); z >= 1; z--) {
-      const b = this.blocksUntil(t, z);
-      if (!Number.isFinite(b)) continue;
-      const wait = b * live.blockTime;
-      if (wait >= raw) break;                       // lower bars only come later
-      const total = wait + (best >= z ? 0 : this.etaSeconds(z, pace));
-      if (total < raw) { raw = total; blocks = b; }
-    }
-    if (!Number.isFinite(raw)) raw = Math.min(6 * 3600, this.etaSeconds(need, pace));
-    const hashing = raw - blocks * live.blockTime > 1;
+    if (t.status === 'submitting' || (this.ripe(t) && !t.waits)) return { secs: 0, frac: 1 };
+    const raw = this.plan(t).secs;
     // a time only ever counts down smoothly: good news shows at once, bad news creeps in
     const now = performance.now(), was = this.shown.get(t.id);
     let secs = raw;
@@ -181,16 +193,14 @@ class PowEngine {
     }
     if (!was || now - was.at >= 1000 || secs < (was.secs - (now - was.at) / 1000)) this.shown.set(t.id, { secs, at: now });
     if (this.shown.size > 200) this.shown.clear();
-    const total = Math.max(1, h + blocks - t.blockStart);
-    const frac = Math.max(0.03, Math.min(0.97, (h - t.blockStart) / total - (hashing ? 0.05 : 0)));
-    return { secs, frac };
+    // a make or a grab fills up with time, a day's dig or pop with the hashing done for it
+    const past = Math.max(0, h - t.start) * live.blockTime;
+    const frac = t.day ? (this.ripe(t) ? 1 : t.hashes / (t.hashes + t.day.work)) : past / Math.max(1, past + secs);
+    return { secs: t.waits ? Infinity : secs, frac: Math.max(0.03, Math.min(0.97, frac)) };
   }
 
-  /** What a player reads for a task: its time left, or 'Juice' while it waits for juice. */
-  say(t: PowTask): string { return t.waits === 'juice' ? 'Juice' : fmtWait(this.eta(t).secs); }
-
-  /** Expected seconds for a thread pool at `rate` to find `zeros` leading zeros. */
-  etaSeconds(zeros: number, rate = this.rate || 1) { return Math.pow(16, zeros) / Math.max(1, rate); }
+  /** What a player reads for a task: its time left, or the one thing it waits for. */
+  say(t: PowTask): string { return t.waits === 'juice' ? 'Juice' : t.waits === 'raid' ? 'Raid' : t.waits ? 'Bear' : fmtWait(this.eta(t).secs); }
 
   get active() { return [...this.tasks.values()].filter((t) => t.status !== 'done'); }
 
@@ -244,7 +254,12 @@ class PowEngine {
       if (p.account >= 0 && !wallet.byPlayer(p.playerId)) continue;
       for (const t of tasksFor(p, p.account < 0 ? this.helping.get(p.playerId) : this.settings.signers?.[p.playerId])) {
         seen.add(t.id);
-        if (!this.tasks.has(t.id)) this.tasks.set(t.id, t);
+        const had = this.tasks.get(t.id);
+        if (!had) { t.best = this.recall(t.challenge); this.tasks.set(t.id, t); continue; }
+        // the same job as it is now: a fort built up or knocked down moves a grab's range
+        had.range = t.range; had.day = t.day;
+        // it went away for a while (no ore, a read that failed) and is back, its best proof with it
+        if (had.status === 'done' && !had.landed) { had.status = 'idle'; had.doneAt = undefined; }
       }
     }
     // a raid's isle owner is followed while the raid lasts: the chant waits on their Elder Wyrm
@@ -268,12 +283,22 @@ class PowEngine {
 
   private tick() {
     for (const t of this.tasks.values()) {
-      if (t.status === 'done' || t.status === 'submitting' || !t.best) continue;
-      t.waits = waitsOf(t);
-      if (leader.isLeader && t.best.zeros >= this.required(t) && this.settings.autoSubmit && !(t.holdUntil && live.height < t.holdUntil) && !t.waits) this.submit(t);
+      if (t.status === 'done' || t.status === 'submitting') continue;
+      // the day is over: the step is lost, and the next one is a new job
+      if (t.day && live.now() >= t.day.deadline) { t.status = 'done'; t.doneAt = Date.now(); this.release(t.id); this.forget(t); continue; }
+      if (!t.best) continue;
+      this.offer(t);
     }
     this.schedule();
     this.emit();
+  }
+
+  /** Send a job's best proof if the chain would take it in the next block. */
+  private offer(t: PowTask) {
+    t.waits = waitsOf(t);
+    if (!leader.isLeader || !this.settings.autoSubmit || t.waits || t.status === 'submitting' || t.status === 'done') return;
+    if ((t.holdUntil && live.height < t.holdUntil) || !this.ripe(t)) return;
+    this.submit(t);
   }
 
   submit(t: PowTask) {
@@ -283,7 +308,7 @@ class PowEngine {
       : { structId: t.objectId, proof: t.best.hash, nonce: t.best.nonce };
     const type = { build: 'MsgStructBuildComplete', mine: 'MsgStructOreMinerComplete', refine: 'MsgStructOreRefineryComplete', raid: 'MsgPlanetRaidComplete' }[t.kind];
     try {
-      const job = txq.enqueue({ typeUrl: `/structs.structs.${type}`, value }, { account: t.account, playerId: t.playerId, source: 'pow', label: `${t.label} · chant of ${t.best.zeros}`, front: true, maxAttempts: 2 });
+      const job = txq.enqueue({ typeUrl: `/structs.structs.${type}`, value }, { account: t.account, playerId: t.playerId, source: 'pow', label: t.label, front: true, maxAttempts: 2 });
       t.jobId = job.id;
       t.status = 'submitting';
       this.release(t.id);
@@ -301,25 +326,21 @@ class PowEngine {
     if (gpuOn) this.openGpu();
     const g = gpuOn ? this.gpuHasher : null;
     const want = active && !(g && this.settings.engine === 'gpu') ? this.threadsNow() : 0;
-    const height = live.height;
+    const pace = this.pace();
     const candidates = [...this.tasks.values()]
-      .filter((t) => (t.status === 'idle' || t.status === 'hashing') && height > 0)
-      .filter((t) => wallet.account(t.account))
-      .map((t) => ({ t, req: this.required(t, height) }))
-      .filter(({ t, req }) => req <= this.settings.startAt || (t.best && t.best.zeros >= req - 1) || req <= this.reachable() + (this.boosting ? 1 : 0))
-      .sort((a, b) => a.req - b.req || a.t.createdAt - b.t.createdAt);
-    // The GPU takes the hardest task it can expect to crack within a minute (else the easiest),
-    // leaving the CPU threads the rest; with a single task they share it.
+      .filter((t) => (t.status === 'idle' || t.status === 'hashing') && live.height > 0 && wallet.account(t.account))
+      .map((t) => ({ t, ...this.plan(t, pace) }))
+      .filter((c) => c.hash)
+      .sort((a, b) => a.secs - b.secs || a.t.createdAt - b.t.createdAt);
+    // The GPU takes the biggest job, leaving the CPU threads the rest; with a single one they share it.
     let gpuTask: string | null = null;
     if (g && candidates.length) {
-      const reach = Math.log(Math.max(1e6, g.rate || 5e8) * 60) / Math.log(16);
-      const needy = candidates.filter((c) => !c.t.best || c.t.best.zeros < c.req);   // a met bar is waiting on submit
-      const pool = needy.length ? needy : candidates;
-      gpuTask = (pool.filter((c) => c.req <= reach).pop() ?? pool[0]).t.id;
-      if (candidates.length > 1) candidates.splice(candidates.findIndex((c) => c.t.id === gpuTask), 1);
+      const big = candidates.reduce((a, b) => (b.work > a.work ? b : a));
+      gpuTask = big.t.id;
+      if (candidates.length > 1) candidates.splice(candidates.indexOf(big), 1);
     }
     if (g) {
-      if (gpuTask) { const t = this.tasks.get(gpuTask)!; g.run(t.id, t.prefix, t.best?.zeros ?? 0); } else g.stop();
+      if (gpuTask) { const t = this.tasks.get(gpuTask)!; g.run(t.id, t.challenge, t.best?.hash ?? ''); } else g.stop();
       this.gpu.task = g.task;
     } else if (this.gpuHasher) { this.gpuHasher.stop(); this.gpu.task = null; this.gpu.rate = 0; }
     // Spread threads: each candidate gets ⌊want/n⌋, the closest get the remainder.
@@ -341,7 +362,7 @@ class PowEngine {
       const t = this.tasks.get(next[0])!;
       have.set(t.id, (have.get(t.id) || 0) + 1);
       x.task = t.id;
-      x.w.postMessage({ type: 'start', taskId: t.id, prefix: t.prefix, start: Math.floor(Math.random() * 9e12), floor: t.best?.zeros ?? 0 });
+      x.w.postMessage({ type: 'start', taskId: t.id, challenge: t.challenge, floor: t.best?.hash ?? '' });
     }
     for (const t of this.tasks.values()) {
       t.workers = this.workers.filter((x) => x.task === t.id).length;
@@ -354,14 +375,7 @@ class PowEngine {
   /** This machine's ordinary hashing pace (hashes a second): what it has managed lately when not
    * boosted, else what it is doing now, else a guess from its thread count. The scheduler and the
    * times a player sees both reckon from it, so they always agree on when hashing begins. */
-  pace(): number { return this.steady || this.rate || this.settings.threads * 2.5e6; }
-  /** Zeros a pool at `rate` can expect to find within about five minutes. */
-  private reachableAt(rate: number): number { return Math.floor(Math.log(Math.max(1, rate) * 300) / Math.log(16)); }
-  /** Zeros the pool can expect to find within about five minutes (a boost reaches a little further). */
-  private reachable(): number {
-    return this.reachableAt(this.boosting ? Math.max(this.rate, this.pace()) : this.pace());
-  }
-
+  pace(): number { return this.steady || this.rate || this.settings.threads * 4e6; }
   private release(id: string) {
     for (const x of this.workers) if (x.task === id) { x.w.postMessage({ type: 'stop' }); x.task = null; }
     if (this.gpuHasher && this.gpu.task === id) { this.gpuHasher.stop(); this.gpu.task = null; this.gpu.rate = 0; }
@@ -386,8 +400,7 @@ class PowEngine {
       g.onFound = (f) => {
         const t = this.tasks.get(f.taskId);
         if (!t) return;
-        this.found(t, f.zeros, f.nonce, f.hash);
-        if (f.zeros >= this.required(t)) this.schedule();   // bar met: move the GPU on now, not next block
+        this.found(t, f.nonce, f.hash);
       };
       g.onFail = (why) => {
         this.gpuHasher = null;
@@ -407,18 +420,39 @@ class PowEngine {
     this.rateWindow.push({ t: performance.now(), n });
   }
 
-  private found(t: PowTask, zeros: number, nonce: string, hash: string) {
-    if (t.best && zeros <= t.best.zeros) return;
-    t.best = { zeros, nonce, hash };
-    t.waits = waitsOf(t);
-    if (leader.isLeader && t.status !== 'submitting' && t.status !== 'done' && zeros >= this.required(t) && this.settings.autoSubmit && !(t.holdUntil && live.height < t.holdUntil) && !t.waits) this.submit(t);
+  private found(t: PowTask, nonce: string, hash: string) {
+    if (t.best && hash >= t.best.hash) return;
+    t.best = { nonce, hash };
+    this.remember(t);
+    this.offer(t);
+    // good enough: move the hashing on now, not at the next block
+    if (t.status === 'hashing' && !this.plan(t).hash) this.schedule();
     this.emit();
+  }
+
+  /* Proofs in hand, by challenge. Only worth keeping once some real hashing went into them. */
+  private remember(t: PowTask) {
+    if (t.best!.hash.startsWith('00000')) this.keep((m) => { m[t.challenge] = t.best!.nonce; });
+  }
+  private forget(t: PowTask) { this.keep((m) => { delete m[t.challenge]; }); }
+  private keep(change: (m: Record<string, string>) => void) {
+    try {
+      const m = JSON.parse(localStorage.getItem(BEST) || '{}') as Record<string, string>;
+      change(m);
+      localStorage.setItem(BEST, JSON.stringify(Object.fromEntries(Object.entries(m).slice(-24))));
+    } catch { /* storage blocked: it is only found again */ }
+  }
+  private recall(challenge: string): PowTask['best'] {
+    try {
+      const nonce = (JSON.parse(localStorage.getItem(BEST) || '{}') as Record<string, string>)[challenge];
+      return nonce && Number.isSafeInteger(Number(nonce)) ? { nonce, hash: proofHex(challenge, Number(nonce)) } : null;
+    } catch { return null; }
   }
 
   private spawn(): Worker {
     const w = new Worker(new URL('./hash.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent) => {
-      const m = e.data as { type: string; taskId: string; zeros?: number; nonce?: string; hash?: string; hashes?: number; ms?: number };
+      const m = e.data as { type: string; taskId: string; nonce?: string; hash?: string; hashes?: number; ms?: number };
       const t = this.tasks.get(m.taskId);
       if (!t) return;
       if (m.type === 'progress') {
@@ -426,7 +460,7 @@ class PowEngine {
         const r = m.hashes! / (m.ms! / 1000) * t.workers + (this.gpu.task === t.id ? this.gpu.rate : 0);
         t.rate = t.rate ? t.rate * 0.8 + r * 0.2 : r;
         this.emit();
-      } else if (m.type === 'found') this.found(t, m.zeros!, m.nonce!, m.hash!);
+      } else if (m.type === 'found') this.found(t, m.nonce!, m.hash!);
     };
     w.onerror = (e) => { console.error('[pow] worker', e.message); };
     return w;
@@ -449,49 +483,48 @@ class PowEngine {
   private shown = new Map<string, { secs: number; at: number }>();
 }
 
-/** The proofs one player owes, from their live state. */
 /** The proofs one player owes, from their live state. `signer` grinds and signs for a player we
  * only watch (crew help); without it, watched players owe us nothing. */
 function tasksFor(p: PlayerState, signer?: number): PowTask[] {
   const out: PowTask[] = [];
   if (p.account < 0 && signer == null) return out;
-  const now = Date.now();
-  const base = { account: signer ?? p.account, playerId: p.playerId, best: null, hashes: 0, rate: 0, workers: 0, status: 'idle' as const, createdAt: now };
-  const pa = p.planet?.planetAttributes || {};
-  const mineStart = num(pa.blockStartOreMine), refineStart = num(pa.blockStartOreRefine);
-  for (const s of p.structs.values()) {
-    const t = s.type;
-    if (!t || s.destroyed) continue;
-    if (s.materialized && !s.built && s.blockStartBuild > 0) {
-      out.push({ ...base, id: `build:${s.id}:${s.blockStartBuild}`, kind: 'build', objectId: s.id, blockStart: s.blockStartBuild, range: t.buildDifficulty, label: `Summoning chant · ${t.type}`, prefix: `${s.id}BUILD${s.blockStartBuild}NONCE` });
-    }
-    // a spent isle has nothing left to delve: chanting for it only fails, over and over
-    if (s.built && s.online && t.planetaryMining && t.planetaryMining !== 'noPlanetaryMining' && mineStart > 0 && s.locationId === p.planetId && num(p.planet?.gridAttributes?.ore) > 0) {
-      out.push({ ...base, id: `mine:${s.id}:${mineStart}`, kind: 'mine', objectId: s.id, planetId: p.planetId, blockStart: mineStart, range: t.oreMiningDifficulty, label: `Delving chant · ${t.type}`, prefix: `${s.id}MINE${mineStart}NONCE` });
-    }
-    if (s.built && s.online && t.planetaryRefinery && t.planetaryRefinery !== 'noPlanetaryRefinery' && refineStart > 0 && p.ore > 0 && s.locationId === p.planetId) {
-      out.push({ ...base, id: `refine:${s.id}:${refineStart}`, kind: 'refine', objectId: s.id, planetId: p.planetId, blockStart: refineStart, range: t.oreRefiningDifficulty, label: `Brewing chant · ${t.type}`, prefix: `${s.id}REFINE${refineStart}NONCE` });
-    }
+  const add = (kind: TaskKind, objectId: string, challenge: string, label: string, rest: Partial<PowTask>) => out.push({
+    id: `${kind}:${objectId}:${challenge.slice(0, 16)}`, kind, objectId, challenge, label, start: 0, range: 0,
+    account: signer ?? p.account, playerId: p.playerId, best: null, hashes: 0, rate: 0, workers: 0, status: 'idle', createdAt: Date.now(), ...rest,
+  });
+  for (const s of p.structs.values()) if (s.work && !s.built && !s.destroyed) add('build', s.id, s.work.challenge, `Make · ${toy(s.typeId).word}`, { start: s.work.start, range: s.work.range });
+  const today = p.production;
+  if (today) for (const kind of ['mine', 'refine'] as const) {
+    const day = stepOf(today[kind], today.window);
+    if (day) add(kind, today[kind].structId, day.challenge, kind === 'mine' ? 'Dig' : 'Pop', { planetId: today[kind].planetId, day });
   }
-  // A raid: our fleet away at a planet whose raid clock is running (the chain also wants the
-  // defender's command ship down — a proof sent before that is refused and the task waits).
+  // A grab: our wagon first in line over somebody's mat (their Bear has to be down or away as well; a
+  // proof found before that waits for it).
   const tgt = p.target;
-  const ta = tgt?.planetAttributes || {};
-  const raidStart = num(ta.blockStartRaid), shield = num(ta.planetaryShield);
-  if (tgt && p.fleet && p.fleet.status === 'away' && raidStart > 0 && shield > 0) {
-    const pid = tgt.Planet.id;
-    out.push({ ...base, id: `raid:${p.fleetId}:${pid}:${raidStart}`, kind: 'raid', objectId: p.fleetId, planetId: pid, owner: tgt.Planet.owner, blockStart: raidStart, range: shield, label: 'Plunder chant · their isle', prefix: `${p.fleetId}@${pid}RAID${raidStart}NONCE` });
-  }
+  if (tgt && p.raid && p.fleet?.status === 'away') add('raid', p.fleetId, p.raid.challenge, 'Grab', { planetId: tgt.Planet.id, owner: tgt.Planet.owner, start: p.raid.start, range: p.raid.range });
   if (signer != null && p.account < 0) for (const t of out) t.label = `${p.name}: ${t.label}`;
   return out;
 }
 
-/** Why a ripe proof is not being sent yet: their Bear still guards (a raid), or the owner has no juice.
- * An owner whose load is over their capacity is offline, and the ledger refuses every finish then
- * (build, dig, pop, grab alike); sending would only fail, so the proof is kept until juice is back. */
+/** The step a Digger or Popper is on today, or null: asleep, done for today, or nothing to work on. */
+function stepOf(v: RawProduction, w: RawWindow): { challenge: string; work: number; opens: number; deadline: number } | null {
+  const j = v.job, challenge = b64Hex(j?.challenge);
+  if (!j || !challenge || j.version !== 1 || !v.online || v.solvedToday || !v.hasOre || v.submissionBlocker === 'invalid_challenge' || j.day !== w.day) return null;
+  return { challenge, work: num(j.work), opens: num(v.firstLegalHeight) || num(j.startHeight) + 1, deadline: num(w.deadline) };
+}
+
+/** Why a ripe proof is not being sent yet: the owner has no juice, somebody's wagon is over their mat
+ * (no digging or popping lands then), or a grab's Bear still guards. An owner whose load is over their
+ * capacity is offline, and the ledger refuses every finish then; a new toy also has to fit in the juice
+ * there is. Sending would only fail, so the proof is kept until things change. */
 export function waitsOf(t: PowTask): string | undefined {
   const owner = empire.players.get(t.playerId);
   if (owner && !owner.online) return 'juice';
+  if (owner && t.kind === 'build') {
+    const type = owner.structs.get(t.objectId)?.type;
+    if (type && !isRig(type) && owner.load + owner.structsLoad - BigInt(type.buildDraw) + BigInt(type.passiveDraw) > owner.capacity + owner.connectionCapacity) return 'juice';
+  }
+  if (t.kind === 'mine' || t.kind === 'refine') return owner?.production?.[t.kind].underRaid ? 'raid' : undefined;
   return raidWaits(t);
 }
 

@@ -4,9 +4,10 @@
 import { txq, type TxJob } from '../wallet/queue';
 import type { Msg } from '../wallet/encode';
 import { wallet } from '../wallet/wallet';
-import { empire, type OwnedStruct, type PlayerState } from './empire';
+import { empire, isDigger, isRig, type OwnedStruct, type PlayerState } from './empire';
 import { typeOf, type StructType, type WeaponSystem } from '../data/catalogue';
 import { beastName } from '../lore';
+import { live } from '../chain/live';
 
 const M = (name: string, value: Record<string, unknown>) => ({ typeUrl: `/structs.structs.${name}`, value });
 
@@ -60,7 +61,7 @@ export const act = {
 };
 
 /** Why the chain would refuse a build for this player right now (BuildInitiateReadiness and
- * MsgStructBuildInitiate in v0.22), or null when it would take it. */
+ * MsgStructBuildInitiate), or null when it would take it. */
 export function buildBlock(p: PlayerState, t?: StructType): string | null {
   if (!p.online) return 'juice';
   const f = p.fleet;
@@ -70,6 +71,25 @@ export function buildBlock(p: PlayerState, t?: StructType): string | null {
   if (!cmd.online) return 'nap';
   if (t && p.load + p.structsLoad + BigInt(t.buildDraw) > p.capacity + p.connectionCapacity) return 'juice';
   return null;
+}
+
+/** A Digger's or a Popper's day (v0.24): it is woken for one step, falls asleep when the step is done,
+ * and three steps make a rock, six a star. A day missed starts the count over. */
+export interface RigDay {
+  done: number; of: number;
+  /** Why it can't be woken now: 'done' for today, 'empty' (nothing to work on), 'full' (another one is at it). */
+  block: 'done' | 'empty' | 'full' | null;
+  /** Seconds until the next day, by the chain's clock. */
+  left: number;
+}
+export function rigDay(p: PlayerState, s: OwnedStruct): RigDay {
+  const dig = isDigger(s.type), v = p.production?.[dig ? 'mine' : 'refine'];
+  const of = v?.required || (dig ? 3 : 6), solved = !!v?.solvedToday;
+  // the count goes back to none as the last step pays out: today it still shows as full
+  const done = solved && !v!.progress ? of : v?.progress ?? 0;
+  const other = v?.structId && v.structId !== s.id ? p.structs.get(v.structId) : undefined;
+  const ore = dig ? Number(p.planet?.gridAttributes?.ore || 0) : p.ore;
+  return { done, of, block: solved ? 'done' : ore <= 0 ? 'empty' : other && !other.destroyed ? 'full' : null, left: Math.max(0, Number(p.production?.window.deadline || 0) - live.now()) };
 }
 
 /** Why struct actions (attack, guard, move, stealth, activate) would be refused for the player, or null. */
@@ -136,7 +156,10 @@ export function verbsFor(p: PlayerState, s: OwnedStruct): Verb[] {
     return v;
   }
   if (s.online) v.push({ id: 'off', label: 'Nap', icon: 'nap', cost: 0, run: () => act.deactivate(p, s) });
-  else v.push({ id: 'on', label: 'Wake', icon: 'wake', cost: t.activateCharge, run: () => act.activate(p, s) });
+  else if (isRig(t)) {
+    // waking a Digger or a Popper is starting today's step
+    if (!rigDay(p, s).block) v.push({ id: 'on', label: isDigger(t) ? 'Dig' : 'Pop', icon: isDigger(t) ? 'dig' : 'pop', cost: t.activateCharge, run: () => act.activate(p, s) });
+  } else v.push({ id: 'on', label: 'Wake', icon: 'wake', cost: t.activateCharge, run: () => act.activate(p, s) });
   if (t.stealthSystems) {
     if (s.hidden) v.push({ id: 'unstealth', label: 'Peek', icon: 'peek', cost: t.stealthActivateCharge, run: () => act.stealthOff(p, s) });
     else v.push({ id: 'stealth', label: 'Hide', icon: 'hide', cost: t.stealthActivateCharge, run: () => act.stealthOn(p, s) });

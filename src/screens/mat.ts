@@ -5,8 +5,8 @@ import { icon } from '../ui/icons';
 import { shout } from '../ui/hud';
 import { world } from '../world/world';
 import { matStage } from '../world/mat';
-import { empire, type OwnedStruct, type PlayerState } from '../game/empire';
-import { act, actionBlock, buildBlock, canRetry, findBlock, matToysOn, verbsFor } from '../game/actions';
+import { empire, isDigger, isRig, type OwnedStruct, type PlayerState } from '../game/empire';
+import { act, actionBlock, buildBlock, canRetry, findBlock, matToysOn, rigDay, verbsFor } from '../game/actions';
 import { available, feedMsgs } from '../game/funds';
 import type { Msg } from '../wallet/encode';
 import { wallet } from '../wallet/wallet';
@@ -16,7 +16,7 @@ import { live } from '../chain/live';
 import { num } from '../chain/lcd';
 import { typeOf } from '../data/catalogue';
 import { audio } from '../core/audio';
-import { AMBIT_OF_REALM, REALMS, REALM_COLOR, REALM_NAME, TRICK_ICON, WARD_CRAFT, clubColor, fmtStars, kidName, oops, reachOf, short, toy } from '../lore';
+import { AMBIT_OF_REALM, REALMS, REALM_COLOR, REALM_NAME, TRICK_ICON, WARD_CRAFT, clubColor, fmtStars, fmtWait, kidName, oops, reachOf, short, toy } from '../lore';
 import { pow, type PowTask } from '../pow/pow';
 import { owned, raidersAt, realmOf, unitsOf } from '../realm';
 import type { Ctx, Screen } from './types';
@@ -120,16 +120,22 @@ export function mat(ctx: Ctx): Screen {
     }
     // no juice: nothing can finish until there is more (fill stars into the club's Fridge, or nap a toy)
     if (!p.online) sign('uh', 'juice', 'Juice', ['Fridge', 'fridge', () => ctx.go('#/fridge')]);
+    // a Digger or a Popper asleep with a step to do today: one tap starts it
+    const rig = (typeId: number) => [...p.structs.values()].find((x) => x.typeId === typeId && !x.destroyed && x.built && x.locationId === p.planetId);
+    const start = (x: OwnedStruct) => () => rite(p, () => act.activate(p, x), true, x.id);
     if (p.ore > 0) {
       if (me) {
-        const popping = p.online && [...p.structs.values()].some((x) => x.typeId === 15 && !x.destroyed && x.built && x.online && x.locationId === p.planetId);
-        if (popping) sign('yay', 'pop', String(p.ore), undefined, icon('rock', 30));
-        else sign('uh', 'rock', String(p.ore), owned(p, 15) ? undefined : ['Popper', 'popper', () => ctx.go('#/toys/15')]);
+        const popper = rig(15), day = popper && rigDay(p, popper);
+        if (popper?.online && p.online) sign('yay', 'pop', String(p.ore), undefined, icon('rock', 30));
+        else if (day?.block === 'done') sign('', 'rock', String(p.ore), undefined, icon('check', 30));
+        else sign('uh', 'rock', String(p.ore), popper && !popper.online && !day?.block ? ['Pop', 'pop', start(popper)] : owned(p, 15) ? undefined : ['Popper', 'popper', () => ctx.go('#/toys/15')]);
       } else sign('yay', 'rock', String(p.ore), ['Bonk', 'bonk', () => ctx.go(`#/bonk/${p.playerId}`)]);
     }
     if (p.fleet?.status === 'away' && me) sign('', 'wagon', 'Away', ['Home', 'home', () => rite(p, () => act.fleetMove(p, p.planetId), false)]);
     if (me && (!p.planetId || (p.planet && ground <= 0 && p.ore === 0))) sign('', 'find', p.planetId ? 'Empty' : 'Mat', ['Find', 'find', () => findMat(p)]);
     else if (me && ground > 0 && !owned(p, 14) && bear) sign('', 'dig', String(ground), ['Digger', 'digger', () => ctx.go('#/toys/14')], icon('rock', 30));
+    const digger = me && ground > 0 ? rig(14) : undefined;
+    if (digger && !digger.online && !rigDay(p, digger).block) sign('', 'digger', String(ground), ['Dig', 'dig', start(digger)], icon('rock', 30));
     signs.append(...out.slice(0, 3));
   }
 
@@ -150,8 +156,10 @@ export function mat(ctx: Ctx): Screen {
     world.frame0(!card.hidden && matchMedia('(min-width: 761px)').matches ? 170 : 0);
     if (!p || !s || !s.type || s.destroyed) return;
     const t = s.type, T = toy(s.typeId), me = mine();
+    // a Digger or a Popper: how far along its rock or star is, and whether today's step is done
+    const day = s.built && isRig(t) ? rigDay(p, s) : null;
     const realm = realmOf(s), isMat = t.category === 'planet';
-    const state: [string, string] = !s.built ? ['make', 'Make'] : !s.online ? ['nap', 'Nap'] : s.hidden ? ['hide', 'Hide'] : s.protectedStructIndex ? ['hug', 'Hug'] : ['wake', 'On'];
+    const state: [string, string] = !s.built ? ['make', 'Make'] : !s.online ? (day?.block === 'done' ? ['check', 'Done'] : ['nap', 'Nap']) : s.hidden ? ['hide', 'Hide'] : s.protectedStructIndex ? ['hug', 'Hug'] : ['wake', 'On'];
     const hearts = h('span', { class: 'hearts', role: 'img', 'aria-label': `${s.health} of ${t.maxHealth}` }, ...Array.from({ length: t.maxHealth }, (_, i) => icon(i < s.health ? 'heart' : 'heart0', 26)));
     card.append(
       h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => pick(null), style: { width: '52px', height: '52px' } }, icon('close', 34)),
@@ -168,21 +176,22 @@ export function mat(ctx: Ctx): Screen {
         h('span', { class: 'fact', title: 'Trick' }, icon(TRICK_ICON[t.unitDefenses] || 'no', 30), WARD_CRAFT[t.unitDefenses] || '—')));
     }
     // what it is busy with: being made, digging the next rock, popping the next star (time left)
+    if (day) card.append(h('div', { class: 'progress steps', role: 'img', 'aria-label': `${isDigger(t) ? 'Dig' : 'Pop'} ${day.done} of ${day.of}` },
+      icon(isDigger(t) ? 'dig' : 'pop', 28), h('span', { class: 'dots' }, ...Array.from({ length: day.of }, (_, i) => h('i', { class: i < day.done ? 'on' : '' }))), icon('go', 22), icon(isDigger(t) ? 'rock' : 'star', 28)));
     const shake = shakeOf(s.id);
     if (shake) {
       const e = pow.eta(shake), [kic, kcol] = KIND[shake.kind];
       card.append(h('div', { class: 'progress', role: 'progressbar', 'aria-label': kic, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(e.frac * 100)) },
-        icon(kic, 28), h('span', { class: 'bar' }, h('i', { style: { width: `${Math.round(e.frac * 100)}%`, background: kcol } })), icon(shake.waits === 'juice' ? 'juice' : 'tick', 24), h('b', null, pow.say(shake))));
-    } else if (s.built && s.online && (t.planetaryMining !== 'noPlanetaryMining' || t.planetaryRefinery !== 'noPlanetaryRefinery')) {
-      const empty = t.planetaryMining !== 'noPlanetaryMining' ? num(p.planet?.gridAttributes?.ore) <= 0 : p.ore <= 0;
-      card.append(h('div', { class: 'progress' }, icon(t.planetaryMining !== 'noPlanetaryMining' ? 'dig' : 'pop', 28), icon(empty ? 'empty' : 'tick', 24), h('b', null, empty ? 'Empty' : '…')));
-    }
+        icon(kic, 28), h('span', { class: 'bar' }, h('i', { style: { width: `${Math.round(e.frac * 100)}%`, background: kcol } })), icon(shake.waits === 'juice' ? 'juice' : shake.waits === 'raid' ? 'grab' : 'tick', 24), h('b', null, pow.say(shake))));
+    } else if (day?.block === 'done') card.append(h('div', { class: 'progress' }, icon('nap', 28), icon('tick', 24), h('b', null, fmtWait(day.left))));
+    else if (day && (s.online || day.block === 'empty')) card.append(h('div', { class: 'progress' }, icon(day.block === 'empty' ? 'empty' : 'tick', 24), h('b', null, day.block === 'empty' ? 'Empty' : '…')));
     if (!me) { card.append(h('span', { class: 'state', style: { justifySelf: 'start' } }, icon('eye', 26), 'Peek')); return; }
     const acts = h('div', { class: 'acts' });
     const need = (n: number) => (n ? h('span', { class: 'cost', title: 'Wind' }, icon('wind', 18), '≥' + n) : null);
     const btn = (cls: string, ic: string, word: string, cost: number, run: () => void, wide = false) => h('button', { type: 'button', class: `pill ${cls}${wide ? ' wide' : ''}`, onclick: run }, icon(ic, 28), word, need(cost));
     const COLORS: Record<string, string> = { on: 'sun', off: 'blue', stealth: 'plum', unstealth: 'plum', undefend: 'sky', cancel: '' };
-    // a napping toy can only be woken (the chain refuses everything else until it is awake)
+    // a napping toy can only be woken (the chain refuses everything else until it is awake), or tossed
+    // when it is one that naps every day
     const napping = s.built && !s.online;
     for (const v of verbsFor(p, s)) {
       if (napping && v.id !== 'on') continue;
@@ -193,10 +202,12 @@ export function mat(ctx: Ctx): Screen {
       if (s.built && t.generatingRate > 0) acts.append(btn('peach', 'feed', 'Feed', 0, () => feedBox(p, s)));
       if (s.built && !isMat && s.typeId !== 1 && !s.protectedStructIndex) acts.append(btn('sky', 'hug', 'Hug', t.defendChangeCharge, () => hugBox(p, s)));
       if (!isMat && s.built) acts.append(h('a', { class: 'pill red', href: '#/bonk' }, icon('bonk', 28), 'Bonk'));
+    }
+    if (!napping || day) {
       if (s.built && s.typeId !== 1) acts.append(holdButton('', 'toss', 'Toss', () => rite(p, () => act.trash(p, s), true, s.id)));
     }
     card.append(acts);
-    if (napping) card.append(h('p', { class: 'note' }, icon('nap', 30), icon('go', 22), icon('wake', 30)));
+    if (napping && !day?.block) card.append(h('p', { class: 'note' }, icon('nap', 30), icon('go', 22), icon(day ? (isDigger(t) ? 'dig' : 'pop') : 'wake', 30)));
     if (s.typeId === 1 && s.built && !napping) {
       card.append(h('div', { class: 'stack', style: { gap: '6px' } },
         h('span', { class: 'state', style: { justifySelf: 'start' } }, icon('hop', 26), 'Hop', h('span', { class: 'cost' }, icon('wind', 18), '≥' + t.moveCharge)),
@@ -267,7 +278,7 @@ export function mat(ctx: Ctx): Screen {
       h('span', { class: 'state', role: 'img', 'aria-label': `Toys ${toys.length}` }, icon('make', 26), String(toys.length))),
       h('div', { class: 'toy-row', role: 'list' }, ...toys.map((s) => {
         const shake = shakeOf(s.id);
-        const mini = !s.built ? 'gift' : !s.online ? 'nap' : s.hidden ? 'hide' : shake ? KIND[shake.kind][0] : null;
+        const mini = !s.built ? 'gift' : !s.online ? (s.type && isRig(s.type) && rigDay(p, s).block === 'done' ? 'check' : 'nap') : s.hidden ? 'hide' : shake ? KIND[shake.kind][0] : null;
         return h('button', { type: 'button', role: 'listitem', class: sel === s.id ? 'on' : '', 'data-key': s.id, 'aria-label': toy(s.typeId).word + (mini ? ' ' + mini : ''), onclick: () => pick(sel === s.id ? null : s.id) },
           icon(toy(s.typeId).icon, 40), mini ? h('span', { class: 'mini' }, icon(mini, 22)) : null);
       })));
@@ -345,8 +356,15 @@ export function mat(ctx: Ctx): Screen {
     const urls = j.msgs.map((m) => m.typeUrl).join();
     const v = (j.msgs[j.msgs.length - 1]?.value || {}) as Record<string, unknown>;   // the act, after any collection
     const sid = String(v.structId || v.defenderStructId || '');
-    if (/OreMinerComplete/.test(urls)) { stage.rite('dig', sid); audio.chime('dig'); bubble('Dig', 'dig', 'yay', { toy: 'rock' }); }
-    if (/OreRefineryComplete/.test(urls)) { stage.rite('pop', sid); audio.chime('pop'); setTimeout(() => audio.chime('pop'), 140); setTimeout(() => audio.chime('pop'), 300); shout('Pop!', 'star'); }
+    // a day's step; the last one of a rock or a star pays out
+    const paid = (type: string) => !!j.events?.some((e) => e.type === type);
+    const step = () => { const d = j.events?.find((e) => e.type === 'EventProduction')?.data as { creditedStep?: number; production?: { required?: number } } | undefined; return d?.creditedStep ? `${d.creditedStep}/${d.production?.required ?? '?'}` : null; };
+    if (/OreMinerComplete/.test(urls)) { stage.rite('dig', sid); audio.chime('dig'); if (paid('EventOreMine')) shout('+1', 'rock'); else bubble(step() ?? 'Dig', 'dig', 'yay', { toy: 'digger' }); }
+    if (/OreRefineryComplete/.test(urls)) {
+      stage.rite('pop', sid); audio.chime('pop');
+      if (paid('EventAlphaRefine')) { setTimeout(() => audio.chime('pop'), 140); setTimeout(() => audio.chime('pop'), 300); shout('Pop!', 'star'); }
+      else bubble(step() ?? 'Pop', 'pop', 'yay', { toy: 'popper' });
+    }
     if (/GeneratorInfuse/.test(urls)) { stage.rite('feed', sid); audio.chime('yay'); }
     if (/PlanetExplore/.test(urls)) { stage.rite('find'); audio.chime('whoosh'); shout('New mat!', 'mat'); }
     if (/DefenseSet/.test(urls)) { stage.rite('hug', sid); audio.chime('hug'); }

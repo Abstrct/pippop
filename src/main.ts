@@ -92,7 +92,7 @@ txq.onSettled((j) => {
     return;
   }
   if (j.status !== 'failed' || takeClaim(j.id)) return;
-  if (j.source === 'pow' && /PlanetRaidComplete$/.test(url)) return;
+  if (j.source === 'pow' && (/PlanetRaidComplete$/.test(url) || j.code === 1800)) return;   // the engine keeps the proof and tries again
   const w = oops(j.error);
   bubble(w.w, w.i, 'uh', { toy: v.i, ms: 6000, action: canRetry(j) ? { label: 'Again', icon: 'roll', run: () => { if (canRetry(j)) txq.retry(j.id); } } : undefined });
 });

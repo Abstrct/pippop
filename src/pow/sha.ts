@@ -1,12 +1,10 @@
-/* Proof-of-work hashing, as the ledger node checks it (x/structs/types/work.go):
- *   proof = hex(sha256(prefix + nonce)), valid when its first D hex characters are '0',
- *   D = CalculateDifficulty(age, range) = 64 − ⌊log10(age)/log10(range) × 63⌋ (≥1; 64 at age ≤1).
- * The prefix is fixed per job ("5-12BUILD3007073NONCE", "9-4@2-7RAID3001000NONCE"), so the
- * whole 64-byte blocks of it are compressed once (the midstate) and only the tail block that
- * carries the nonce is hashed per try. The nonce is a fixed-width decimal counter edited in
- * place. Plain SHA-256 otherwise; checked against @noble/hashes in the tests. */
+/* One proof-of-work try, as the ledger checks it since v0.24: sha256 of a 32-byte challenge followed by
+ * the nonce as 8 big-endian bytes. Always 40 bytes, so always one SHA-256 block, and its first eight
+ * rounds read only the challenge: they are run once per job (`mid`). Plain SHA-256 otherwise; this is
+ * the reference the faster kernels (wasm.ts, gpu.ts) are checked against, and it is itself checked
+ * against @noble/hashes (scripts/hashcheck.mts). */
 
-const K = new Int32Array([
+export const K = new Int32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
   0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -16,134 +14,64 @@ const K = new Int32Array([
   0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
-const IV = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+export const IV = new Int32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
 
-const W = new Int32Array(64);
-
-/** One SHA-256 compression of `block` (64 bytes at `off`) into `st` (8 words), in place. */
-export function compress(st: Int32Array, block: Uint8Array, off = 0) {
-  for (let i = 0; i < 16; i++) {
-    const j = off + i * 4;
-    W[i] = (block[j] << 24) | (block[j + 1] << 16) | (block[j + 2] << 8) | block[j + 3];
-  }
-  for (let i = 16; i < 64; i++) {
-    const x = W[i - 15], y = W[i - 2];
-    const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
-    const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
-    W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
-  }
-  let a = st[0], b = st[1], c = st[2], d = st[3], e = st[4], f = st[5], g = st[6], h = st[7];
-  for (let i = 0; i < 64; i++) {
+/** Rounds [from, to) of SHA-256 on the working words `s`, in place. */
+export function rounds(s: Int32Array, w: Int32Array, from: number, to: number) {
+  let a = s[0], b = s[1], c = s[2], d = s[3], e = s[4], f = s[5], g = s[6], h = s[7];
+  for (let i = from; i < to; i++) {
     const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-    const ch = (e & f) ^ (~e & g);
-    const t1 = (h + S1 + ch + K[i] + W[i]) | 0;
+    const t1 = (h + S1 + (g ^ (e & (f ^ g))) + K[i] + w[i]) | 0;
     const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-    const maj = (a & b) ^ (a & c) ^ (b & c);
-    const t2 = (S0 + maj) | 0;
+    const t2 = (S0 + ((a & b) | (c & (a | b)))) | 0;
     h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
   }
-  st[0] = (st[0] + a) | 0; st[1] = (st[1] + b) | 0; st[2] = (st[2] + c) | 0; st[3] = (st[3] + d) | 0;
-  st[4] = (st[4] + e) | 0; st[5] = (st[5] + f) | 0; st[6] = (st[6] + g) | 0; st[7] = (st[7] + h) | 0;
+  s[0] = a; s[1] = b; s[2] = c; s[3] = d; s[4] = e; s[5] = f; s[6] = g; s[7] = h;
 }
 
-/** Leading hex zeros of a digest held as 8 words. */
-export function leadingZeros(st: Int32Array): number {
-  let n = 0;
-  for (let i = 0; i < 8; i++) {
-    const w = st[i];
-    if (w === 0) { n += 8; continue; }
-    return n + (Math.clz32(w) >>> 2);
+export interface HashJob {
+  /** The message schedule; words 0-7 the challenge, 8 and 9 the nonce, 10-15 the padding. */
+  w: Int32Array;
+  /** The working words after the eight rounds the nonce cannot touch. */
+  mid: Int32Array;
+}
+
+export function makeJob(challenge: string): HashJob {
+  if (!/^[0-9a-f]{64}$/.test(challenge)) throw new Error('not a challenge');
+  const w = new Int32Array(64);
+  for (let i = 0; i < 8; i++) w[i] = parseInt(challenge.slice(i * 8, i * 8 + 8), 16) | 0;
+  w[10] = 0x80000000 | 0;
+  w[15] = 320;
+  const mid = IV.slice();
+  rounds(mid, w, 0, 8);
+  return { w, mid };
+}
+
+/** Hash one nonce (its high and low 32 bits) into `out`, 8 words. */
+export function tryNonce(job: HashJob, hi: number, lo: number, out: Int32Array) {
+  const w = job.w;
+  w[8] = hi; w[9] = lo;
+  for (let i = 16; i < 64; i++) {
+    const x = w[i - 15], y = w[i - 2];
+    w[i] = (w[i - 16] + (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + w[i - 7] + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10))) | 0;
   }
-  return n;
+  out.set(job.mid);
+  rounds(out, w, 8, 64);
+  for (let i = 0; i < 8; i++) out[i] = (out[i] + IV[i]) | 0;
 }
 
-export function digestHex(st: Int32Array): string {
+/** True when digest `a`'s score is under the score (hi, lo). */
+export const under = (a: Int32Array, hi: number, lo: number) => { const x = a[0] >>> 0; return x < hi || (x === hi && (a[1] >>> 0) < lo); };
+
+export function digestHex(st: ArrayLike<number>): string {
   let s = '';
   for (let i = 0; i < 8; i++) s += (st[i] >>> 0).toString(16).padStart(8, '0');
   return s;
 }
 
-export const NONCE_WIDTH = 13;
-
-export interface HashJob {
-  mid: Int32Array;     // state after the prefix's whole blocks
-  tail: Uint8Array;    // remaining prefix + nonce + padding, 64 or 128 bytes
-  nonceAt: number;     // where the nonce digits sit in `tail`
-}
-
-/** Precompute a job for `prefix`; nonces are NONCE_WIDTH decimal digits. */
-export function makeJob(prefix: string): HashJob {
-  const p = new TextEncoder().encode(prefix);
-  const whole = Math.floor(p.length / 64) * 64;
-  const mid = new Int32Array(IV);
-  for (let o = 0; o < whole; o += 64) compress(mid, p, o);
-  const rest = p.length - whole;
-  const msgLen = p.length + NONCE_WIDTH;
-  const tailLen = rest + NONCE_WIDTH + 9 <= 64 ? 64 : 128;
-  const tail = new Uint8Array(tailLen);
-  tail.set(p.subarray(whole), 0);
-  tail.fill(48, rest, rest + NONCE_WIDTH);      // '0' digits
-  tail[rest + NONCE_WIDTH] = 0x80;
-  const bits = msgLen * 8;
-  const dv = new DataView(tail.buffer);
-  dv.setUint32(tailLen - 8, Math.floor(bits / 2 ** 32));
-  dv.setUint32(tailLen - 4, bits >>> 0);
-  return { mid, tail, nonceAt: rest };
-}
-
-/** Writes `n` as NONCE_WIDTH digits into the job's tail. */
-export function setNonce(job: HashJob, n: number) {
-  let x = n;
-  for (let i = NONCE_WIDTH - 1; i >= 0; i--) { job.tail[job.nonceAt + i] = 48 + (x % 10); x = Math.floor(x / 10); }
-}
-
-/** Adds one to the decimal counter in place (fast path: only the digits that roll). */
-export function bumpNonce(job: HashJob) {
-  const t = job.tail;
-  for (let i = job.nonceAt + NONCE_WIDTH - 1; i >= job.nonceAt; i--) {
-    if (t[i] !== 57) { t[i]++; return; }
-    t[i] = 48;
-  }
-}
-
-export function nonceString(job: HashJob): string {
-  return String.fromCharCode(...job.tail.subarray(job.nonceAt, job.nonceAt + NONCE_WIDTH));
-}
-
-const scratch = new Int32Array(8);
-/** Hash the job's current nonce; returns its leading zero count (digest left in `out`). */
-export function tryNonce(job: HashJob, out: Int32Array = scratch): number {
-  out.set(job.mid);
-  compress(out, job.tail, 0);
-  if (job.tail.length === 128) compress(out, job.tail, 64);
-  return leadingZeros(out);
-}
-
-/** The ledger's CalculateDifficulty (types/work.go, v0.22): leading hex zeroes a proof needs, 64 at the
- * start falling to 1 as the work ages. In integers, like the chain since v0.22 (a float log could split
- * validators): 64 - max{ k ≤ 63 : range^k ≤ age^63 }. */
-export function difficultyAt(age: number, range: number): number {
-  if (age <= 1 || range <= 1) return 64;
-  const ceiling = BigInt(Math.floor(age)) ** 63n, base = BigInt(Math.floor(range));
-  let power = 1n, exponent = 0;
-  for (let k = 1; k <= 63; k++) {
-    power *= base;
-    if (power > ceiling) break;
-    exponent = k;
-  }
-  return 64 - exponent;
-}
-
-/** The youngest age (blocks since the work's start) at which difficultyAt(age, range) ≤ zeros:
- * the least age with age^63 ≥ range^(64 - zeros). Infinity when the bar never falls. */
-export function ageFor(range: number, zeros: number): number {
-  if (zeros >= 64) return 0;
-  if (range <= 1) return Infinity;
-  const e = 64 - Math.max(1, Math.floor(zeros));
-  const target = BigInt(Math.floor(range)) ** BigInt(e);
-  // the float root lands within a step or two; settle it exactly
-  let a = Math.max(2, Math.ceil(Math.pow(range, e / 63)));
-  while (a > 2 && BigInt(a - 1) ** 63n >= target) a--;
-  while (BigInt(a) ** 63n < target) a++;
-  return a;
-}
+/* Nonces are kept as plain numbers under 2^53 and split into the two words the hash takes. */
+export const TWO32 = 4294967296;
+export const hiOf = (n: number) => Math.floor(n / TWO32);
+export const loOf = (n: number) => n >>> 0;
+/** A random place to start, far from where anybody else is likely to be looking. */
+export const randomNonce = () => Math.floor(Math.random() * 2 ** 52);

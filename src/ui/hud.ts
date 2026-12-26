@@ -124,7 +124,7 @@ export function mountHud(root: HTMLElement) {
           ring(e.frac),
           h('span', { class: 'shaker' }, icon('shake', 28)),
           icon(KIND_ICON[t.kind], 28), tId ? icon(toy(tId).icon, 28) : null,
-          t.waits ? icon(t.waits === 'juice' ? 'juice' : 'bear', 24) : h('span', { class: 'eta' }, '')),
+          t.waits ? icon(t.waits === 'juice' ? 'juice' : t.waits === 'raid' ? 'grab' : 'bear', 24) : h('span', { class: 'eta' }, '')),
         (el) => {
           setRing(el.querySelector('svg.ring'), e.frac);
           const eta = el.querySelector('.eta'); const w = pow.say(t);

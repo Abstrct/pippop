@@ -1,77 +1,58 @@
-/* One hashing thread. Searches nonces for one prefix at a time and reports its best proof
- * (most leading hex zeros) as soon as it improves, plus a hash count a few times a second. */
-import { bumpNonce, digestHex, makeJob, nonceString, setNonce, tryNonce, NONCE_WIDTH, type HashJob } from './sha';
-import { makeWasmHasher, type WasmHasher } from './wasm';
+/* One hashing thread. Searches nonces for one challenge at a time and reports each new lowest score
+ * as soon as it is found, plus a hash count a few times a second. */
+import { digestHex, hiOf, loOf, makeJob, randomNonce, tryNonce, under, type HashJob } from './sha.ts';
+import { makeWasmHasher, type WasmHasher } from './wasm.ts';
 
 // the WebAssembly kernel when the browser allows it (faster everywhere, much faster in Firefox);
 // the JavaScript one otherwise. The first job waits for the choice; it takes a millisecond.
 const wasm: Promise<WasmHasher | null> = makeWasmHasher();
 
-type In = { type: 'start'; taskId: string; prefix: string; start: number; floor: number } | { type: 'stop' };
+/** `floor` is the best score the engine already holds, as 16 hex characters ('' for none yet). */
+type In = { type: 'start'; taskId: string; challenge: string; floor: string } | { type: 'stop' };
 
-let job: HashJob | null = null;
-let taskId = '';
 let token = 0;
-const out = new Int32Array(8);
-
+const CHUNK = 40000;
+const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/** The plain JavaScript search, shaped like the WebAssembly one. */
+function plain(job: HashJob): Pick<WasmHasher, 'run' | 'digest'> {
+  const digest = new Int32Array(8);
+  return {
+    digest,
+    run(nonce, count, floorHi, floorLo) {
+      for (let i = 0; i < count; i++) {
+        tryNonce(job, hiOf(nonce + i), loOf(nonce + i), digest);
+        if (under(digest, floorHi, floorLo)) return i;
+      }
+      return count;
+    },
+  };
+}
 
 self.onmessage = (e: MessageEvent<In>) => {
   const m = e.data;
   token++;
-  if (m.type === 'stop') { job = null; return; }
-  job = makeJob(m.prefix);
-  taskId = m.taskId;
-  setNonce(job, m.start);
-  void run(token, m.floor);
+  if (m.type === 'start') void run(token, m.taskId, makeJob(m.challenge), m.floor);
 };
 
-async function run(my: number, floor: number) {
-  const h = await wasm;
-  if (my !== token || !job) return;
-  if (h) return runWasm(h, my, floor);
-  let best = floor;        // only report proofs better than what the engine already holds
-  let count = 0;
-  let lastReport = performance.now();
-  while (my === token && job) {
-    const j = job;
-    for (let i = 0; i < 40000; i++) {
-      const z = tryNonce(j, out);
-      if (z > best) {
-        best = z;
-        (self as unknown as Worker).postMessage({ type: 'found', taskId, zeros: z, nonce: nonceString(j), hash: digestHex(out) });
-      }
-      bumpNonce(j);
-    }
-    count += 40000;
+async function run(my: number, taskId: string, job: HashJob, floor: string) {
+  const w = await wasm;
+  if (my !== token) return;
+  w?.load(job);
+  const h = w ?? plain(job);
+  let hi = floor ? parseInt(floor.slice(0, 8), 16) : 0xffffffff, lo = floor ? parseInt(floor.slice(8, 16), 16) : 0xffffffff;
+  let nonce = randomNonce(), count = 0, lastReport = performance.now();
+  while (my === token) {
+    const n = h.run(nonce, CHUNK, hi, lo);
+    if (n < CHUNK) {
+      hi = h.digest[0] >>> 0; lo = h.digest[1] >>> 0;
+      post({ type: 'found', taskId, nonce: String(nonce + n), hash: digestHex(h.digest) });
+      nonce += n + 1; count += n + 1;
+    } else { nonce += n; count += n; }
     const now = performance.now();
     if (now - lastReport > 250) {
-      (self as unknown as Worker).postMessage({ type: 'progress', taskId, hashes: count, ms: now - lastReport });
-      count = 0;
-      lastReport = now;
-      await yieldNow();
-    }
-  }
-}
-
-async function runWasm(h: WasmHasher, my: number, floor: number) {
-  let best = floor;
-  let count = 0;
-  let lastReport = performance.now();
-  h.load(job!);
-  const at = job!.nonceAt;
-  while (my === token && job) {
-    const r = h.run(40000, best);
-    count += r.done;
-    if (r.zeros > best) {
-      best = r.zeros;
-      const nonce = String.fromCharCode(...h.tail.subarray(at, at + NONCE_WIDTH));
-      (self as unknown as Worker).postMessage({ type: 'found', taskId, zeros: r.zeros, nonce, hash: digestHex(h.digest) });
-      h.run(1, 64); count++;   // step past the nonce just found
-    }
-    const now = performance.now();
-    if (now - lastReport > 250) {
-      (self as unknown as Worker).postMessage({ type: 'progress', taskId, hashes: count, ms: now - lastReport });
+      post({ type: 'progress', taskId, hashes: count, ms: now - lastReport });
       count = 0;
       lastReport = now;
       await yieldNow();

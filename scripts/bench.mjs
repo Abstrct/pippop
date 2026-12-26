@@ -45,7 +45,7 @@ const HAS = `(async () => {
 const SHAKE = (url) => `(async () => {
   const n = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
   let total = 0; const ws = [];
-  for (let i = 0; i < n; i++) { const w = new Worker(${JSON.stringify(url)}, { type: 'module' }); w.onmessage = (e) => { if (e.data && e.data.type === 'progress') total += e.data.hashes; }; w.postMessage({ type: 'start', taskId: 'bench', prefix: 'bench' + i, start: i * 1e9, floor: 64 }); ws.push(w); }
+  for (let i = 0; i < n; i++) { const w = new Worker(${JSON.stringify(url)}, { type: 'module' }); w.onmessage = (e) => { if (e.data && e.data.type === 'progress') total += e.data.hashes; }; w.postMessage({ type: 'start', taskId: 'bench', challenge: String(i).padStart(64, 'a'), floor: '0'.repeat(64) }); ws.push(w); }
   await new Promise((r) => setTimeout(r, 1500)); total = 0;
   await new Promise((r) => setTimeout(r, 5000));
   ws.forEach((w) => w.terminate());

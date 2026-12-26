@@ -100,20 +100,6 @@ export function humanize(s: string | null | undefined): string {
   return cap(String(s).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase());
 }
 
-/* ── Proof-of-work clocks (knowledge/mechanics/hashing.md) ──────────────── */
-
-/** Leading hex zeros a proof needs, `age` blocks after its anchor. */
-export function powDifficulty(age: number, range: number): number {
-  if (age <= 1 || range <= 1) return 64;
-  const d = 64 - Math.floor((Math.log10(age) / Math.log10(range)) * 63);
-  return Math.max(1, Math.min(64, d));
-}
-/** Blocks after the anchor until difficulty falls to `target` or below. */
-export function powAgeFor(target: number, range: number): number {
-  if (range <= 1) return 0;
-  return Math.ceil(Math.pow(range, (64 - target) / 63));
-}
-
 /** Call every listener; one that throws is logged and never stops the others (or the caller). */
 export function safeEach<F>(listeners: Iterable<F>, call: (f: F) => void) {
   for (const f of listeners) {

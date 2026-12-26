@@ -24,8 +24,10 @@ class LiveFeed {
   state: LinkState = 'connecting';
   height = 0;
   lastBlockAt = 0;
+  /** The last block's own time (unix seconds). */
+  private chainAt = 0;
   /** Running estimate of seconds per block. */
-  blockTime = 6;
+  blockTime = 1.6;
   private ws: WebSocket | null = null;
   private backoff = 1000;
   private started = false;
@@ -48,6 +50,10 @@ class LiveFeed {
       }
     }, 10000);
   }
+
+  /** The chain's clock, in unix seconds: what daily deadlines are judged by. The last block's time plus
+   * how long ago it came, so a device clock that runs fast or slow changes nothing. */
+  now(): number { return this.chainAt ? this.chainAt + Math.min(60, (Date.now() - this.lastBlockAt) / 1000) : Date.now() / 1000; }
 
   onBlock(f: Listener<LiveBlock>) { this.blockL.add(f); return () => this.blockL.delete(f); }
   onTx(f: Listener<LiveTx>) { this.txL.add(f); return () => this.txL.delete(f); }
@@ -111,6 +117,7 @@ class LiveFeed {
       }
       this.height = Math.max(this.height, height);
       this.lastBlockAt = now;
+      this.chainAt = Date.parse(header.time) / 1000 || this.chainAt;
       const b: LiveBlock = { height, time: header.time, txCount: (data.value?.block?.data?.txs || []).length, receivedAt: now };
       safeEach(this.blockL, (f) => f(b));
     } else if (data.type === 'tendermint/event/Tx') {

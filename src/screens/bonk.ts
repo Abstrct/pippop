@@ -295,8 +295,7 @@ export function bonk(ctx: Ctx): Screen {
       else if (a && t) odds.append(h('span', { class: 'odd' }, icon('far', 30), 'Far'));
       if (wardOpen()) {
         const task = pow.active.find((x) => x.kind === 'raid' && x.playerId === p.playerId);
-        const pct = task ? Math.min(1, (task.best?.zeros ?? 0) / Math.max(1, pow.required(task))) : 0;
-        odds.prepend(h('span', { class: 'odd face-good' }, h('span', { class: 'spin' }, icon('shake', 30)), icon('grab', 30), `${Math.round(pct * 100)}`));
+        odds.prepend(h('span', { class: 'odd face-good' }, h('span', { class: 'spin' }, icon('shake', 30)), icon('grab', 30), task ? pow.say(task) : '…'));
       }
       const job = pending();
       const cost = fc?.arm.charge ?? 0;

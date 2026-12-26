@@ -7,7 +7,7 @@
 //   GET  /api/timestamp                                {unix_timestamp}
 //   GET  /api/guild/this                               the guild row (from the LCD)
 //   POST /api/auth/signup                              202, then the guild's job: the owner key broadcasts
-//                                                      MsgGuildMembershipJoinProxy (structsd CLI, v0.22 args:
+//                                                      MsgGuildMembershipJoinProxy (structsd CLI, v0.22+ args:
 //                                                      [address] [proof pubkey] [proof signature] --player-name)
 //   POST /api/auth/login                               checks the address is this guild's player; sets a session cookie
 //   POST /api/auth/logout                              (POST only, like the Guild API since webapp 0.22)

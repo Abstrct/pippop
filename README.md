@@ -45,7 +45,7 @@ Links to [Structs](https://playstructs.com) and its [technical documentation](ht
 | fridge | **Fridge** `#/fridge` | every club's juice jar (reactor); Fill / Take (`MsgReactorInfuse` / `Defuse`, from and to your vault) |
 | book | **Book** `#/book` | the picture dictionary, with all 22 toys on a carousel |
 
-Shakes (proofs of work for Make, Dig, Pop and Grab) run on Web Workers and WebGPU in the tab and submit themselves; the tray at the bottom left shows each one filling up.
+Shakes (proofs of work for Make, Dig, Pop and Grab) run on Web Workers and WebGPU in the tab and submit themselves; the tray at the bottom left shows each one filling up. A Digger and a Popper work by the day: tap Dig or Pop once a day, and three days in a row make a rock, six a star. The day turns at midnight UTC.
 
 ## The words (for builders only; never shown in the game)
 
@@ -70,23 +70,26 @@ The network layer is borrowed whole from Wyrmhold (`structs-fantasy`), which too
 
 Everything else is new: the three.js world (`src/world/*`: 22 procedural toys, the stacking-pole mat, the crib mobile, the bonk rug, the fridge, the shelf, the gift box, the carousel), the words (`src/lore.ts`, where every refusal becomes one word), the symbols (`src/ui/icons.ts`), the synthesized sounds (`src/core/audio.ts`) and every room.
 
-## The ledger it speaks: structsd v0.22.0
+## The ledger it speaks: structsd v0.24.0
 
-The public testnet (`structstestnet-111`) runs structsd v0.22.0 since block 3,353,000. What that changed here, following the [client migration guide](https://structs.ai/develop/client/migration.html):
+The public testnet (`structstestnet-111`) runs structsd v0.24.0 since block 4,796,000. What the last releases changed here, following the [client migration guide](https://structs.ai/develop/client/migration.html):
 
-- **Messages**: `src/wallet/schema.gen.ts` is generated from the release protos by `node scripts/gen-msgs.mjs /path/to/structsd v0.22.0` (it reads the tag's commit, not the working tree). The new owner selectors (`ownerId` on reactor messages), `MsgVaultSend` and the rank-purchase messages are in it.
+- **Messages**: `src/wallet/schema.gen.ts` is generated from the release protos by `node scripts/gen-msgs.mjs /path/to/structsd v0.24.0` (it reads the tag's commit, not the working tree). The new owner selectors (`ownerId` on reactor messages), `MsgVaultSend`, the rank-purchase messages and the Fleet Depot messages are in it. Pip Pop has no room for the Fleet Depot (ships bought and sold ready-made) yet.
 - **Vaults**: a player's spendable Alpha lives in its vault, a protocol address (`/structs/vault/<player>`); the player query's inventory follows the vault. Alpha still on the key's own address is "retained". Fill, Feed and Give (`src/game/funds.ts`) spend from the vault, and when it is short, the same transaction first moves only the shortfall from the key's address (`MsgPlayerSend`), never as a separate send. Take unstakes the vault's position first, then the key address's, each with its own selector, in one transaction.
-- **Proof of work**: difficulty is integer arithmetic now (`types.CalculateDifficulty`), and the shakes use the same rule (`src/pow/sha.ts`).
-- **Catalogue**: every build charge is 1 and the Digger's build difficulty is 10 blocks.
+- **Proof of work** (v0.24): the chain hands out a 32-byte challenge per job (`/structs/work/build/<toy>`, `/structs/work/raid/<wagon>`, `/structs/production/player/<kid>`), and a proof is a nonce whose `sha256(challenge ‖ nonce as 8 big-endian bytes)` starts with a low enough number. The kernels are `src/pow/sha.ts` (the reference), `wasm.ts` and `gpu.ts`; how hard a job is at each height is in `src/pow/target.ts`. The lowest score found so far is kept, also across a reload, and sent the moment the chain would take it. `pnpm check:hash` checks all of it against the chain's own vectors.
+- **Digging and popping by the day** (v0.24): a Digger or a Popper has to be woken every day, falls asleep when the day's step is done, and pays out on the last step (3 to a rock, 6 to a star). A missed day starts the count over. Days are judged by the chain's clock, never the device's, and the game reads everything again when the day turns, because the chain says nothing about it. While somebody's wagon is over the mat a finished step waits.
+- **Refusals** (v0.24) carry real codes in the `structs` codespace. A refused proof is kept and offered again: when the chain says its job opens, or after a wait that grows each time.
+- **Spots**: a destroyed toy holds its spot for five blocks, so the mat is read again when it is swept.
+- **Catalogue**: every build charge is 1 and the Digger's build difficulty is 10 blocks. Making a Bear takes 160 since v0.24 (it was 200).
 - **Lists**: the ledger caps a page at 1,000 rows and never counts a total, so every list read follows `next_key`.
-- **Transactions** carry a timeout height (20 blocks). One that isn't found once the chain is past it, with its account sequence unused, provably never ran and is sent again. One whose fate is unknown fails and is never offered again.
+- **Transactions** carry a timeout height (60 blocks, about a minute and a half). One that isn't found once the chain is past it, with its account sequence unused, provably never ran and is sent again. One whose fate is unknown fails and is never offered again.
 
 ## Proven end to end on a private chain
 
-`devnet/` runs a single-node chain on localhost with a mock guild, on its own ports (RPC 46657, LCD 41317, guild 41318). It targets v0.22.0: the founding guild pays two Alpha from its vault, and each test player gets a vault with 5 Alpha and 15 on its key, so spends exercise both sources.
+`devnet/` runs a single-node chain on localhost with a mock guild, on its own ports (RPC 46657, LCD 41317, guild 41318). It targets v0.24.0 (not run against that binary yet): the founding guild pays two Alpha from its vault, and each test player gets a vault with 5 Alpha and 15 on its key, so spends exercise both sources.
 
 ```bash
-STRUCTSD=/path/to/structsd-v0.22.0 bash devnet/setup.sh all
+STRUCTSD=/path/to/structsd-v0.24.0 bash devnet/setup.sh all
 ```
 
 Then start the `pippop-devnet` entry in `.claude/launch.json` (port 5198). On v0.21.0, from Pip Pop's own UI, all of these landed and were read back from the chain: a new key and club signup (`MsgGuildMembershipJoinProxy` through the guild), finding a mat, making a Digger (build initiate, then the in-browser shake finishing it), the Bear hopping Moon → Grass, rolling the wagon to another pet, three bonks (the third poofed their Bear; damage and counter-blows matched the shown odds), the grab landing by itself (`MsgPlanetRaidComplete`, height 460, code 0), and filling a star into the club's fridge (juice cap 24K → 25K).

@@ -11,7 +11,7 @@ export const DEFAULT_GAS = 500_000;
 export const GAS_MULTIPLIER = 1.6;
 /** How many blocks a signed tx may wait to be included (TxBody.timeout_height). Past it the chain can
  * never take it, so a tx not found by then, with its account sequence unused, is provably dropped. */
-export const TX_LIFETIME_BLOCKS = 20;
+export const TX_LIFETIME_BLOCKS = 60;
 
 export interface SignerData { chainId: string; accountNumber: bigint; sequence: bigint }
 export interface Fee { amount: { denom: string; amount: string }[]; gas: number }
@@ -82,13 +82,25 @@ export function humanError(code: number, codespace: string, log: string): string
     };
     if (ante[code]) return ante[code];
   }
+  // The structs module's own refusals: numbered since v0.24 (before, all of them came as code 1).
+  if (codespace === 'structs' || codespace === 'simulate' || code === 1800) {
+    const opens = /not_open until height (\d+)/.exec(l);
+    if (opens) return `That chant opens at bell ${opens[1]}`;
+    if (/no_open_job|(stale).*(production)/i.test(l)) return 'That work is over: nothing to finish';
+    if (code >= 1100 && code < 1150) return 'You hold no right over that';
+    if (code === 1200) return 'Not enough breath yet — wait a few bells';
+    if (/under_raid|visiting fleet|raiders?/i.test(l)) return 'Raiders are over the mat';
+    if (/capacity_exceeded/i.test(l)) return 'Not enough spare mana for that';
+    if (code === 1201 && /offline/i.test(l)) return 'Your beasts drink more mana than you pour';
+    if (/solved_today|already solved|solved today/i.test(l)) return 'Done for today';
+  }
   if (code === 32) return 'Out of turn — speaking it again in the right order';
   if (code === 5 || /insufficient funds/i.test(l)) return 'Not enough alpha for that';
   if (code === 11 || /out of gas/i.test(l)) return 'The rite ran short of strength — again, with more';
   if (code === 13) return 'The offering is too small for this keeper';
   if (code === 19) return 'Already spoken (the rite is on the wind)';
   if (/cannot handle new load requirements/i.test(l)) return 'Not enough spare mana for that (or no more may be summoned)';
-  if (/work failure/i.test(l)) return 'The chant was refused (the clock moved) — chanting again';
+  if (/work failure/i.test(l)) return 'The chant was refused — chanting again';
   if (/insufficient charge|not enough charge|charge \(\d+\) is (less|lower)/i.test(l)) return 'Not enough breath yet — wait a few bells';
   // war's refusals, as a warden would say them
   const need = /required charge of (\d+)/i.exec(l);
@@ -171,12 +183,12 @@ export async function broadcast(txBytes: Uint8Array): Promise<Broadcast> {
   return { hash: t.txhash };
 }
 
-export interface TxResult { hash: string; height: number; code: number; log: string; gasUsed: number; events: { type: string; attributes: { key: string; value: string }[] }[] }
+export interface TxResult { hash: string; height: number; code: number; codespace: string; log: string; gasUsed: number; events: { type: string; attributes: { key: string; value: string }[] }[] }
 export async function getTx(hash: string): Promise<TxResult | null> {
   try {
-    const r = await lcdJson<{ tx_response: { txhash: string; height: string; code: number; raw_log: string; gas_used: string; events: TxResult['events'] } }>(`/cosmos/tx/v1beta1/txs/${hash}`);
+    const r = await lcdJson<{ tx_response: { txhash: string; height: string; code: number; codespace?: string; raw_log: string; gas_used: string; events: TxResult['events'] } }>(`/cosmos/tx/v1beta1/txs/${hash}`);
     const t = r.tx_response;
-    return { hash: t.txhash, height: Number(t.height), code: t.code, log: t.raw_log, gasUsed: Number(t.gas_used), events: t.events || [] };
+    return { hash: t.txhash, height: Number(t.height), code: t.code, codespace: t.codespace || '', log: t.raw_log, gasUsed: Number(t.gas_used), events: t.events || [] };
   } catch (e) {
     if ((e as { status?: number }).status === 404 || /not found/i.test((e as Error).message)) return null;
     throw e;
