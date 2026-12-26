@@ -96,7 +96,10 @@ class Toys {
   toggle() {
     const q = !quiet();
     try { localStorage.setItem(MUTE, q ? '1' : '0'); } catch { /* ignore */ }
-    if (q) { ambience.stop(); void ctx?.suspend(); } else { void ctx?.resume(); ambience.start(); }
+    if (q) {
+      ambience.stop(); void ctx?.suspend();
+      try { window.speechSynthesis?.cancel(); } catch { /* no speech service */ }
+    } else { void ctx?.resume(); ambience.start(); }
     return q;
   }
 }
@@ -110,6 +113,7 @@ class MusicBox {
   start() {
     if (this.timer || quiet()) return;
     const tick = () => {
+      if (document.hidden) return;
       const k = this.tune[this.step % this.tune.length];
       if (k >= 0) {
         const jig = Math.random() < 0.12 ? (Math.random() < 0.5 ? 1 : -1) : 0;

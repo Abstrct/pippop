@@ -203,7 +203,7 @@ export function bonk(ctx: Ctx): Screen {
   function paintScene() {
     const p = me(), f = foe();
     const a = ours(p), b = theirs(f);
-    const sig = JSON.stringify([a.map((s) => [s.id, s.health, s.online, s.ambit]), b.map((s) => [s.id, s.health, s.online, s.ambit])]);
+    const sig = JSON.stringify([p && kidName(p), f && kidName(f), a.map((s) => [s.id, s.health, s.online, s.ambit]), b.map((s) => [s.id, s.health, s.online, s.ambit])]);
     if (sig !== sceneSig) { sceneSig = sig; stage.set(a.map(unit), b.map(unit), { oursName: p ? kidName(p) : undefined, theirsName: f ? kidName(f) : undefined }); }
     stage.mark('a', atk); stage.mark('t', mark);
   }

@@ -100,6 +100,10 @@ concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 - a blank 3D view;
 - under a project path, **any request outside the base path** (a hard-coded root path).
 
+The full run also checks the welcome screen, toy stand and Book in landscape. It verifies that controls are visible and reachable, cycles the shelf in both directions and opens the 22 toy cards. Guests who navigate home see the welcome screen. These checks do not sign up a player.
+
+Set `SMOKE_FRAMES=1` to sample browser animation frames for three seconds after each distinct view settles. The report gives frames per second and the 95th percentile of frame intervals. These figures are informational and depend on the host, display and browser.
+
 ### `smoke-firefox` (30 min, after `check`, not blocking)
 
 `pnpm smoke:firefox`: the same rooms in the runner's preinstalled Firefox, driven through Firefox's built-in WebDriver BiDi (`playtest/lib/bidi.mjs`; no geckodriver). It is marked `continue-on-error` until Firefox's software WebGL on a GPU-less runner has proven steady.

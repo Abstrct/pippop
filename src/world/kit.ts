@@ -52,10 +52,15 @@ function g<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
 }
 export const geo = {
   ball: (seg = 28) => g(`ball${seg}`, () => new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7))),
-  box: (w: number, h: number, d: number, r = 0.12) => g(`rb${w}:${h}:${d}:${r}`, () => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01))),
+  // Keep broad curves smooth. A tiny bevel on a shelf back or toy wheel needs far fewer faces.
+  box: (w: number, h: number, d: number, r = 0.12) => g(`rb${w}:${h}:${d}:${r}`, () => {
+    const radius = Math.min(r, w / 2.01, h / 2.01, d / 2.01);
+    return new RoundedBoxGeometry(w, h, d, radius < 0.04 ? 2 : radius < 0.08 ? 3 : 4, radius);
+  }),
   cyl: (rt: number, rb: number, h: number, seg = 28) => g(`cy${rt}:${rb}:${h}:${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)),
   cone: (r: number, h: number, seg = 24) => g(`co${r}:${h}:${seg}`, () => new THREE.ConeGeometry(r, h, seg)),
-  ring: (r: number, tube: number, seg = 48) => g(`to${r}:${tube}:${seg}`, () => new THREE.TorusGeometry(r, tube, 16, seg)),
+  ring: (r: number, tube: number, seg = 48) => g(`to${r}:${tube}:${seg}`, () => new THREE.TorusGeometry(r, tube, tube < 0.04 ? 10 : tube < 0.08 ? 12 : 16, seg)),
+  smile: () => g('smile', () => new THREE.TorusGeometry(1, 0.017 / 0.075, 8, 16, Math.PI)),
   capsule: (r: number, len: number) => g(`ca${r}:${len}`, () => new THREE.CapsuleGeometry(r, len, 8, 20)),
   disc: (r: number, seg = 64) => g(`di${r}:${seg}`, () => new THREE.CircleGeometry(r, seg)),
 };
@@ -137,6 +142,8 @@ export function svgSprite(svg: string, size = 0.6): THREE.Sprite {
 }
 
 /* ── little tweens ── */
+const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+export const reducedMotion = () => motion?.matches ?? false;
 type TweenFn = (t: number) => void;
 interface Tw { t0: number; dur: number; fn: TweenFn; done?: () => void; ease: (t: number) => number }
 const tweens = new Set<Tw>();
@@ -153,9 +160,12 @@ export function tween(dur: number, fn: TweenFn, o: { ease?: (t: number) => numbe
   return () => tweens.delete(tw);
 }
 export function stepTweens(now: number) {
+  if (!tweens.size) return;
+  // Finish on a frame, including cleanup and chained actions, even when motion is disabled mid-tween.
+  const skip = reducedMotion();
   for (const tw of [...tweens]) {
-    if (now < tw.t0) continue;
-    const k = Math.min(1, (now - tw.t0) / tw.dur);
+    if (!skip && now < tw.t0) continue;
+    const k = skip || !tw.dur ? 1 : Math.min(1, (now - tw.t0) / tw.dur);
     try { tw.fn(tw.ease(k)); } catch (e) { console.error(e); }
     if (k >= 1) { tweens.delete(tw); try { tw.done?.(); } catch (e) { console.error(e); } }
   }
@@ -166,31 +176,46 @@ const CONF = [P.red, P.sun, P.blue, P.leaf, P.peach, P.plum, P.pink, P.sky];
 /** A burst of tumbling confetti and stars from a point, cleaned up on its own. */
 export function confetti(parent: THREE.Object3D, at: THREE.Vector3, o: { n?: number; power?: number; colors?: number[]; stars?: boolean } = {}) {
   const n = o.n ?? 40, power = o.power ?? 3;
-  const group = new THREE.Group(); parent.add(group);
-  const bits: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3 }[] = [];
-  const starG = g('star', () => starGeometry(0.5, 0.22, 0.12));
-  for (let i = 0; i < n; i++) {
-    const col = (o.colors || CONF)[i % (o.colors || CONF).length];
-    const star = o.stars && i % 3 === 0;
-    const m = new THREE.Mesh(star ? starG : geo.box(0.16, 0.04, 0.1, 0.015), plastic(star ? P.sun : col, { glow: star ? 0.3 : 0 }));
-    m.position.copy(at); m.scale.setScalar(star ? 0.35 : 1);
-    const a = Math.random() * Math.PI * 2, up = 0.6 + Math.random() * 0.9;
-    bits.push({ m, v: new THREE.Vector3(Math.cos(a) * power * (0.3 + Math.random() * 0.7), up * power * 1.4, Math.sin(a) * power * (0.3 + Math.random() * 0.7)), w: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9) });
-    group.add(m);
+  if (reducedMotion() || n <= 0) return () => false;
+  // Two draw calls for a whole shower. The tiny paper rectangles don't need rounded bevels.
+  const nStars = o.stars ? Math.ceil(n / 3) : 0;
+  const paper = new THREE.InstancedMesh(g('paper', () => new THREE.BoxGeometry(0.16, 0.04, 0.1)), plastic(0xffffff), n - nStars);
+  const stars = nStars ? new THREE.InstancedMesh(starGeo(), plastic(P.sun, { glow: 0.3 }), nStars) : null;
+  const batches = stars ? [paper, stars] : [paper];
+  for (const batch of batches) {
+    batch.position.copy(at);
+    batch.frustumCulled = false;
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    parent.add(batch);
   }
-  const t0 = performance.now();
-  let last = t0;
-  const stop = tween(2.6, () => {
-    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const colors = o.colors?.length ? o.colors : CONF, color = new THREE.Color();
+  const bits: { batch: THREE.InstancedMesh; index: number; v: THREE.Vector3; w: THREE.Vector3 }[] = [];
+  let p = 0, s = 0;
+  for (let i = 0; i < n; i++) {
+    const batch = stars && i % 3 === 0 ? stars : paper;
+    const index = batch === paper ? p++ : s++;
+    if (batch === paper) paper.setColorAt(index, color.setHex(colors[i % colors.length]));
+    const a = Math.random() * Math.PI * 2, up = 0.6 + Math.random() * 0.9;
+    bits.push({ batch, index, v: new THREE.Vector3(Math.cos(a) * power * (0.3 + Math.random() * 0.7), up * power * 1.4, Math.sin(a) * power * (0.3 + Math.random() * 0.7)), w: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9) });
+  }
+  const transform = new THREE.Object3D();
+  const clean = () => { for (const batch of batches) { batch.removeFromParent(); batch.dispose(); } };
+  const place = (k: number) => {
+    // Integrate gravity and linear drag analytically. Every screen sees the same arc.
+    const t = k * 2.6, travel = (1 - Math.exp(-0.9 * t)) / 0.9, fall = (t - travel) * 6.5 / 0.9;
+    const size = Math.min(1, (1 - k) / 0.3);
     for (const b of bits) {
-      b.v.y -= 6.5 * dt; b.v.multiplyScalar(0.985);
-      b.m.position.addScaledVector(b.v, dt);
-      b.m.rotation.x += b.w.x * dt; b.m.rotation.y += b.w.y * dt; b.m.rotation.z += b.w.z * dt;
+      transform.position.copy(b.v).multiplyScalar(travel); transform.position.y -= fall;
+      transform.rotation.set(b.w.x * t, b.w.y * t, b.w.z * t);
+      transform.scale.setScalar(b.batch === stars ? size * 0.35 : size);
+      transform.updateMatrix();
+      b.batch.setMatrixAt(b.index, transform.matrix);
     }
-    const k = (now - t0) / 2600;
-    if (k > 0.7) group.scale.setScalar(Math.max(0.001, 1 - (k - 0.7) / 0.3));
-  }, { ease: ease.lin, done: () => { parent.remove(group); } });
-  return stop;
+    for (const batch of batches) batch.instanceMatrix.needsUpdate = true;
+  };
+  place(0);
+  const stop = tween(2.6, place, { ease: ease.lin, done: clean });
+  return () => { if (!stop()) return false; clean(); return true; };
 }
 
 /** A puffy five-point star, extruded. */
@@ -233,14 +258,23 @@ export function blob(r = 0.6): THREE.Mesh {
     (geom as unknown as { userData: Record<string, unknown> }).userData.tex = t;
     return geom;
   });
-  const m = new THREE.Mesh(tex, new THREE.MeshBasicMaterial({ map: (tex.userData as { tex: THREE.Texture }).tex, transparent: true, depthWrite: false }));
+  if (!mats.has('blob')) mats.set('blob', new THREE.MeshBasicMaterial({ map: tex.userData.tex, transparent: true, depthWrite: false }));
+  const m = new THREE.Mesh(tex, mats.get('blob')!);
   m.rotation.x = -Math.PI / 2; m.scale.setScalar(r * 2);
   return m;
 }
 
 export function disposeTree(o: THREE.Object3D) {
+  // Kit resources live across rooms. A room's custom geometry and materials belong to that room.
+  const keepGeometry = new Set(geos.values()), keepMaterial = new Set(mats.values());
   o.traverse((x) => {
     const s = x as THREE.Sprite;
     if (s.isSprite) { (s.material as THREE.SpriteMaterial).map?.dispose(); s.material.dispose(); }
+    const mesh = x as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!keepGeometry.has(mesh.geometry)) { mesh.geometry.dispose(); keepGeometry.add(mesh.geometry); }
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      if (!keepMaterial.has(m)) { m.dispose(); keepMaterial.add(m); }
+    }
   });
 }

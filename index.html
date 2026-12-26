@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Pip Pop: dig, pop, bonk! A 3D toy-box game with real players</title>
-  <meta name="description" content="Pip Pop is a free 3D toy-box game in your browser. Dig rocks, pop them into stars, make toys and bonk your pals. Every pet you meet is a real player on the Structs network.">
+  <meta name="description" content="Pip Pop is a free 3D toy-box game in your browser. Dig rocks, pop them into stars, make toys and bonk your pals. Every pet you meet is a real player.">
   <link rel="canonical" href="https://pippop.pet/">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
   <meta name="theme-color" content="#E4002B">
@@ -25,14 +25,14 @@
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Pip Pop: a red awning logo beside a shelf of chunky 3D toys: a crowned teddy bear, a rocket, a windmill, a smiling sun and a piggy bank.">
+  <meta property="og:image:alt" content="Pip Pop above a blue gift box, a crowned teddy bear and a yellow duck on a floating play mat.">
   <meta property="og:locale" content="en_US">
   <!-- link previews: X / Twitter -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Pip Pop: dig, pop, bonk!">
   <meta name="twitter:description" content="A free 3D toy-box game in your browser. Dig, pop, make toys and bonk your pals: every pet is a real player.">
   <meta name="twitter:image" content="https://pippop.pet/og.png">
-  <meta name="twitter:image:alt" content="Pip Pop: a red awning logo beside a shelf of chunky 3D toys.">
+  <meta name="twitter:image:alt" content="Pip Pop above a blue gift box, a crowned teddy bear and a yellow duck on a floating play mat.">
 
   <!-- icons and install -->
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -46,9 +46,7 @@
     .nojs-logo { display: inline-block; margin: 0; padding: 6px 22px 10px; border-radius: 22px 22px 6px 6px; background: #E4002B; color: #fff; font-size: 36px; font-weight: 700; }
     .nojs a { color: #0077C8; }
   </style>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" href="/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 
   <script type="application/ld+json">
   {
@@ -68,7 +66,7 @@
         "alternateName": "Pip Pop: dig, pop, bonk!",
         "url": "https://pippop.pet/",
         "image": "https://pippop.pet/og.png",
-        "description": "A free 3D toy-box game in your browser. Dig rocks, pop them into stars, make toys, roll your wagon to other pets' play mats and bonk their bear. Every pet you meet is a real player on the Structs network.",
+        "description": "A free 3D toy-box game in your browser. Dig rocks, pop them into stars, make toys, roll your wagon to other pets' play mats and bonk their bear. Every pet you meet is a real player.",
         "genre": ["Strategy", "Puzzle", "Satire", "Multiplayer", "Building"],
         "gamePlatform": ["Web browser", "Desktop", "Mobile"],
         "applicationCategory": "GameApplication",
@@ -77,9 +75,7 @@
         "inLanguage": "en",
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "isPartOf": { "@id": "https://pippop.pet/#site" },
-        "isBasedOn": { "@type": "VideoGame", "name": "Structs", "url": "https://playstructs.com" },
-        "subjectOf": { "@type": "WebPage", "name": "Structs technical documentation", "url": "https://structs.ai" }
+        "isPartOf": { "@id": "https://pippop.pet/#site" }
       }
     ]
   }
@@ -98,7 +94,7 @@
       <p class="nojs-logo">Pip Pop</p>
       <h2>Dig. Pop. Bonk!</h2>
       <p>Pip Pop is a free 3D toy-box game that plays in your browser. Open a gift to meet your crowned teddy bear, then grow a play mat full of chunky toys: a digger digs rocks, a popper pops them into stars, and stars fill your club's fridge with juice to make even more toys.</p>
-      <p>Roll your wagon to other pets' mats, bonk their bear and grab the rocks they left lying out. Every pet you meet is a real player on the Structs network.</p>
+      <p>Roll your wagon to other pets' mats, bonk their bear and grab the rocks they left lying out. Every pet you meet is a real player.</p>
       <h2>Rooms</h2>
       <ul>
         <li><b>Mat</b>: your play mat and its toys, on a stacking pole of Moon, Sky, Grass and Tub.</li>
@@ -108,7 +104,7 @@
         <li><b>Fridge</b>: turn stars into juice.</li>
         <li><b>Book</b>: a picture dictionary of every symbol.</li>
       </ul>
-      <p>Pip Pop needs JavaScript and WebGL. Learn more about <a href="https://playstructs.com">Structs</a>, or read the <a href="https://structs.ai">Structs technical documentation</a>.</p>
+      <p>Pip Pop needs JavaScript and WebGL.</p>
     </main>
   </noscript>
   <script type="module" src="/src/main.ts"></script>

@@ -1,4 +1,4 @@
-/* The parts of the toy that never leave: the awning, your kid chip, the counters (stars, rocks,
+/* The parts of the toy that never leave: the wordmark, your kid chip, the counters (stars, rocks,
  * juice, wind), the round dock buttons, the tray of shakes and rites in flight, and the big shout. */
 import { h, clear, morph } from '../core/dom';
 import { icon } from './icons';
@@ -12,6 +12,7 @@ import { audio } from '../core/audio';
 import { fmtStars, fmtJuice, juice, kidName, short, toy, verbOf, clubColor, oops } from '../lore';
 import { typeOf } from '../data/catalogue';
 import { openMe } from './me';
+import logo from './wordmark.svg';
 
 const DOCK: [string, string, string, string][] = [
   ['#/', 'Mat', 'mat', 'd-mat'], ['#/toys', 'Toys', 'make', 'd-toys'], ['#/sky', 'Sky', 'sky', 'd-sky'],
@@ -24,7 +25,7 @@ export function mountHud(root: HTMLElement) {
   const meters = h('div', { class: 'meters', role: 'group', 'aria-label': 'Stuff' });
   const sound = h('button', { type: 'button', class: 'meter', 'aria-label': 'Sound', onclick: () => { audio.toggle(); paintSound(); } });
   const top = h('header', { class: 'top' },
-    h('div', { class: 'top-l' }, h('a', { class: 'awning', href: '#/', 'aria-label': 'Pip Pop' }, 'Pip Pop'), kid),
+    h('div', { class: 'top-l' }, h('a', { class: 'brand', href: '#/', 'aria-label': 'Pip Pop' }, h('img', { src: logo, alt: '', draggable: false })), kid),
     h('div', { class: 'row', style: { gap: '8px', alignItems: 'flex-start', flexWrap: 'nowrap' } }, meters, sound));
   /* dock */
   const dock = h('nav', { class: 'dock', 'aria-label': 'Rooms' });
@@ -34,7 +35,7 @@ export function mountHud(root: HTMLElement) {
   const busy = h('div', { class: 'busy', 'aria-label': 'Busy', role: 'status' });
   root.append(top, dock, busy);
 
-  function paintSound() { clear(sound); sound.append(icon(audio.quiet ? 'mute' : 'sound', 30)); }
+  function paintSound() { sound.setAttribute('aria-pressed', String(!audio.quiet)); clear(sound); sound.append(icon(audio.quiet ? 'mute' : 'sound', 30)); }
   paintSound();
 
   // built fresh and morphed in, so a counter that didn't change keeps its node (and a red throb keeps its beat)
@@ -50,7 +51,7 @@ export function mountHud(root: HTMLElement) {
     const face = h('span', { class: 'face', style: { borderColor: p ? clubColor(p.guildId) : '#E4002B' } }, icon(p ? 'kid' : wallet.state === 'locked' ? 'lock' : 'gift', 28));
     // words never kept: a little red dot on the kid chip, until they are
     kid.classList.toggle('remind', !!p && wallet.unlocked && !wallet.backedUp);
-    kid.append(face, h('span', { class: 'nm' }, p ? kidName(p) : a?.label && a.label !== 'Commander' && a.label !== 'Warden' ? a.label : wallet.state === 'locked' ? 'Key' : 'Hi!'));
+    kid.append(face, h('span', { class: 'nm' }, p ? kidName(p) : a?.label && a.label !== 'Commander' && a.label !== 'Warden' ? kidName({ name: a.label, playerId: a.playerId }) : wallet.state === 'locked' ? 'Key' : 'Hi!'));
     if (!p) return;
     const spare = p.capacity + p.connectionCapacity - p.load - p.structsLoad;
     const wind = empire.charge(p);
@@ -182,6 +183,7 @@ function next() {
   setTimeout(() => { el.classList.remove('on'); setTimeout(() => { el.remove(); next(); }, 500); }, 2300);
 }
 function paperConfetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cols = ['#E4002B', '#FFC72C', '#0077C8', '#43B02A', '#FF8F1C', '#8246AF', '#FF8FB1'];
   for (let i = 0; i < 70; i++) {
     const c = h('i', { class: 'confetto', style: { left: '50vw', top: '45vh', background: cols[i % cols.length] } });

@@ -1,9 +1,11 @@
-/* The Sky: every kid on the ledger, hanging from the crib mobile in their club's colour. Tap a mat to
- * see whose it is; Peek at it, Roll your wagon there (MsgFleetMove), or go Bonk. */
-import { h, clear, bubble, keepFocus } from '../core/dom';
+/* The Sky: every pet's mat hangs from a crib mobile. Find and Dice only look. Roll is a
+ * separate, deliberate button on the pet's card. */
+import './sky.css';
+import { h, bubble, keepFocus, morph } from '../core/dom';
 import { icon } from '../ui/icons';
 import { world } from '../world/world';
-import { skyStage } from '../world/sky';
+import { reducedMotion } from '../world/kit';
+import { SKY_CAP, skyStage } from '../world/sky';
 import { glanceFromGuild, kids as readKids, kidsFromGuild, sight, skyFull, type Glance, type Kid, type Sight } from '../realm';
 import { guilds, type GuildEntry } from '../guild/directory';
 import { empire } from '../game/empire';
@@ -18,112 +20,179 @@ import type { Ctx, Screen } from './types';
 export function sky(_ctx: Ctx): Screen {
   const stage = skyStage({ pick: (i) => choose(i) });
   world.use(stage);
+  const find = h('button', { type: 'button', class: 'pill sky-find', 'aria-label': 'Find', 'aria-controls': 'sky-clubs', 'aria-expanded': 'false', onclick: () => openSearch(!!left.hidden) }, icon('find', 36), 'Find');
+  const dice = h('button', { type: 'button', class: 'pill sun sky-dice', 'aria-label': 'Dice', title: 'Dice', onclick: lucky }, icon('dice', 46));
+  const status = h('div', { class: 'row center nowrap', role: 'status' });
+  const tools = h('div', { class: 'panel row center nowrap sky-tools' }, find, dice, status);
   const filters = h('div', { class: 'chips' });
-  const search = h('input', { id: 'kid-find', type: 'search', 'aria-label': 'Name', placeholder: '', autocomplete: 'off', oninput: () => { apply(); } }) as HTMLInputElement;
-  const left = h('section', { class: 'card panel left hide-phone stack', 'aria-label': 'Clubs' },
-    h('div', { class: 'row nowrap' }, icon('find', 40), h('div', { class: 'field', style: { flex: '1' } }, search)), filters);
-  const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Pet', hidden: true });
-  const el = h('div', null, left, card);
+  const results = h('div', { class: 'chips sky-results' });
+  const search = h('input', { id: 'kid-find', type: 'search', 'aria-label': 'Name', placeholder: 'Name', autocomplete: 'off', enterKeyHint: 'search',
+    oninput: () => apply(), onkeydown: (e: KeyboardEvent) => { if (!e.isComposing && e.key === 'Enter' && shown.length) { e.preventDefault(); choose(0, true); } } });
+  const left = h('section', { id: 'sky-clubs', class: 'card panel left stack sky-search', 'aria-label': 'Clubs', hidden: true },
+    h('div', { class: 'row nowrap' }, h('div', { class: 'field' }, search),
+      h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => openSearch(false) }, icon('close', 34))), results, filters);
+  const card = h('section', { class: 'card panel right toy-card sky-pet', 'aria-label': 'Pet', hidden: true });
+  const el = h('div', { class: 'sky-room' }, tools, left, card);
 
-  let all: Kid[] = [], shown: Kid[] = [];
-  let clubs = new Map<string, GuildEntry>();
+  let all: Kid[] = [], shown: Kid[] = [], page = 0;
+  let clubs: Map<string, GuildEntry> | null = null;
   let seen = new Map<string, Sight>();
   let club: string | null = null, rich = false, sel: number | null = null;
-  let scouted: string | null = null;
-  /** Cards read from the Guild API (one small read per kid), when there is a guild session. */
-  const glances = new Map<string, Glance | 'reading'>();
-  let viaGuild = false;
+  let scouted: string | null = null, scoutTimer = 0;
+  const glances = new Map<string, { at: number; data: Glance | null }>();
+  let viaGuild = false, leftRoom = false;
+  const myId = () => wallet.active?.playerId;
+  const clubLabel = (gid: string) => clubs ? clubName(gid, clubs.get(gid)?.meta?.name) : '…';
+  const clubDot = (gid: string) => h('span', { class: 'sw', style: { background: clubColor(gid) } });
 
-  const myId = () => empire.commander?.playerId;
-  /** A club's name once the directory has answered; until then '…', never a stand-in that changes. */
-  const clubLabel = (gid: string) => (clubs.size ? clubName(gid, clubs.get(gid)?.meta?.name) : '…');
-  function apply() {
+  function openSearch(show: boolean) {
+    if (show && sel != null) choose(null);
+    left.hidden = !show;
+    find.setAttribute('aria-expanded', String(show));
+    if (show) {
+      left.scrollTop = 0;
+      // Opening the clubs with a finger shouldn't summon the phone keyboard.
+      if (matchMedia('(pointer: fine)').matches || find.matches(':focus-visible')) search.focus();
+    } else find.focus({ preventScroll: true });
+  }
+
+  function apply(at = 0) {
     const q = search.value.trim().toLowerCase();
-    const me = myId();
-    shown = all.filter((k) => (!club || k.guildId === club) && (!rich || (seen.get(k.id)?.ore ?? 0) > 0 || k.id === me) && (!q || (k.name || '').toLowerCase().includes(q) || k.id.endsWith(q)));
-    // me first (the middle hoop), then by club so the colours gather
-    shown.sort((a, b) => (b.id === me ? 1 : 0) - (a.id === me ? 1 : 0) || a.guildId.localeCompare(b.guildId) || Number(a.id.split('-')[1]) - Number(b.id.split('-')[1]));
+    const me = myId(), previous = sel == null ? null : shown[sel]?.id;
+    const matches = all.filter((k) => (!club || k.guildId === club) &&
+      (!rich || (seen.get(k.id)?.ore ?? 0) > 0 || k.id === me) &&
+      (!q || (k.name || '').toLowerCase().includes(q) || k.id.endsWith(q)));
+    // A busy club may have more pets than fit on the mobile. Every page is searchable.
+    const pages = Math.ceil(matches.length / SKY_CAP);
+    page = Math.max(0, Math.min(pages - 1, at));
+    shown = matches.slice(page * SKY_CAP, (page + 1) * SKY_CAP);
     stage.set(shown.map((k) => ({ id: k.id, color: clubColor(k.guildId), rich: (seen.get(k.id)?.ore ?? 0) > 0 && k.id !== me, me: k.id === me, sleepy: k.id !== me && !!seen.get(k.id)?.lastAction && live.height - (seen.get(k.id)?.lastAction ?? 0) > 600, name: kidName(k) })));
-    const keep = chosenId ? shown.findIndex((k) => k.id === chosenId) : -1;
-    sel = keep >= 0 ? keep : null; if (keep < 0) chosenId = null;
-    stage.select(sel); paintCard();
+    const keep = previous ? shown.findIndex((k) => k.id === previous) : -1;
+    if (previous && keep < 0) stopScouting();
+    sel = keep < 0 ? null : keep;
+    stage.select(sel);
+    paintCard();
+    find.classList.toggle('active', !!(q || club || rich || page));
+    dice.hidden = !shown.length;
+    status.hidden = !!shown.length;
+    if (!shown.length) status.replaceChildren(icon('empty', 30), h('button', { type: 'button', class: 'pill sun', onclick: reset }, 'All'));
+    keepFocus(results, () => {
+      results.replaceChildren();
+      if (q) for (const [i, k] of shown.slice(0, 3).entries()) {
+        results.append(h('button', { type: 'button', class: 'flag', onclick: () => choose(i, true) }, clubDot(k.guildId), kidName(k)));
+      }
+      if (pages > 1) results.append(h('div', { class: 'row center nowrap' },
+        h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: () => apply((page + pages - 1) % pages) }, icon('back', 32)),
+        h('b', null, `${page + 1} / ${pages}`),
+        h('button', { type: 'button', class: 'round', 'aria-label': 'Next', onclick: () => apply((page + 1) % pages) }, icon('go', 32))));
+      results.hidden = !results.childElementCount;
+    });
     paintFilters();
   }
-  let chosenId: string | null = null;
-  function choose(i: number | null) {
-    sel = i; stage.select(i);
-    chosenId = i != null ? shown[i]?.id ?? null : null;
+  function reset() {
+    search.value = ''; club = null; rich = false;
+    apply();
+    if (left.hidden) dice.focus({ preventScroll: true });
+  }
+  function paintFilters() {
+    const counts = new Map<string, number>();
+    let richN = 0;
+    for (const k of all) {
+      counts.set(k.guildId, (counts.get(k.guildId) || 0) + 1);
+      if ((seen.get(k.id)?.ore ?? 0) > 0) richN++;
+    }
+    const fresh = h('div', null,
+      h('button', { type: 'button', class: 'flag', 'aria-pressed': String(!find.classList.contains('active')), onclick: reset }, icon('sky', 28), 'All'),
+      h('button', { type: 'button', class: 'flag', 'aria-pressed': String(rich), 'aria-label': `Rocks ${richN}`, title: 'Rocks', onclick: () => { rich = !rich; apply(); } }, icon('rock', 30), String(richN)));
+    for (const [gid, n] of [...counts].sort((a, b) => b[1] - a[1])) {
+      fresh.append(h('button', { type: 'button', class: 'flag', 'data-key': gid, 'aria-pressed': String(club === gid), onclick: () => { club = club === gid ? null : gid; apply(); } },
+        clubDot(gid), clubLabel(gid), h('span', { class: 'small-word' }, String(n))));
+    }
+    keepFocus(filters, () => morph(filters, fresh));
+  }
+
+  /** Dice stays in the same spot when the card opens. Keep tapping to meet someone else. */
+  function lucky() {
+    if (!shown.length) return;
+    const { n, me } = stage.count();
+    const pool: number[] = [];
+    for (let i = 0; i < n; i++) if (i !== me && i !== sel) pool.push(i);
+    if (!reducedMotion()) dice.firstElementChild?.animate(
+      [{ transform: 'rotate(0)' }, { transform: 'rotate(245deg) scale(1.18)' }, { transform: 'rotate(360deg)' }],
+      { duration: 420, easing: 'ease-out' });
+    choose(pool.length ? pool[Math.floor(Math.random() * pool.length)] : sel ?? 0);
+  }
+  function choose(i: number | null, focus = false) {
+    if (i != null && !shown[i]) return;
+    if (!left.hidden) openSearch(false);
+    const wasInCard = card.contains(document.activeElement);
+    sel = i;
+    stage.select(i);
     audio.chime(i == null ? 'boop' : 'squeak');
-    const k = i != null ? shown[i] : null;
-    if (scouted && scouted !== k?.id) { empire.unwatch(scouted); scouted = null; }
-    if (k && k.id !== myId() && !wallet.byPlayer(k.id)) {
-      if (viaGuild) glance(k.id);
-      else { scouted = k.id; empire.watch(k.id); }
+    const k = i == null ? null : shown[i];
+    stopScouting();
+    if (k && !wallet.byPlayer(k.id)) {
+      // A quick run through the pets should only need details for the one we stop on.
+      scoutTimer = window.setTimeout(() => scout(k.id), 180);
     }
     paintCard();
-    world.frame0(i != null && matchMedia('(min-width: 761px)').matches ? 170 : 0);
+    card.scrollTop = 0;
+    if (k && focus) card.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+    else if (!k && wasInCard) dice.focus({ preventScroll: true });
   }
 
-  function glance(id: string) {
-    const g = glances.get(id);
-    if (g && g !== 'reading') return;
-    if (g === 'reading') return;
-    glances.set(id, 'reading');
-    glanceFromGuild(id).then((x) => { if (x) glances.set(id, x); else glances.delete(id); }, () => glances.delete(id)).finally(() => { if (!left_) paintCard(); });
-    // a card read a while ago is read again next time it is opened
-    setTimeout(() => { if (glances.get(id) !== 'reading') glances.delete(id); }, 30_000);
+  function stopScouting() {
+    clearTimeout(scoutTimer);
+    if (scouted) { empire.unwatch(scouted); scouted = null; }
   }
-
-  function paintFilters() {
-    clear(filters);
-    const count = new Map<string, number>();
-    for (const k of all) count.set(k.guildId, (count.get(k.guildId) || 0) + 1);
-    const richN = all.filter((k) => (seen.get(k.id)?.ore ?? 0) > 0).length;
-    filters.append(h('button', { type: 'button', class: 'flag', 'aria-pressed': String(rich), 'aria-label': `Rocks ${richN}`, title: 'Rocks', onclick: () => { rich = !rich; apply(); } }, icon('rock', 30), String(richN)));
-    for (const [gid, n] of [...count].sort((a, b) => b[1] - a[1])) {
-      filters.append(h('button', { type: 'button', class: 'flag', 'aria-pressed': String(club === gid), onclick: () => { club = club === gid ? null : gid; apply(); } },
-        h('span', { class: 'sw', style: { background: clubColor(gid) } }), clubLabel(gid), h('span', { class: 'small-word' }, String(n))));
-    }
+  function scout(id: string) {
+    const cached = glances.get(id);
+    if (cached && (!cached.data || Date.now() - cached.at < 30_000)) return;
+    if (!viaGuild) { scouted = id; empire.watch(id); return; }
+    glances.set(id, { at: Date.now(), data: null });
+    void glanceFromGuild(id).catch(() => null).then((data) => {
+      if (leftRoom) return;
+      if (data) glances.set(id, { at: Date.now(), data });
+      else glances.delete(id);
+      if (sel == null || shown[sel]?.id !== id) return;
+      if (!data && scouted !== id) { scouted = id; empire.watch(id); }
+      paintCard();
+    });
   }
 
   function paintCard() {
-    keepFocus(card, () => {
-      clear(card);
-      const k = sel != null ? shown[sel] : null;
-      card.hidden = !k;
-      if (!k) return;
-      const me = empire.commander;
-      const isMe = k.id === me?.playerId;
-      const s = seen.get(k.id);
-      const them = empire.players.get(k.id);
-      const g = glances.get(k.id);
-      const gl = g && g !== 'reading' ? g : null;
-      const bear = wyrmOf(them ?? null);
-      const bearNow: { health: number; max: number } | 'gone' | null = gl ? gl.bear : them ? (bear && alive(bear) ? { health: bear.health, max: bear.type!.maxHealth } : 'gone') : null;
-      const awayNow = gl ? gl.away : them?.fleet?.status === 'away';
-      const oreNow = gl ? gl.ore : s?.ore ?? 0;
-      const away = me?.fleet?.status === 'away';
-      const thereNow = away && me?.fleet?.locationId === k.planetId;
-      const sleepy = s?.lastAction && live.height ? live.height - s.lastAction > 600 : false;
-      card.append(
-        h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => choose(null), style: { width: '52px', height: '52px' } }, icon('close', 34)),
-        h('div', { class: 'toy-head' }, h('span', { style: { display: 'grid', placeItems: 'center', width: '72px', height: '72px', borderRadius: '50%', background: '#FFC72C', border: `6px solid ${clubColor(k.guildId)}` } }, icon('kid', 48)),
-          h('div', { class: 'stack', style: { gap: '6px' } }, h('h2', { class: 'big-word' }, isMe ? 'Me' : kidName(k)),
-            h('span', { class: 'flag', style: { minHeight: '40px', justifySelf: 'start' } }, h('span', { class: 'sw', style: { background: clubColor(k.guildId) } }), clubLabel(k.guildId)))),
-        h('div', { class: 'facts' },
-          h('span', { class: 'fact', title: 'Rocks' }, icon('rock', 30), String(oreNow)),
-          h('span', { class: 'fact', title: 'Bear' }, icon('bear', 30), bearNow === 'gone' ? icon('gone', 26) : bearNow ? h('span', { class: 'hearts' }, ...Array.from({ length: bearNow.max }, (_, i) => icon(i < bearNow.health ? 'heart' : 'heart0', 18))) : h('span', { class: 'spin' }, icon('tick', 22))),
-          sleepy ? h('span', { class: 'fact' }, icon('nap', 30), 'Zzz') : null,
-          awayNow ? h('span', { class: 'fact' }, icon('wagon', 30), 'Away') : null),
-        h('div', { class: 'acts' },
-          h('a', { class: 'pill sky', href: isMe ? '#/' : `#/mat/${k.id}` }, icon(isMe ? 'mat' : 'eye', 28), isMe ? 'Mat' : 'Peek'),
-          !isMe && me ? (thereNow
-            ? h('a', { class: 'pill red', href: `#/bonk/${k.id}` }, icon('bonk', 28), 'Bonk')
-            : h('button', { type: 'button', class: 'pill blue', onclick: () => roll(k) }, icon('roll', 28), 'Roll')) : null,
-          !isMe && me && !thereNow ? h('a', { class: 'pill red', href: `#/bonk/${k.id}` }, icon('bonk', 28), 'Bonk') : null,
-          isMe && away ? h('button', { type: 'button', class: 'pill sun', onclick: () => { if (me) { try { act.fleetMove(me, me.planetId); audio.chime('whoosh'); } catch (e) { const w = oops((e as Error).message); bubble(w.w, w.i, 'uh'); } } } }, icon('home', 28), 'Home') : null,
-          !me && !isMe ? h('a', { class: 'pill red', href: '#/hi' }, icon('gift', 28), 'Play') : null));
-    });
+    const k = sel == null ? null : shown[sel];
+    card.hidden = !k;
+    if (!k) { card.replaceChildren(); return; }
+    const me = empire.commander;
+    const isMe = k.id === myId();
+    const s = seen.get(k.id);
+    const them = empire.players.get(k.id);
+    const gl = glances.get(k.id)?.data;
+    const bear = wyrmOf(them ?? null);
+    const bearNow = gl ? gl.bear : them ? (bear && alive(bear) ? { health: bear.health, max: bear.type!.maxHealth } : 'gone') : null;
+    const awayNow = gl ? gl.away : them?.fleet?.status === 'away';
+    const oreNow = gl?.ore ?? them?.ore ?? s?.ore ?? 0;
+    const away = me?.fleet?.status === 'away';
+    const thereNow = away && me?.fleet?.locationId === k.planetId;
+    const sleepy = s?.lastAction && live.height ? live.height - s.lastAction > 600 : false;
+    const fresh = h('div', null,
+      h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => choose(null) }, icon('close', 34)),
+      h('div', { class: 'toy-head' }, h('span', { class: 'sky-face', style: { borderColor: clubColor(k.guildId) } }, icon('kid', 42)),
+        h('div', { class: 'sky-name' }, h('h2', { class: 'big-word', tabIndex: -1, 'aria-live': 'polite' }, isMe ? 'Me' : kidName(k)),
+          h('span', { class: 'flag' }, clubDot(k.guildId), clubLabel(k.guildId)))),
+      h('div', { class: 'facts' },
+        h('span', { class: 'fact', title: 'Rocks' }, icon('rock', 30), String(oreNow)),
+        h('span', { class: 'fact', title: 'Bear' }, icon('bear', 30), bearNow === 'gone' ? icon('gone', 26) : bearNow ? h('span', { class: 'hearts', 'aria-label': `${bearNow.health} / ${bearNow.max}` }, ...Array.from({ length: bearNow.max }, (_, i) => icon(i < bearNow.health ? 'heart' : 'heart0', 18))) : h('span', { class: 'spin' }, icon('tick', 22))),
+        sleepy ? h('span', { class: 'fact' }, icon('nap', 30), 'Zzz') : null,
+        awayNow ? h('span', { class: 'fact' }, icon('wagon', 30), 'Away') : null),
+      h('div', { class: 'acts', 'data-key': k.id },
+        h('a', { class: 'pill sky', href: isMe ? '#/' : `#/mat/${k.id}` }, icon(isMe ? 'mat' : 'eye', 28), isMe ? 'Mat' : 'Peek'),
+        !isMe && me && !thereNow ? h('button', { type: 'button', class: 'pill blue', onclick: () => roll(k) }, icon('roll', 28), 'Roll') : null,
+        !isMe && me ? h('a', { class: 'pill red' + (thereNow ? '' : ' wide'), href: `#/bonk/${k.id}` }, icon('bonk', 28), 'Bonk') : null,
+        isMe && away ? h('button', { type: 'button', class: 'pill sun', onclick: () => { if (me) { try { act.fleetMove(me, me.planetId); audio.chime('whoosh'); } catch (e) { const w = oops((e as Error).message); bubble(w.w, w.i, 'uh'); } } } }, icon('home', 28), 'Home') : null,
+        !me && !isMe ? h('a', { class: 'pill red', href: '#/hi' }, icon('gift', 28), 'Play') : null));
+    keepFocus(card, () => morph(card, fresh));
   }
 
   function roll(k: Kid) {
@@ -143,26 +212,64 @@ export function sky(_ctx: Ctx): Screen {
     } catch (e) { const w = oops((e as Error).message); bubble(w.w, w.i, 'uh'); }
   }
 
-  let left_ = false;
   async function load() {
+    find.hidden = dice.hidden = true;
+    status.hidden = false;
+    status.replaceChildren(h('span', { class: 'state', 'aria-label': 'Sky' }, h('span', { class: 'spin' }, icon('wind', 36)), '…'));
     try {
-      // the guild's index first (a handful of small reads); the ledger only when there is no guild session
       const fast = await kidsFromGuild().catch(() => null);
+      if (leftRoom) return;
       viaGuild = !!fast;
-      // the mats go up the moment the kids are known; club names arrive when the directory answers
-      // (a club whose guild.json never answers this page used to hold the whole sky back for seconds)
-      void guilds().then((g) => { if (left_) return; clubs = new Map(g.map((x) => [x.id, x])); paintFilters(); paintCard(); }).catch(() => {});
-      const k = fast ? fast.list : await readKids();
-      if (left_) return;
-      all = k;
+      // A slow club name shouldn't hold the whole mobile back.
+      void guilds().then((g) => {
+        if (leftRoom) return;
+        clubs = new Map(g.map((x) => [x.id, x]));
+        paintFilters(); paintCard();
+      }).catch(() => { if (!leftRoom) { clubs = new Map(); paintFilters(); paintCard(); } });
+      const list = fast ? fast.list : await readKids();
+      if (leftRoom) return;
+      all = [...list];
       if (fast) seen = fast.seen;
       const me = empire.commander;
       if (me && !all.some((x) => x.id === me.playerId)) all.unshift({ id: me.playerId, name: me.name, guildId: me.guildId, planetId: me.planetId, fleetId: me.fleetId, address: me.address });
+      if (!all.length) { again('Empty', 'empty'); return; }
+      const own = myId();
+      all.sort((a, b) => Number(b.id === own) - Number(a.id === own) || a.guildId.localeCompare(b.guildId) || Number(a.id.split('-')[1]) - Number(b.id.split('-')[1]));
+      find.hidden = false;
       apply();
-      if (!fast) sight().then((m) => { if (left_) return; seen = m; apply(); }).catch(() => {});
-    } catch { if (!left_) { bubble('Slow', 'slow', 'uh', { action: { label: 'Again', icon: 'roll', run: () => void load() } }); } }
+      if (!fast) void sight().then((m) => { if (!leftRoom) { seen = m; apply(page); } }).catch(() => {});
+    } catch { if (!leftRoom) again('Slow', 'slow'); }
   }
+  function again(word: string, ic: string) {
+    status.replaceChildren(h('span', { class: 'state' }, icon(ic, 32), word),
+      h('button', { type: 'button', class: 'pill sun', onclick: () => void load() }, icon('roll', 30), 'Again'));
+  }
+
+  function keys(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !shown.length || !left.hidden || document.querySelector('.veil') || (e.target as Element)?.closest?.('input, textarea, [role=slider]')) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowLeft' ? -1 : 1;
+    choose(((sel ?? (dir < 0 ? 0 : -1)) + dir + shown.length) % shown.length, true);
+  }
+  function frame() {
+    if (!el.isConnected) return;
+    const top = document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0;
+    const panel = !left.hidden ? left : !card.hidden ? card : null;
+    const sheet = matchMedia('(max-width: 760px) and (min-height: 481px)').matches;
+    const bottom = (sheet && panel ? panel : tools).getBoundingClientRect().top;
+    world.frame0(panel && !sheet ? (panel.getBoundingClientRect().left < innerWidth * 0.33 ? -1 : 1) * panel.offsetWidth / 2 : 0);
+    world.frameInset(top + 10, innerHeight - bottom + 10);
+  }
+  const resize = new ResizeObserver(frame);
+  for (const target of [tools, left, card, document.querySelector('.top')]) if (target) resize.observe(target);
+  window.addEventListener('keydown', keys);
+  window.addEventListener('resize', frame);
+  const off = empire.onChange(() => { if (sel != null) paintCard(); });
   void load();
-  const offs = [empire.onChange(() => { if (sel != null) paintCard(); })];
-  return { el, title: 'Sky', leave: () => { left_ = true; offs.forEach((f) => f()); if (scouted) empire.unwatch(scouted); world.frame0(0); } };
+  return { el, title: 'Sky', leave: () => {
+    leftRoom = true; off(); stopScouting(); resize.disconnect();
+    window.removeEventListener('keydown', keys); window.removeEventListener('resize', frame);
+    world.frame0(0); world.frameInset(0, 0);
+  } };
 }

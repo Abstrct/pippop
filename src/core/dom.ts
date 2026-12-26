@@ -117,24 +117,68 @@ export function confirmBox(title: string, _text: string | string[] = '', ok: str
   });
 }
 
-/** A grown-up gate for what can't be undone (Stop, Toss, Bye): press and hold while it fills. A tap
- * does nothing, so a child's quick poke is safe. Works with a finger, a mouse, or held Enter/Space. */
+/** A grown-up gate. One uninterrupted press fills the button. A tap does nothing. */
 export function holdButton(cls: string, ic: string, word: string, run: () => void, ms = 1400): HTMLButtonElement {
-  let t0 = 0, raf = 0, done = false;
+  let active: AbortController | null = null, raf = 0, done = false;
   const b = h('button', { type: 'button', class: `pill hold ${cls}`, 'data-own-style': '', 'aria-label': `${word} (hold)`, title: 'Hold' }, icon(ic, 28), word, h('span', { class: 'hold-ic', 'aria-hidden': 'true' }, icon('tick', 18))) as HTMLButtonElement;
   const set = (k: number) => b.style.setProperty('--k', String(k));
-  const stop = () => { cancelAnimationFrame(raf); t0 = 0; if (!done) set(0); };
-  const step = () => {
-    const k = Math.min(1, (performance.now() - t0) / ms);
-    set(k);
-    if (k >= 1) { done = true; audio.chime('pop'); b.dispatchEvent(new Event('held')); setTimeout(() => { done = false; set(0); }, 600); return; }
-    raf = requestAnimationFrame(step);
+  const stop = () => {
+    active?.abort(); active = null;
+    cancelAnimationFrame(raf);
+    if (!done) set(0);
   };
-  const start = () => { if (t0 || done) return; t0 = performance.now(); audio.chime('tap'); raf = requestAnimationFrame(step); };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); start(); });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
-  b.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start(); } });
-  b.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') stop(); });
+  function start(e: PointerEvent | KeyboardEvent) {
+    if (active || done || b.disabled || !b.isConnected || document.hidden) return;
+    active = new AbortController();
+    const { signal } = active;
+    // A second finger, tab change or navigation can interrupt a press without sending pointerup.
+    window.addEventListener('pointerdown', stop, { signal, capture: true });
+    window.addEventListener('blur', stop, { signal });
+    window.addEventListener('pagehide', stop, { signal });
+    document.addEventListener('visibilitychange', stop, { signal });
+    b.addEventListener('blur', stop, { signal });
+    let onButton = () => document.activeElement === b;
+    if ('pointerId' in e) {
+      let x = e.clientX, y = e.clientY;
+      // Touch implicitly captures the pointer, so sliding out may never fire pointerleave.
+      onButton = () => b.contains(document.elementFromPoint(x, y));
+      const end = (p: PointerEvent) => { if (p.pointerId === e.pointerId) stop(); };
+      b.addEventListener('pointerleave', end, { signal });
+      b.addEventListener('lostpointercapture', end, { signal });
+      window.addEventListener('pointerup', end, { signal, capture: true });
+      window.addEventListener('pointercancel', end, { signal, capture: true });
+      window.addEventListener('pointermove', (p) => {
+        if (p.pointerId !== e.pointerId) return;
+        x = p.clientX; y = p.clientY;
+        if (!onButton()) stop();
+      }, { signal, capture: true });
+    } else {
+      b.addEventListener('keyup', (k) => { if (k.key === e.key) stop(); }, { signal });
+    }
+    const t0 = performance.now();
+    const step = () => {
+      if (!b.isConnected || b.disabled || document.hidden || b.closest('[hidden]')) { stop(); return; }
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      set(k);
+      if (k < 1) { raf = requestAnimationFrame(step); return; }
+      if (!onButton()) { stop(); return; }
+      done = true; stop();
+      audio.chime('pop');
+      b.dispatchEvent(new Event('held'));
+      setTimeout(() => { done = false; set(0); }, 600);
+    };
+    audio.chime('tap');
+    raf = requestAnimationFrame(step);
+  }
+  b.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault(); start(e);
+  });
+  b.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!e.repeat) start(e);
+  });
   b.addEventListener('click', (e) => e.preventDefault());
   hook(b, 'held', () => run());
   return b;

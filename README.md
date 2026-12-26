@@ -2,7 +2,17 @@
 
 *Dig. Pop. Bonk!*
 
-A toy box that plays the real [Structs](https://structs.ai) network. Every pet you meet is a real player, and most of them see a starship game, not a teddy bear. Everything is drawn live in three.js with chunky plastic, primary colours and a music box. The page never shows a sentence, only symbols and single words.
+Pip Pop is a shared toy box. A child rolls a wagon across a mat and bonks a Bear. The player on the other end might see a space battle. Both see the same outcome, at the same time, because the actions go to the same network.
+
+### Rules of play
+
+- **Show it with a toy.** A symbol and one familiar word should be enough. The picture book teaches the steps by animating them in order. The helping hand briefly demonstrates a tap or a drag, then steps back.
+- **Give every visit something to play with.** Before setup you can pop balloons, pat the Bear, tap the three bells or choose **Look**. Explore all 22 toys, spin the carousel, or press the three pop-up faces on the empty Bonk rug. These reactions are local. They never earn resources or stand in for another player.
+- **Keep the world real.** A mat belongs to a player. Daily digging, amounts, costs and travel all follow the network. In the Sky, **Find** and **Dice** let you look around. **Roll** moves your wagon.
+- **Make a missed tap forgiving.** A whole cubby selects the toy. A second finger can start a pinch, and lifting it cannot also select a toy. Sensitive controls such as **Words**, **Bye** and **Toss** need a continuous hold. Moving off the button or leaving the page cancels the hold.
+- **Keep the toy box self-contained.** Network names, developer links and technical messages stay out of the game and its public descriptions. Use the local Fredoka font, licensed in `public/fonts/`.
+
+### Development
 
 ```bash
 pnpm install
@@ -10,7 +20,7 @@ pnpm dev            # http://localhost:5197  (public testnet)
 pnpm build && pnpm start   # dist/ on :8080 via serve.mjs
 ```
 
-Env (read at build time): `VITE_LCD_URL`, `VITE_RPC_WS_URL` (default: the public Structs testnet), `VITE_DEFAULT_GUILD`, `VITE_RELAY_URL`.
+Env (read at build time): `VITE_LCD_URL`, `VITE_RPC_WS_URL` (the public test network by default), `VITE_DEFAULT_GUILD`, `VITE_RELAY_URL`.
 
 **A build is a plain static site and talks to everything directly**: the chain (LCD and RPC answer any origin), each guild's `guild.json`, sign-up, and the Guild API. `dist/` can go on any static host; `serve.mjs` is only a convenience.
 
@@ -22,24 +32,22 @@ The Sky reads the Guild API when it can. Your own key signs `LOGIN_GUILD…` to 
 
 ## Sharing and search
 
-The site lives at **https://pippop.pet**. `index.html` carries everything a link preview or search engine reads: title and description, a canonical URL, Open Graph and Twitter `summary_large_image` tags with a 1200×630 share card, `theme-color` (the red stripe on Discord embeds), icons and a web app manifest, `VideoGame` structured data (JSON-LD, pointing at Structs as what it is based on), and a crawlable description for visitors without JavaScript. `public/` adds `robots.txt` (everything allowed, for every crawler), `sitemap.xml` and `llms.txt` (the game explained for AI crawlers).
-
-The share card and icons are rendered from the game itself:
+The site lives at [pippop.pet](https://pippop.pet). `index.html` contains the search and link preview metadata. The 1200 × 630 share card comes from the welcome scene itself, captured with motion and controls off. To refresh the image, run the second command with the development server running.
 
 ```bash
-pnpm dev &                              # the game, for the 3D shelf shot
-LAB_GPU=1 node scripts/brand.mjs        # → public/og.png and the icons
+pnpm dev
+LAB_GPU=1 node scripts/brand.mjs --card-only
 ```
 
-Links to [Structs](https://playstructs.com) and its [technical documentation](https://structs.ai) sit at the foot of the Book and the Me box.
+Omit `--card-only` to regenerate the app icons too. For browser checks, `pnpm smoke` runs the guest flow at desktop and phone sizes. Set `SMOKE_FRAMES=1` for three seconds of frame timing per distinct view. Use `SMOKE_BROWSER=firefox` for Firefox.
 
 ## Rooms
 
 | Symbol | Room | What it does on the chain |
 |---|---|---|
-| gift | **Hi** `#/hi` | makes a key in this browser, shows the magic words, joins a club (guild signup), finds a mat (`MsgPlanetExplore`) |
+| gift | **Hi** `#/hi` | makes a key in this browser, rolls a name, joins a club and finds a mat (`MsgPlanetExplore`) |
 | mat | **Mat** `#/` · `#/mat/<pet>` | your planet: tap a toy for Wake / Nap / Hide / Peek / Hug / Free / Feed / Toss, the Bear's Hop, Find a new mat |
-| blocks | **Toys** `#/toys/<type>` | the shelf: every struct type as symbols; Make (`MsgStructBuildInitiate`) |
+| blocks | **Toys** `#/toys/<type>` | spin and inspect every toy, then Make (`MsgStructBuildInitiate`) |
 | mobile | **Sky** `#/sky` | every pet hanging from a crib mobile in their club's colour; Peek, Roll (`MsgFleetMove`) |
 | mallet | **Bonk** `#/bonk/<pet>` | Roll › bonk their Bear › Grab. Odds from the chain's own combat rules; `MsgStructAttack` |
 | fridge | **Fridge** `#/fridge` | every club's juice jar (reactor); Fill / Take (`MsgReactorInfuse` / `Defuse`, from and to your vault) |
@@ -49,7 +57,7 @@ Shakes (proofs of work for Make, Dig, Pop and Grab) run on Web Workers and WebGP
 
 ## The words (for builders only; never shown in the game)
 
-| Pip Pop | Structs |
+| Pip Pop | Network |
 |---|---|
 | Pet · Club · Mat · Wagon | Player · Guild · Planet · Fleet |
 | Go toy / Mat toy | Fleet struct / Planet struct |

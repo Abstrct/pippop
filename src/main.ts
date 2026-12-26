@@ -38,11 +38,13 @@ let routing = 0;
 function parse(): { name: string; param?: string; fix?: string } {
   const raw = (location.hash || '#/').replace(/^#\/?/, '');
   const [name, p0] = raw.split('/');
-  let param = p0 ? decodeURIComponent(p0) : undefined;
-  if (name && !ROOMS[name]) return { name: '', fix: '#/' };
+  let param: string | undefined;
+  try { param = p0 ? decodeURIComponent(p0) : undefined; }
+  catch { return { name: '', fix: '#/' }; }
+  if (name && !Object.hasOwn(ROOMS, name)) return { name: '', fix: '#/' };
   // only kid ids go to a mat or a fight; only real toys to the shelf
   if ((name === 'mat' || name === 'bonk') && param && !/^1-\d+$/.test(param)) return { name, fix: name === 'mat' ? '#/' : '#/bonk' };
-  if (name === 'toys' && param && !(Number(param) >= 1 && Number(param) <= 22)) param = undefined;
+  if (name === 'toys' && param && !/^(?:[1-9]|1[0-9]|2[0-2])$/.test(param)) param = undefined;
   return { name, param };
 }
 
@@ -52,8 +54,11 @@ async function route() {
   if (r.fix) { history.replaceState(null, '', r.fix); return route(); }
   const make = await ROOMS[r.name]();
   if (my !== routing) return;
+  for (const veil of [...document.querySelectorAll('.veil')].reverse()) {
+    veil.querySelector<HTMLElement>('[data-dismiss]')?.click();
+    veil.remove();
+  }
   current?.leave();
-  document.querySelectorAll('.veil').forEach((v) => v.remove());
   const keep = app.querySelector('#hud');
   for (const c of [...app.children]) if (c !== keep) c.remove();
   document.body.dataset.room = r.name || 'mat';

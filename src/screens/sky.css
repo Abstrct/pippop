@@ -1,0 +1,74 @@
+/* Dice stays within a thumb's reach even when the card grows or a new pet appears. */
+.sky-room {
+  --sky-floor: calc(max(14px, env(safe-area-inset-bottom)) + 116px);
+}
+.sky-room .sky-tools {
+  left: 50%;
+  bottom: var(--sky-floor);
+  transform: translateX(-50%);
+  gap: 14px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+.sky-room .sky-find { min-height: 60px; padding: 6px 20px 6px 12px; }
+.sky-room .sky-find.active { background: #fff1ab; }
+.sky-room .sky-find[aria-expanded=true] { outline: 4px solid var(--blue); }
+.sky-room .sky-dice { width: 72px; height: 72px; padding: 0; }
+.sky-room .sky-dice .ic { rotate: -12deg; }
+.sky-room .sky-tools .state { padding: 8px 16px; font-size: 21px; }
+.sky-room .sky-tools .state .ic { width: 36px; height: 36px; }
+.sky-room .sky-search, .sky-room .sky-pet { overscroll-behavior: contain; }
+.sky-room .sky-search .field { flex: 1; min-width: 0; }
+.sky-room .sky-search .x { position: static; flex: none; }
+.sky-room .flag { max-width: 100%; overflow-wrap: anywhere; }
+.sky-room .flag .sw { flex: none; }
+.sky-room .flag[aria-pressed=true] .small-word { color: white; }
+.sky-room .sky-results .flag { background: #ffeda7; }
+.sky-room .round { width: 52px; height: 52px; }
+.sky-room .sky-face { flex: none; display: grid; place-items: center; width: 66px; height: 66px; border: 6px solid; border-radius: 50%; background: var(--sun); }
+.sky-room .sky-face .ic { width: 42px; height: 42px; }
+.sky-room .sky-name { min-width: 0; padding-right: 50px; }
+.sky-room .sky-name h2 { font-size: 32px; overflow-wrap: anywhere; }
+.sky-room .sky-name .flag { margin-top: 4px; min-height: 32px; font-size: 17px; }
+.sky-room .sky-name .sw { width: 22px; height: 22px; border-width: 2px; }
+.sky-room .hearts { display: grid; grid-template-columns: repeat(3, 18px); gap: 1px; }
+.sky-room .hearts .ic { width: 18px; height: 18px; }
+.sky-room .acts > :only-child { grid-column: 1/-1; }
+body[data-room="sky"] #bubbles { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 204px); }
+@media (max-width: 760px) {
+  .sky-room { --sky-floor: calc(max(10px, env(safe-area-inset-bottom)) + 86px); }
+  .sky-room .sky-dice { width: 64px; height: 64px; }
+  .sky-room .sky-find { min-height: 54px; padding: 4px 14px 4px 8px; font-size: 20px; }
+  .sky-room .sky-tools, .sky-room .sky-tools .row { gap: 8px; }
+  .sky-room .sky-pet { gap: 10px; }
+  .sky-room .sky-name h2 { font-size: 27px; }
+  .sky-room .sky-face { width: 52px; height: 52px; border-width: 4px; }
+  .sky-room .sky-face .ic { width: 36px; height: 36px; }
+  .sky-room .fact { padding: 4px 6px; }
+  body[data-room="sky"] #bubbles { bottom: auto; top: max(120px, calc(env(safe-area-inset-top) + 110px)); }
+}
+@media (max-width: 760px) and (min-height: 481px) {
+  .sky-room .sky-pet, .sky-room .sky-search {
+    top: auto;
+    bottom: calc(var(--sky-floor) + 86px);
+    max-height: min(40dvh, calc(100dvh - var(--sky-floor) - 210px));
+  }
+}
+@media (max-height: 480px) {
+  .sky-room { --sky-floor: calc(max(8px, env(safe-area-inset-bottom)) + 78px); }
+  .sky-room .sky-tools { left: max(12px, env(safe-area-inset-left)); bottom: var(--sky-floor); transform: none; }
+  .sky-room .sky-find { min-height: 48px; padding: 4px 10px; font-size: 18px; }
+  .sky-room .sky-dice { width: 52px; height: 52px; min-height: 52px; }
+  .sky-room .sky-pet, .sky-room .sky-search {
+    top: auto;
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: var(--sky-floor);
+    width: min(310px, 52vw);
+    max-height: calc(100dvh - var(--sky-floor) - 74px);
+    padding: 12px;
+    gap: 10px;
+  }
+  .sky-room .sky-name h2 { font-size: 24px; }
+  .sky-room .sky-pet .acts .pill { min-height: 46px; padding: 4px; font-size: 17px; }
+}

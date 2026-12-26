@@ -25,14 +25,18 @@ export function mountGuide() {
   // the fingertip, in the hand's own pixels: that is the point that touches the target
   const TIP = { x: (9 / 24) * 84, y: (3.2 / 24) * 84 };
 
-  let shownKey = '', lastInput = Date.now(), showing = false, demo: Animation | null = null, demoing = false, skyPick = -1, skyAt = '';
+  let shownAt = 0, shownKey = '', lastInput = Date.now(), showing = false, demo: Animation | null = null, demoing = false, skyPick = -1, skyAt = '';
   const seen = new Set((store.get(SEEN) || '').split(',').filter(Boolean));
 
   const place = (p: Spot) => { hand.style.transform = `translate(${Math.round(p.x - TIP.x)}px, ${Math.round(p.y - TIP.y)}px)`; };
   function show(p: Spot) {
-    if (!showing) { hand.classList.add('on'); showing = true; }
-    hand.classList.add('tap');
     place(p);
+    if (!showing) {
+      // Begin at the toy, then glide with it. Never sweep across the page from the corner.
+      hand.getBoundingClientRect();
+      shownAt = Date.now(); hand.classList.add('on'); showing = true;
+    }
+    hand.classList.add('tap');
   }
   function hide() {
     if (!showing && !demoing) return;
@@ -57,12 +61,17 @@ export function mountGuide() {
   /** The one thing worth touching next, from what is really on screen and in the game. */
   function target(): Spot | null {
     const room = document.body.dataset.room || '';
-    // a box on top comes first: its bright answer
-    if (document.querySelector('.veil')) return first('.veil .pill.huge', '.veil .pill.big.leaf', '.veil .pill.big.peach', '.veil .pill.big.sun:not([data-dismiss])');
+    // A decision in a dialog belongs to the player. Never coach a spend or a hold.
+    if (document.querySelector('.veil')) return null;
     const p = empire.commander;
+    if (world.ok && (room === 'bonk' || (room === 'hi' && document.querySelector('.start-btn:not(:disabled)')))) {
+      const toy = world.current?.guide?.();
+      const spot = toy && onScreen(world.toScreen(toy));
+      if (spot) return { ...spot, key: 'toy' };
+    }
     switch (room) {
       case 'hi':
-        return first('.hello .pill.huge:not([disabled])', '.hello .check[aria-checked="false"]', '.hello .pill.big.leaf:not([disabled])');
+        return first('.hello .pill.huge:not([disabled])', '.hello .pill.big.leaf:not([disabled])');
       case 'mat': {
         // a toy that is napping, on an open card: wake it
         const wake = first('.toy-card .acts .pill.sun');
@@ -81,18 +90,18 @@ export function mountGuide() {
         return null;
       }
       case 'sky': {
-        const act = first('.toy-card .acts .pill.blue', '.toy-card .acts a.pill.red');
+        const act = first('.sky-pet .acts .pill.sky');
         if (act) return act;
         // tap somebody's hanging mat: the same one each time, until the sky changes
         const st = world.current as unknown as { anchor?: (i: number) => { clone(): unknown } | null; count?: () => { n: number; me: number } };
-        if (!st.anchor || !st.count) return null;
+        if (!st?.anchor || !st.count) return null;
         const { n, me } = st.count();
-        if (n < 2) return null;
+        if (n < 2) return first('.sky-dice');
         const key = `${n}|${me}`;
         if (skyAt !== key || skyPick < 0) { skyAt = key; skyPick = me === 0 ? 1 : 0; }
         const at = st.anchor(skyPick);
         const sp = at ? onScreen(world.toScreen(at as never)) : null;
-        return sp ? { x: sp.x, y: sp.y, key: 'sky-mat' } : null;
+        return sp ? { x: sp.x, y: sp.y, key: 'sky-mat' } : first('.sky-dice');
       }
       case 'bonk': return first('.strike .bonk-btn:not([disabled])', '.strike .dice-btn:not([disabled])', '.strike .pill.huge');
       case 'fridge': return first('.toy-card .acts .pill.sun', '.panel.left .pill.wiggle');
@@ -102,12 +111,14 @@ export function mountGuide() {
 
   /** First time on a mat: drag across it (it spins), then pat the Bear (it wiggles). */
   function matDemo(): boolean {
-    if (store.get(DEMO) || document.body.dataset.room !== 'mat') return false;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || store.get(DEMO) || document.body.dataset.room !== 'mat') return false;
     const p = empire.commander;
     const bear = p ? [...p.structs.values()].find((s) => s.typeId === 1 && !s.destroyed && s.built) : undefined;
     const st = world.current as unknown as { anchor?: (id: string) => unknown; hover?: (id: string | null) => void };
-    if (!bear || !st.anchor || !st.hover) return false;
-    const bp = onScreen(world.toScreen(st.anchor(bear.id) as never));
+    if (!bear || !st?.anchor || !st.hover) return false;
+    const anchor = st.anchor(bear.id);
+    if (!anchor) return false;
+    const bp = onScreen(world.toScreen(anchor as never));
     if (!bp) return false;
     store.set(DEMO, '1');
     demoing = true;
@@ -123,7 +134,7 @@ export function mountGuide() {
       demo?.commitStyles(); demo?.cancel();
       if (!demoing) return;
       demo = null; demoing = false;
-      place(bp); hand.classList.add('tap'); showing = true;
+      place(bp); hand.classList.add('tap'); showing = true; shownAt = Date.now();
       st.hover!(bear.id);
       setTimeout(() => { st.hover!(null); }, 1600);
       setTimeout(() => { if (showing) hide(); lastInput = Date.now(); }, 3200);
@@ -138,7 +149,8 @@ export function mountGuide() {
     // something new to touch gets a quick hint; something already shown waits until the player is stuck
     const t = target();
     const key = t ? `${room}:${t.key || ''}` : room;
-    // a hint already up stays up (and follows its target) until the player touches something
+    // Let the hint step back after two taps, so it never permanently covers a control.
+    if (showing && Date.now() - shownAt > 3000) { hide(); lastInput = Date.now(); return; }
     if (showing && t && key === shownKey) { show(t); return; }
     const wait = seen.has(key) ? IDLE : IDLE_FIRST;
     if (idle < wait) { if (showing) hide(); return; }

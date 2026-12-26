@@ -1,8 +1,10 @@
 /* Renders Pip Pop's share card and app icons from the game itself, with headless Chrome.
  *   GAME_URL=http://localhost:5198/ LAB_GPU=1 node scripts/brand.mjs
  * Writes public/og.png (1200×630 link preview), favicon-32.png, apple-touch-icon.png, icon-192.png,
- * icon-512.png and icon-maskable-512.png. Needs a running game (pnpm dev) for the 3D carousel shot. */
+ * icon-512.png and icon-maskable-512.png. Needs a running game (pnpm dev) for the welcome scene.
+ * Pass --card-only to refresh the share card without touching the app icons. */
 import { join, dirname } from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchChrome, sleep } from '../playtest/lib/cdp.mjs';
 
@@ -12,29 +14,41 @@ const GAME = process.env.GAME_URL || 'http://localhost:5197/';
 
 const b = await launchChrome({ width: 1200, height: 630 });
 try {
-  // 1. the hero: every toy on the shelf, unlocked, with the page's own UI hidden
-  const g = await b.newPage({ width: 1150, height: 760 });
-  await g.goto(GAME + '#/toys');
-  await sleep(5000);
-  await g.eval(`(async () => {
-    const s = document.createElement('style'); s.textContent = '#app, #boot, #bubbles { display: none !important }'; document.head.append(s);
-    const { world } = await import('/src/world/world.ts');
-    world.current.set([14, 15, 20, 21, 22, 18, 16, 17, 19, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((type) => ({ type, can: true })));
-    return true;
-  })()`);
-  await sleep(4000);
-  await g.screenshot(join(HERE, 'brand', 'shot.png'));
-  await g.close();
-
-  // 2. the share card
-  const c = await b.newPage({ width: 1200, height: 630 });
-  await c.goto(pathToFileURL(join(HERE, 'brand', 'card.html')).href);
-  await c.eval('document.fonts.ready.then(() => true)');
-  await sleep(800);
-  await c.screenshot(join(PUB, 'og.png'));
+  // Keep the wordmark and toys in the game's own composition. A fresh context always starts at Hi.
+  const c = await b.newPage({ width: 1200, height: 630, isolated: true });
+  await c.setViewport(1200, 630, { scale: 2 });
+  await c.emulateMedia({ 'prefers-reduced-motion': 'reduce' });
+  await c.goto(new URL('#/hi', GAME).href);
+  await c.eval(`
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    while (document.querySelector('#boot') || !document.querySelector('.hello .wordmark')) await frame();
+    await document.querySelector('.hello .wordmark').decode();
+    if (!document.querySelector('#world')?.getContext('webgl2')) throw Error('No WebGL for the share card');
+    const style = document.createElement('style');
+    style.textContent = [
+      '#hud, .hand, #bubbles, .hello-bottom > * { display: none !important }',
+      '.hello { padding: 26px 0 6px }',
+      '.wordmark { width: 506px }',
+    ].join(' ');
+    document.head.append(style);
+    // Let the room's ResizeObserver and renderer apply the new framing.
+    await frame(); await frame(); await frame();
+  `, { timeout: 8000 });
+  // Render at double density for smooth toy edges, then capture at the size advertised by the site.
+  const { data } = await c.send('Page.captureScreenshot', {
+    format: 'png', clip: { x: 0, y: 0, width: 1200, height: 630, scale: 0.5 },
+  });
+  const png = Buffer.from(data, 'base64');
+  if (png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) throw Error('Unexpected share card size');
+  await writeFile(join(PUB, 'og.png'), png);
   await c.close();
+  console.log('wrote public/og.png');
 
-  // 3. icons, transparent where the platform allows it, solid where it doesn't
+  if (!process.argv.includes('--card-only')) await renderIcons();
+} finally { await b.close(); }
+
+async function renderIcons() {
+  // Transparent where the platform allows it, solid where it doesn't.
   const icon = pathToFileURL(join(HERE, 'brand', 'icon.html')).href;
   for (const [file, size, mask] of [['favicon-32.png', 32], ['icon-192.png', 192], ['icon-512.png', 512], ['apple-touch-icon.png', 180, true], ['icon-maskable-512.png', 512, true]]) {
     const p = await b.newPage({ width: size, height: size });
@@ -44,5 +58,5 @@ try {
     await p.screenshot(join(PUB, file));
     await p.close();
   }
-  console.log('wrote public/og.png and the icons');
-} finally { await b.close(); }
+  console.log('wrote the icons');
+}

@@ -1,16 +1,14 @@
 # Pip Pop
 
-> Pip Pop (https://pippop.pet) is a free 3D toy-box game that plays in the browser. It is a skin of the Structs blockchain strategy game: every player is a real Structs player, and every action is a real Structs transaction. It is a satire for grown-ups dressed as a baby toy, not a game for children.
+> Pip Pop (https://pippop.pet) is a free 3D toy-box game in the browser. Every pet you meet is a real player. Actions in the toy box change a shared world, even when other players see it differently.
 
 ## How it plays
-- Open a gift to meet your Bear, the boss toy (a Structs Command Ship).
-- Your play mat (a Structs planet) holds toys on four levels: Moon, Sky, Grass and Tub (space, air, land, water).
-- A Digger digs rocks (ore); a Popper pops rocks into stars (alpha matter). Rocks can be grabbed by others; stars cannot.
-- Fill stars into your club's Fridge (a guild reactor) for juice (energy). Juice lets you make more toys.
-- Roll your wagon (fleet) to another pet's mat, bonk their Bear until it goes poof, and grab their rocks (a raid).
-- Wind (charge) builds up every tick; each action needs enough of it.
+- Open a gift to meet your Bear.
+- Spin your play mat to see toys on four levels called Moon, Sky, Grass and Tub.
+- Wake a Digger each day to dig rocks. A Popper turns rocks into stars.
+- Fill your club's Fridge with stars to get juice for more toys.
+- Find a pet in the Sky, roll your wagon to their mat, bonk their Bear and grab rocks.
+- Wind builds up with each tick. Each action needs enough wind.
+- Keep your magic words private. They bring your pet back on a new device.
 
-## Links
-- Play: https://pippop.pet/
-- Structs, the game underneath: https://playstructs.com
-- Structs technical documentation: https://structs.ai
+[Play Pip Pop](https://pippop.pet/)

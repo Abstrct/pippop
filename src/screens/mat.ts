@@ -1,6 +1,6 @@
 /* My Mat: your toys, read live from the ledger and stood up in 3D. Tap a toy for its card; every
  * button signs a real transaction. `#/mat/<kid>` peeks at another kid's mat (look, no touch). */
-import { h, clear, bubble, confirmBox, keepFocus, holdButton, morph } from '../core/dom';
+import { h, bubble, confirmBox, keepFocus, holdButton, morph } from '../core/dom';
 import { icon } from '../ui/icons';
 import { shout } from '../ui/hud';
 import { world } from '../world/world';
@@ -46,11 +46,25 @@ export function mat(ctx: Ctx): Screen {
   const peek = h('div');
   // the toy box: every toy on this mat as a button (a way in for keyboards, screen readers and small fingers)
   const strip = h('section', { class: 'card panel toybox', 'aria-label': 'Toys here' });
-  const el = h('div', null, signs, strip, card, fab, peek);
+  const el = h('div', { class: 'mat-room' }, signs, strip, card, fab, peek);
+  stage.view.fitHeight = 13;
+  function frame() {
+    if (!el.isConnected) return;
+    const phone = matchMedia('(max-width: 760px)').matches;
+    const high = [document.querySelector('.top'), signs, phone ? document.querySelector('.busy') : null]
+      .map(part => part?.getBoundingClientRect()).filter(rect => rect && rect.height);
+    const low = [document.querySelector('.dock'), peek.firstElementChild, phone ? strip : null, phone ? card : null]
+      .map(part => part?.getBoundingClientRect()).filter(rect => rect && rect.height);
+    world.frameInset(Math.max(0,...high.map(rect => rect!.bottom))+8, innerHeight-Math.min(innerHeight,...low.map(rect => rect!.top))+8);
+  }
+  const observer = new ResizeObserver(frame);
+  for (const part of [signs,strip,card,document.querySelector('.top')!,document.querySelector('.busy')!]) observer.observe(part);
   const openedAt = Date.now();
+  let left = false;
+  const timeout = watching ? setTimeout(() => { if (!player()) paint(); }, 8200) : undefined;
 
   function pick(id: string | null) {
-    if (id && id.startsWith('deco:')) { stage.boing(id); audio.chime(id === 'deco:wagon' ? 'squeak' : 'boing'); return; }
+    if (id && id.startsWith('deco:')) { stage.boing(id); audio.chime(id.startsWith('deco:suds:') ? 'pop' : id === 'deco:wagon' ? 'squeak' : 'boing'); return; }
     const was = sel;
     sel = id; stage.select(id); note = null;
     if (id) audio.chime('squeak'); else audio.chime('boop');
@@ -103,7 +117,7 @@ export function mat(ctx: Ctx): Screen {
       action ? h('button', { type: 'button', class: 'pill small ' + (tone === 'uh' ? 'red' : 'sun'), onclick: action[2] }, icon(action[1], 22), action[0]) : null));
     if (!p) {
       if (watching && Date.now() - openedAt > 8000) sign('uh', 'gone', '?', ['Sky', 'sky', () => ctx.go('#/sky')]);
-      else if (watching) { sign('', 'eye', '...'); setTimeout(() => paint(), 8200); }
+      else if (watching) { sign('', 'eye', '...'); }
       else if (wallet.active?.playerId) sign('', 'tick', '...');
       return void signs.append(...out);
     }
@@ -186,7 +200,7 @@ export function mat(ctx: Ctx): Screen {
     } else if (day?.block === 'done') card.append(h('div', { class: 'progress' }, icon('nap', 28), icon('tick', 24), h('b', null, fmtWait(day.left))));
     else if (day && (s.online || day.block === 'empty')) card.append(h('div', { class: 'progress' }, icon(day.block === 'empty' ? 'empty' : 'tick', 24), h('b', null, day.block === 'empty' ? 'Empty' : '…')));
     if (!me) { card.append(h('span', { class: 'state', style: { justifySelf: 'start' } }, icon('eye', 26), 'Peek')); return; }
-    const acts = h('div', { class: 'acts' });
+    const acts = h('div', { class: 'acts', 'data-key': s.id });
     const need = (n: number) => (n ? h('span', { class: 'cost', title: 'Wind' }, icon('wind', 18), '≥' + n) : null);
     const btn = (cls: string, ic: string, word: string, cost: number, run: () => void, wide = false) => h('button', { type: 'button', class: `pill ${cls}${wide ? ' wide' : ''}`, onclick: run }, icon(ic, 28), word, need(cost));
     const COLORS: Record<string, string> = { on: 'sun', off: 'blue', stealth: 'plum', unstealth: 'plum', undefend: 'sky', cancel: '' };
@@ -259,12 +273,14 @@ export function mat(ctx: Ctx): Screen {
 
   /* ── the peek banner (someone else's mat) ── */
   function paintPeek(p: PlayerState | null) {
-    clear(peek);
     if (!watching) return;
-    peek.append(h('div', { class: 'panel center row peekbar', style: { gap: '8px', bottom: 'calc(max(14px, env(safe-area-inset-bottom)) + 112px)' } },
+    const next = h('div');
+    peek.hidden = !card.hidden && matchMedia('(max-width: 760px)').matches;
+    next.append(h('div', { class: 'panel center row peekbar' },
       h('span', { class: 'sign' }, icon('eye', 32), h('span', { class: 'w' }, p ? kidName(p) : '...'), p ? h('span', { class: 'flag', style: { minHeight: '40px' } }, h('span', { class: 'sw', style: { background: clubColor(p.guildId) } })) : null),
       h('a', { class: 'pill red', href: `#/bonk/${watching}` }, icon('bonk', 28), 'Bonk'),
       h('a', { class: 'pill', href: '#/' }, icon('home', 28), 'Me')));
+    morph(peek, next);
     fab.hidden = true;
   }
 
@@ -315,7 +331,7 @@ export function mat(ctx: Ctx): Screen {
     if (bear && !bear.built && !CAME_BACK.has(bear.id)) {
       CAME_BACK.add(bear.id);
       try { sessionStorage.setItem('pippop.bearback', [...CAME_BACK].join(',')); } catch { /* fine */ }
-      setTimeout(() => { if (!el.isConnected) return; stage.comeback(bear.id); audio.chime('whoosh'); setTimeout(() => { audio.chime('yay'); shout('Bear!', 'bear'); }, 2600); }, 700);
+      setTimeout(() => { if (!el.isConnected) return; stage.comeback(bear.id); audio.chime('whoosh'); setTimeout(() => { if (left) return; audio.chime('yay'); shout('Bear!', 'bear'); }, 2600); }, 700);
     }
     const making = txq.active.some((j) => j.msgs.some((m) => m.typeUrl.endsWith('MsgStructBuildInitiate') && Number((m.value as Record<string, unknown>).structTypeId) === 1));
     if (!bear && !making && p.planetId && wallet.unlocked && !buildBlock(p, typeOf(1)) && Date.now() - autoMake > 60_000) {
@@ -329,6 +345,7 @@ export function mat(ctx: Ctx): Screen {
   }
   let shownFor: string | null = null, hatchDone = false;
   function paint() {
+    if (left) return;
     const p = player();
     if (!watching && !p && !wallet.active?.playerId && wallet.state !== 'locked') { ctx.go('#/hi'); return; }
     if ((p?.playerId ?? null) !== shownFor) { shownFor = p?.playerId ?? null; sel = null; raiders = []; raidAt = 0; }
@@ -338,13 +355,13 @@ export function mat(ctx: Ctx): Screen {
     if (p) {
       const units = unitsOf(p);
       const shield = num(p.planet?.planetAttributes?.planetaryShield);
-      paintProgress(p);
       bearBack(p);
       stage.sync(units, { ground: num(p.planet?.gridAttributes?.ore), rocks: p.ore, fort: Math.min(1, shield / 120), wagonHome: p.fleet?.status !== 'away', name: kidName(p), club: clubColor(p.guildId), empty: !p.planetId });
+      paintProgress(p);
       if (!hatchDone && !watching) {
         hatchDone = true;
         let hatch = false; try { hatch = sessionStorage.getItem('pippop.hatch') === '1'; sessionStorage.removeItem('pippop.hatch'); } catch { /* none */ }
-        if (hatch) setTimeout(() => shout('Bear!', 'bear'), 900);
+        if (hatch) setTimeout(() => { if (!left) shout('Bear!', 'bear'); }, 900);
       }
     }
   }
@@ -379,10 +396,17 @@ export function mat(ctx: Ctx): Screen {
   }));
   offs.push(empire.onChange(paint), wallet.onChange(paint), live.onBlock(() => { const p = player(); paintProgress(p); tickCard(); }));
   window.addEventListener('resize', paint);
+  window.addEventListener('resize', frame);
   paint();
 
   return {
     el, title: watching ? 'Peek' : 'Mat',
-    leave: () => { window.removeEventListener('resize', paint); offs.forEach((f) => f()); claims.forEach(releaseClaim); world.frame0(0); if (watching) empire.unwatch(watching); document.querySelectorAll('.veil').forEach((v) => v.remove()); },
+    leave: () => {
+      left = true;
+      clearTimeout(timeout);
+      observer.disconnect();
+      world.frameInset(0,0);
+      window.removeEventListener('resize', frame);
+      window.removeEventListener('resize', paint); offs.forEach((f) => f()); claims.forEach(releaseClaim); world.frame0(0); if (watching) empire.unwatch(watching); document.querySelectorAll('.veil').forEach((v) => v.remove()); },
   };
 }

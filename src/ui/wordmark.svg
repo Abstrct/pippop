@@ -1,0 +1,42 @@
+<svg viewBox="0 0 606 202" fill-rule="evenodd" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <linearGradient id="berry" x2="0" y2="1">
+      <stop stop-color="#ff7068"/><stop offset=".45" stop-color="#ff3d52"/><stop offset="1" stop-color="#ed1543"/>
+    </linearGradient>
+    <linearGradient id="mango" x2="0" y2="1">
+      <stop stop-color="#ffed62"/><stop offset=".5" stop-color="#ffce19"/><stop offset="1" stop-color="#ffa40d"/>
+    </linearGradient>
+    <path id="P" d="M0 24Q0 0 24 0H53C90 0 107 18 107 48C107 78 87 95 56 95H43V111Q43 133 21 133Q0 133 0 111ZM42 36V61H54C70 61 71 36 54 36Z"/>
+    <path id="p" d="M0 21C0 4 16 -3 30 5Q55 -7 76 8Q96 21 96 47C96 85 65 106 38 89V107Q38 126 19 126Q0 126 0 107ZM36 48C36 68 62 68 62 48C62 27 36 27 36 48Z"/>
+    <path id="o" d="M0 48C0 -17 99 -17 99 48C99 114 0 114 0 48ZM36 48C36 69 63 69 63 48C63 27 36 27 36 48Z"/>
+    <g id="pip">
+      <use xlink:href="#P" transform="translate(30 41) rotate(-10) scale(.95)"/>
+      <rect x="143" y="66" width="40" height="86" rx="20" transform="rotate(-4 162 109)"/>
+      <use xlink:href="#p" transform="translate(191 46) rotate(4)"/>
+    </g>
+    <g id="pop">
+      <use xlink:href="#P" transform="translate(301 24) rotate(-5) scale(.94)"/>
+      <use xlink:href="#o" transform="translate(395 52) rotate(2)"/>
+      <use xlink:href="#p" transform="translate(509 49) rotate(8) scale(.91)"/>
+    </g>
+    <path id="star" d="M156 12Q160 5 165 13L172 25L185 28Q193 30 187 37L177 47L178 60Q179 68 171 65L158 58L144 63Q136 66 138 57L141 44L132 34Q126 27 135 26L149 24Z"/>
+    <g id="all"><use xlink:href="#pip"/><use xlink:href="#pop"/><use xlink:href="#star"/></g>
+  </defs>
+  <g stroke-linejoin="round">
+    <use xlink:href="#all" transform="translate(0 16)" stroke="#1985ca" stroke-width="22" fill="#1985ca"/>
+    <use xlink:href="#all" transform="translate(0 11)" stroke="#a1e1ff" stroke-width="21" fill="#a1e1ff"/>
+    <use xlink:href="#all" transform="translate(0 6)" stroke="white" stroke-width="20" fill="white"/>
+    <use xlink:href="#all" stroke="white" stroke-width="18" fill="white"/>
+    <g transform="translate(0 7)">
+      <use xlink:href="#pip" fill="#bd1642"/><use xlink:href="#pop" fill="#e97214"/><use xlink:href="#star" fill="#e97214"/>
+    </g>
+    <path fill="white" d="M45 58h63v55H45zM204 78h60v38h-60zM320 42h60v55h-60zM423 75h48v54h-48zM515 83h58v43h-58z"/>
+    <use xlink:href="#pip" fill="url(#berry)"/>
+    <use xlink:href="#pop" fill="url(#mango)"/>
+    <use xlink:href="#star" fill="url(#mango)"/>
+  </g>
+  <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6">
+    <path d="M42 66Q39 50 53 48L68 45M152 92Q151 82 158 78M199 71Q199 58 210 58M314 52Q312 36 330 35L341 34M408 91Q412 74 428 69M515 72Q516 60 527 61"/>
+    <path stroke-width="5" d="m144 33 8-1"/>
+  </g>
+</svg>

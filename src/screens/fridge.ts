@@ -22,7 +22,7 @@ export function fridge(_ctx: Ctx): Screen {
   world.use(stage);
   const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Jar', hidden: true });
   const cupCard = h('section', { class: 'card panel left stack', 'aria-label': 'Cup' });
-  const el = h('div', null, cupCard, card);
+  const el = h('div', { class: 'fridge-room' }, cupCard, card);
 
   let wells: Well[] = [], fills = new Map<string, Stake>(), clubs = new Map<string, GuildEntry>(), sel: string | null = null, left = false;
   const name = (gid: string) => clubName(gid, clubs.get(gid)?.meta?.name);
@@ -47,8 +47,18 @@ export function fridge(_ctx: Ctx): Screen {
 
   const wide = () => matchMedia('(min-width: 761px)').matches;
   // the cup card sits on the left: the fridge stands right of it, or between both cards
-  function choose(id: string | null) { sel = id; stage.select(id); audio.chime(id ? 'squeak' : 'boop'); paint(); world.frame0(wide() ? (id ? 0 : -150) : 0); }
-  world.frame0(wide() ? -150 : 0);
+  function choose(id: string | null) { sel = id; stage.select(id); audio.chime(id ? 'squeak' : 'boop'); paint(); }
+  function frame() {
+    if (!el.isConnected) return;
+    cupCard.hidden = !card.hidden && !wide();
+    const top = document.querySelector('.top')!.getBoundingClientRect().bottom;
+    const low = (wide() ? document.querySelector('.dock')! : card.hidden ? cupCard : card).getBoundingClientRect().top;
+    world.frameInset(top+8,innerHeight-low+10);
+    world.frame0(wide() && card.hidden ? -150 : 0);
+  }
+  const observer = new ResizeObserver(frame);
+  for (const part of [cupCard,card,document.querySelector('.top')!]) observer.observe(part);
+  window.addEventListener('resize', frame);
 
   function paint() {
     const p = empire.commander;
@@ -73,6 +83,7 @@ export function fridge(_ctx: Ctx): Screen {
     clear(card);
     const w = wells.find((x) => x.r.id === sel);
     card.hidden = !w;
+    cupCard.hidden = !!w && !wide();
     if (!w) return;
     const myFill = fills.get(w.r.id)?.total ?? 0n;
     card.append(
@@ -128,8 +139,8 @@ export function fridge(_ctx: Ctx): Screen {
   }
 
   const offs: (() => unknown)[] = [empire.onChange(paint)];
-  const read = () => { load().catch(() => { if (!left) { bubble('Slow', 'slow', 'uh'); setTimeout(read, 8000); } }); };
+  const read = () => { if (left) return; load().catch(() => { if (!left) { bubble('Slow', 'slow', 'uh'); setTimeout(read, 8000); } }); };
   read();
   paint();
-  return { el, title: 'Fridge', leave: () => { left = true; offs.forEach((f) => f()); world.frame0(0); document.querySelectorAll('.veil').forEach((v) => v.remove()); } };
+  return { el, title: 'Fridge', leave: () => { left = true; observer.disconnect(); window.removeEventListener('resize', frame); world.frameInset(0,0); offs.forEach((f) => f()); world.frame0(0); document.querySelectorAll('.veil').forEach((v) => v.remove()); } };
 }

@@ -114,7 +114,7 @@ export const CLUB_ANIMALS = ['Owl', 'Frog', 'Cat', 'Pup', 'Bun', 'Fox', 'Bee', '
 /** A club's name: its own published short name when it is one simple word, else an animal. */
 export function clubName(id: string, published?: string) {
   if (!id) return 'Wild';
-  const p = (published || '').trim();
+  const p = (published || '').trim().replace(/\S*structs\S*/gi, '');
   if (p && /^[A-Za-z]{2,10}$/.test(p)) return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
   const first = p.split(/\s+/).find((w) => /^[A-Za-z]{2,9}$/.test(w) && !/^(the|of|and|guild|a)$/i.test(w));
   if (first) return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
@@ -128,7 +128,7 @@ const LAST = ['by', 'po', 'zoo', 'kins', 'loo', 'pop', 'bee', 'boo', 'dee', 'sy'
 export const rollName = () => FIRST[Math.floor(Math.random() * FIRST.length)] + LAST[Math.floor(Math.random() * LAST.length)];
 export const kidName = (p: { name?: string; playerId?: string; id?: string }) => {
   const id = p.playerId || p.id || '';
-  return p.name && p.name !== id ? p.name : id.split('-')[1] || '?';
+  return p.name && p.name !== id && !/structs/i.test(p.name) ? p.name : id.split('-')[1] || '?';
 };
 
 /* ── One word for every refusal ── */
