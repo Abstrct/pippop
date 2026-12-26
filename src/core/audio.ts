@@ -19,7 +19,10 @@ function ac(): AudioContext | null {
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
 }
-function quiet() { try { return localStorage.getItem(MUTE) === '1'; } catch { return false; } }
+let mutedHere = false;
+function quiet() {
+  try { return localStorage.getItem(MUTE) === '1'; } catch { return mutedHere; }
+}
 
 /** One struck note: a wooden bar (sine + a bright overtone) that rings and fades. */
 function note(freq: number, at = 0, gain = 0.25, decay = 0.9, type: OscillatorType = 'sine', wet = true) {
@@ -65,6 +68,12 @@ const P = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98
 export type Chime = 'tap' | 'yay' | 'uh' | 'boop' | 'pop' | 'bonk' | 'boing' | 'dig' | 'whoosh' | 'make' | 'grab' | 'squeak' | 'shake' | 'open' | 'hug' | 'nap' | 'wake';
 
 class Toys {
+  output() {
+    const context = ac();
+    return context && out ? { context, out } : null;
+  }
+  percussion() { slide(265, 56, 0, .21, .27, 'sine'); puff(0, .05, .19, 750); }
+  hum(freq: number) { note(freq, 0, .11, 1.3, 'triangle', false); }
   chime(name: Chime) {
     switch (name) {
       case 'tap': note(P[2 + Math.floor(Math.random() * 4)], 0, 0.16, 0.5); break;
@@ -95,8 +104,10 @@ class Toys {
   get quiet() { return quiet(); }
   toggle() {
     const q = !quiet();
-    try { localStorage.setItem(MUTE, q ? '1' : '0'); } catch { /* ignore */ }
+    mutedHere = q;
+    try { localStorage.setItem(MUTE, q ? '1' : '0'); } catch { /* remember for this visit */ }
     if (q) {
+      window.dispatchEvent(new Event('pippop:mute'));
       ambience.stop(); void ctx?.suspend();
       try { window.speechSynthesis?.cancel(); } catch { /* no speech service */ }
     } else { void ctx?.resume(); ambience.start(); }
@@ -113,7 +124,7 @@ class MusicBox {
   start() {
     if (this.timer || quiet()) return;
     const tick = () => {
-      if (document.hidden) return;
+      if (document.hidden || document.body.dataset.room === 'play') return;
       const k = this.tune[this.step % this.tune.length];
       if (k >= 0) {
         const jig = Math.random() < 0.12 ? (Math.random() < 0.5 ? 1 : -1) : 0;

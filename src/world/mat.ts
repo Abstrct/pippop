@@ -7,10 +7,11 @@ import type { Stage } from './world';
 import { world } from './world';
 import { P, plastic, felt, glass, geo, part, wordSprite, confetti, tween, ease, starGeo, heartGeo, reducedMotion } from './kit';
 import { makeToy, rockPile, type ToyCtl } from './toys';
+import { bathVisitor } from '../play/network-duck';
 import type { MatUnit } from '../realm';
 import type { Realm } from '../lore';
 
-export interface MatInfo { ground: number; rocks: number; fort: number; wagonHome: boolean; name: string; club: string; empty?: boolean }
+export interface MatInfo { ground: number; rocks: number; fort: number; wagonHome: boolean; name: string; club: string; empty?: boolean; playerId?: string }
 export interface MatStage extends Stage {
   sync(units: MatUnit[], info: MatInfo): void;
   select(id: string | null): void;
@@ -69,6 +70,7 @@ function print(surface: 'water' | 'felt') {
 
 export function matStage(on: { pick: (id: string | null) => void; hover?: (id: string | null) => void }): MatStage {
   const group = new THREE.Group();
+  let visitor: ReturnType<typeof bathVisitor> | undefined;
   const base = new THREE.Group(); group.add(base);
 
   /* the base and its rim */
@@ -205,6 +207,8 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
     sprite.removeFromParent(); sprite.material.map?.dispose(); sprite.material.dispose();
   }
   function sync(units: MatUnit[], inf: MatInfo) {
+    if (inf.playerId && !visitor) visitor = bathVisitor(group);
+    visitor?.set(inf.playerId ?? '');
 
     // positions: rank each toy among its level-and-side group by slot
     const groups = new Map<string, MatUnit[]>();
@@ -314,6 +318,7 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
     view: { pos: new THREE.Vector3(0, 8.6, 18.5), look: new THREE.Vector3(0, 2.9, 0), fitWidth: 14.5 },
     spin: true,
     tick(t, dt) {
+      visitor?.tick(t, dt);
       for (const { ctl } of toys.values()) ctl.tick(t, dt);
       // the chosen toy is the star of the shot: the camera comes close and follows it as the mat turns
       const chosen = sel ? toys.get(sel) : undefined;
@@ -368,8 +373,8 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       });
       if (fort.visible) fort.rotation.y = t * 0.02;
     },
-    pickables: () => [toyRoot, wagon, rings, moundRoot, crescent, stars, puffs, suds],
-    onPick: (id) => on.pick(id),
+    pickables: () => [toyRoot, wagon, rings, moundRoot, crescent, stars, puffs, suds, ...(visitor?.picks() ?? [])],
+    onPick: (id) => id === 'deco:visitor' ? visitor?.tap() : on.pick(id),
     onHover: (id) => { stage.hover(id); on.hover?.(id); },
     sync,
     select(id) {
@@ -446,6 +451,7 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
     },
     dispose() {
       feltPrint.dispose(); ripplePrint.dispose(); fortTex.dispose();
+      visitor?.dispose();
       puffs.dispose(); stars.dispose(); glints.dispose();
       for (const { ctl } of toys.values()) ctl.dispose();
     },

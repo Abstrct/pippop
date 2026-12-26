@@ -1,0 +1,42 @@
+import type * as THREE from 'three';
+
+// The shared stage looks slightly down from +Z at (0, 2.02, 0). A rounded drum with
+// a flat top at y=0 and radius 4.65 is supplied. Keep the main action within
+// x = -4.3 to 4.3, y = 0 to 6, z = -2.2 to 2.2 (nearer = larger).
+export interface PlayContext {
+  id: number; // 1..40
+  root: THREE.Group; // attach all your content here, auto disposed on exit
+  drum: THREE.Group; // optional .visible = false if replacing entirely
+  // Tint the background (night, underwater, etc). Omit colour to restore sky.
+  sky(color?: number): void;
+  // Play a Sound sample if loaded, with existing synthesized fallback
+  sound(name: 'giggle' | 'sneeze' | 'duck' | 'train' | 'boing' | 'pop' | 'cat' | 'moo' | 'roar'): void;
+  // True after leaving this activity
+  gone(): boolean;
+}
+export interface Point { x: number; y: number }
+export interface Touch extends Point {
+  id: number; // pointer id
+  key: string; // closest visible object with userData.pick (string). '' if none
+  dx: number; dy: number; // total since down
+  age: number; // seconds held
+  count: number; // active touches including this one
+}
+// All touch positions in root coordinates projected onto z=0.
+// down -> move(s) -> up -> tap (for short motion). key stays as at down.
+// Cancelled gestures end via up(p,true) without tap. Hover is for a mouse.
+// Tick time in seconds from arrival (dt <= .05). Implement own reduced motion
+// via reducedMotion() from kit, which also shortens tweens and disables confetti.
+export interface Activity {
+  tick(t: number, dt: number): void;
+  tap?(p: Touch): void;
+  down?(p: Touch): void;
+  move?(p: Touch): void;
+  up?(p: Touch, cancelled: boolean): void;
+  hover?(p: Point): void;
+  // Called every few seconds of inactivity. One point for tap or two for drag.
+  hint(): Point[] | null;
+  // Optional fast picking. By default traverse ctx.root. Use string userData.pick.
+  targets?(): THREE.Object3D[];
+  dispose?(): void; // release timers, textures, toy controllers and instanced meshes
+}

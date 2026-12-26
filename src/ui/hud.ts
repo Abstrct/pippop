@@ -26,7 +26,8 @@ export function mountHud(root: HTMLElement) {
   const sound = h('button', { type: 'button', class: 'meter', 'aria-label': 'Sound', onclick: () => { audio.toggle(); paintSound(); } });
   const top = h('header', { class: 'top' },
     h('div', { class: 'top-l' }, h('a', { class: 'brand', href: '#/', 'aria-label': 'Pip Pop' }, h('img', { src: logo, alt: '', draggable: false })), kid),
-    h('div', { class: 'row', style: { gap: '8px', alignItems: 'flex-start', flexWrap: 'nowrap' } }, meters, sound));
+    h('div', { class: 'row', style: { gap: '8px', alignItems: 'flex-start', flexWrap: 'nowrap' } }, meters,
+      h('a', { class: 'pill red play-launch', 'aria-label': 'Play', href: '#/play/4' }, h('span', { class: 'play-mark' })), sound));
   /* dock */
   const dock = h('nav', { class: 'dock', 'aria-label': 'Rooms' });
   const links = DOCK.map(([href, word, ic, cls]) => h('a', { href, class: cls, 'aria-label': word }, icon(ic, 38), h('span', null, word)));

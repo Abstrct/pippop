@@ -703,3 +703,20 @@ button, a, .pill, .round, .chip, .flag { touch-action: manipulation; }
   .panel.center.strike { bottom: calc(max(12px,env(safe-area-inset-bottom)) + 86px); }
   .war { top: 78px; }
 }
+
+.top .play-launch { flex: none; order: 2; width: 50px; min-height: 50px; font-size: 26px; padding: 0 0 0 4px; border: 3px solid white; }
+body[data-room="hi"]:has(.hello[data-step="start"]) .play-launch, body[data-room="play"] .play-launch { display: none; }
+@media (max-width: 760px) {
+  .top .play-launch { width: 46px; min-height: 46px; }
+  .top-l { min-width: 0; }
+  .top .kid-chip { min-width: 0; }
+  .welcome-actions { gap: clamp(8px, 3vw, 16px); }
+  .welcome-actions :is(.look-btn,.new-btn).pill { width: 56px; min-height: 56px; padding: 0; gap: 0; }
+  .welcome-actions :is(.look-btn,.new-btn) span { display: none; }
+  .welcome-actions :is(.look-btn,.new-btn).pill .ic { width: 34px; height: 34px; }
+}
+@media (max-width: 465px) {
+  .top:has(.meters:not(:empty)) .brand { display: none; }
+  .top-l { flex: 1; }
+  .top .brand img { width: 26vw; }
+}

@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/* Exercise every local toy through the browser input pipeline, with an empty profile.
+ * No accounts, enrollment, or game transactions. PLAY_FRAMES=60 samples a longer loop.
+ * Use LAB_GPU=1 to measure with the local hardware renderer. */
+import assert from 'node:assert/strict';
+import { launchChrome, sleep } from '../playtest/lib/cdp.mjs';
+import { siteOf, build, serve } from './lib/pages.mjs';
+import { decodePng, measure } from './lib/png.mjs';
+
+const site = siteOf('https://example.github.io/playtest');
+process.env.VITE_GA_ID = 'off';
+build(site, { reuse: !!process.env.SMOKE_NO_BUILD });
+const server = await serve(site);
+const browser = await launchChrome();
+let status = 1;
+try {
+  const page = await browser.newPage({ isolated: true });
+  const allowed = [/\[network\].*(?:ERR_|404|cors)/i,/WebSocket connection to 'wss:/i,/GL Driver Message \(OpenGL, Performance/i];
+  const ready = id => page.waitFor('document.querySelector(".play-room")?.dataset.toy === "'+id+
+    '" && !!document.querySelector(".play-surface:not([aria-busy])")', { every: 45, timeout: 9000 });
+  const touch = (type, ...points) => page.send('Input.dispatchTouchEvent', { type, touchPoints:points.map(([x,y],id)=>({x,y,id})) });
+  const targets = async selector => assert.deepEqual(await page.eval(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(el=>{
+    const r = el.getBoundingClientRect();
+    return r.width<42 || r.height<42 || r.top<0 || r.left<0 || r.bottom>innerHeight || r.right>innerWidth ||
+      !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  }).map(el=>el.getAttribute("aria-label"))`), []);
+  await page.goto(server.origin + site.BASE + '#/hi');
+  await page.waitFor('!document.querySelector("#boot")');
+  await page.clickSel('.start-btn');
+  await ready(4);
+  await page.waitFor('!!document.querySelector(".play-hand")');
+  await page.clickSel('.play-choose');
+  await sleep(350);
+  for (let n=0;n<5;n++) {
+    await page.clickSel('.play-pages button',{index:n});
+    const ids = await page.eval('[...document.querySelectorAll(".play-key")].map(b=>Number(b.dataset.toy))');
+    assert.deepEqual(ids,Array.from({length:8},(_,i)=>8*n+i+1));
+    await targets('.play-key, .play-pages button');
+  }
+  await page.clickSel('.play-key[data-toy="40"]');
+  await ready(40);
+  const keys = '.play-nav button,.play-head button,button[aria-label=Sound]';
+  for (const [w,h,mobile] of [[1280,800,false],[390,844,true]]) {
+    await page.setViewport(w,h,{mobile,scale:mobile?2:1});
+    await sleep(170);
+    await targets(keys);
+    const stats=[];
+    for (let id=1;id<=40;id++) {
+      await page.clickSel('.play-next');
+      await ready(id);
+      await sleep(130);
+      const x=w*.5, y=h*.5, offset=Math.min(w,h)*.23;
+      if (mobile) {
+        await touch('touchStart',[x,y]); await touch('touchEnd');
+        await touch('touchStart',[x-offset,y+offset/2]);
+        for(let i=-3;i<=4;i++) await touch('touchMove',[x+offset*i/4,y-offset*i/8]);
+        await touch('touchEnd');
+        if(id===14) {
+          await touch('touchStart',[x-offset,y],[x+offset,y],[x,y-50],[x,y+50]);
+          await touch('touchMove',[x-90,y+20],[x+90,y+20],[x,y],[x,y+60]);
+          await touch('touchCancel');
+        }
+      } else {
+        await page.click(x,y);
+        await page.drag(x-offset,y+offset/2,x+offset,y-offset/2);
+      }
+      if(id===20) {
+        for(let n=0;n<3;n++) await page.click(x,y);
+        assert.ok(await page.eval('document.body.classList.contains("land-ducks")'));
+      }
+      if(id===21) assert.ok(!await page.eval('document.body.classList.contains("land-ducks")'));
+      if(id===30) assert.equal(await page.eval('JSON.parse(localStorage.getItem("pippop.music.pegs")).length'),12);
+      const times=await page.eval(`const stamps=[]; for(let i=0;i<=${Number(process.env.PLAY_FRAMES)||12};i++) stamps.push(await new Promise(requestAnimationFrame));
+        return stamps.slice(1).map((t,i)=>t-stamps[i]);`);
+      stats.push(...times);
+      const shot=decodePng(await page.screenshot());
+      const {stddev}=measure(shot,{x:Math.floor(shot.width*.28),y:Math.floor(shot.height*.36),w:Math.ceil(shot.width*.44),h:Math.ceil(shot.height*.35)});
+      assert.ok(stddev>12,'blank stage '+id+' at '+w+'px');
+      const errors=page.errors(allowed);
+      assert.deepEqual(errors.slice(0,3),[], 'toy '+id+' '+JSON.stringify(errors.slice(0,3)));
+    }
+    stats.sort((a,b)=>a-b);
+    console.log(w+'×'+h+' · 40 scenes · '+stats.length+' intervals · median '+stats[stats.length>>1].toFixed(1)+'ms · p95 '+stats[Math.floor(.95*stats.length)].toFixed(1)+'ms');
+  }
+  await page.emulateMedia({'prefers-reduced-motion':'reduce'});
+  for(const [w,h] of [[320,568],[568,320],[844,390]]) {
+    await page.setViewport(w,h,{mobile:true});
+    await sleep(200); await targets(keys);
+    await page.clickSel('.play-choose'); await sleep(360);
+    await targets('.play-key, .play-pages button');
+    await page.key('Escape');
+    assert.ok(await page.eval('document.querySelector(".play-drawer").hidden'));
+  }
+  await page.clickSel('[aria-label=Sound]');
+  assert.equal(await page.eval('document.querySelector("[aria-label=Sound]").getAttribute("aria-pressed")'),'false');
+  // Cold-starts and quick switches matter as much as settled frames. Run each
+  // room with the motion preference set before mounting and change again rapidly.
+  const saved = await page.eval('localStorage.getItem("pippop.music.pegs")');
+  await page.eval(`for (let id=1;id<=40;id++) {
+    document.querySelector('.play-next').click();
+    while (document.querySelector('.play-surface[aria-busy]')) await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    if (document.querySelector('.play-room').dataset.toy!==String(id)) throw new Error('wrong toy '+id);
+    if (id!==30) document.querySelector('.play-surface').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  } return true;`,{timeout:30000});
+  assert.equal(await page.eval('localStorage.getItem("pippop.music.pegs")'),saved);
+  await page.eval('for (let n=0;n<40;n++) document.querySelector(".play-next").click(); return true;');
+  await ready(40);
+  assert.ok(await page.eval('!document.body.classList.contains("land-ducks") && !document.querySelector(".play-drawer:not([hidden])")'));
+  assert.deepEqual(page.errors(allowed).slice(0,3),[]);
+  await page.key('ArrowRight'); await ready(1);
+  await page.key('ArrowLeft'); await ready(40);
+  await page.clickSel('.play-head button');
+  await page.waitFor('!!document.querySelector(".start-btn")');
+  assert.deepEqual(server.outside,[]);
+  assert.deepEqual(page.requests.filter(r=>r.method==='POST' && /\/txs(?:$|\?)/.test(r.url)),[]);
+  console.log('Passed drawer, gesture, keyboard, reduced-motion layout, mute, guest and base-path checks');
+  status=0;
+} catch(e) { console.error(e); }
+finally { await browser.close(); server.close(); process.exit(status); }

@@ -3,6 +3,7 @@
  * Mats with rocks lying out carry a little rock; yours is the big one with the glow. */
 import * as THREE from 'three';
 import { audio } from '../core/audio';
+import { listen } from '../play/network-pulse';
 import { world, type Stage } from './world';
 import { P, plastic, felt, geo, part, starGeo, tween, ease, confetti, wordSprite, reducedMotion } from './kit';
 
@@ -85,6 +86,14 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
   const col = new THREE.Color(), matrix = new THREE.Matrix4();
   let lastTime = 0, lastTurn = 0, dirty = true;
   let stopWagon: (() => void) | null = null;
+  let wave = 10, origin = 0;
+  const offPulse = listen((kind, height, owner) => {
+    if (world.current !== stage || !kids.length || wave < 1.65 || reducedMotion() || sel != null || hov != null) return;
+    const at = owner ? kids.findIndex(k => k.id === owner) : -1;
+    origin = at < 0 ? height % kids.length : at;
+    wave = 0;
+    if (kind !== 'tick') { pat = 1; audio.bell(720, .035, .7); }
+  });
 
   function layout() {
     slots.length = 0;
@@ -104,9 +113,15 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
     const s = slots[i], h = hoops[s.hoop], H = HOOPS[s.hoop];
     const a = s.a + h.rotation.y * -1;
     const sway = Math.sin(t * 1.1 + s.phase) * 0.06;
-    const lift = sel === i ? 0.5 + Math.sin(t * 3) * 0.08 : 0;
+    const delay = waves(i);
+    const lift = sel === i ? 0.5 + Math.sin(t * 3) * 0.08 : delay;
     out.set(Math.cos(a) * (H.r + sway), H.y - s.len + lift, Math.sin(a) * (H.r + sway));
     return out;
+  }
+  function waves(i: number) {
+    if (wave >= 1.65 || sel != null || hov != null) return 0;
+    const k = (wave - ((i + kids.length - origin) % kids.length) / kids.length) / .65;
+    return k > 0 && k < 1 ? Math.sin(k * Math.PI) * .38 : 0;
   }
 
   const v = new THREE.Vector3();
@@ -188,6 +203,7 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
     spin: true,
     tick(t, dt) {
       const still = reducedMotion();
+      wave = still ? 10 : wave + dt;
       star.rotation.y = -group.rotation.y;
       if (!still) {
         calm += ((sel != null || hov != null ? 0 : 1) - calm) * (1 - Math.exp(-5 * dt));
@@ -216,6 +232,7 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
     set(list) {
       stopWagon?.();
       kids = list.slice(0, SKY_CAP);
+      wave = 10;
       baseM.count = 0;
       hov = null;
       me = kids.findIndex((k) => k.me);
@@ -265,7 +282,7 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
       }, { ease: ease.inOut, done: () => { stopWagon = null; confetti(group, w.position.clone(), { n: 30, power: 2 }); group.remove(w); } });
       stopWagon = () => { stop(); group.remove(w); stopWagon = null; };
     },
-    dispose() { stopWagon?.(); for (const m of [...batches, braces, beads]) m.dispose(); },
+    dispose() { offPulse(); stopWagon?.(); for (const m of [...batches, braces, beads]) m.dispose(); },
   };
   stage.set([]);
   return stage;

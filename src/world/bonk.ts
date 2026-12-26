@@ -7,6 +7,7 @@ import { world } from './world';
 import { P, plastic, felt, glass, geo, part, burstSprite, wordSprite, confetti, tween, ease, starGeo, heartGeo, reducedMotion } from './kit';
 import { audio } from '../core/audio';
 import { makeToy, type ToyCtl } from './toys';
+import { ricochet } from '../play/network-track';
 import type { Realm } from '../lore';
 
 export interface BonkUnit { id: string; type: number; realm: Realm; mat: boolean; health: number; max: number; sleep: boolean; hidden: boolean }
@@ -230,10 +231,22 @@ export function bonkStage(on: { pick: (id: string | null) => void; hover?: (id: 
       const missTo = p1.clone().add(new THREE.Vector3((b.side) * 2.5, 2.5, 1.5));
       const ballM = part(geo.ball(20), plastic(o.mine ? P.sun : P.peach, { glow: 0.25 }), p0.x, p0.y, p0.z, 0.24);
       group.add(ballM);
-      const arc = 2 + p0.distanceTo(p1) * 0.12;
-      tween(0.75, (k) => { ballM.position.lerpVectors(p0, p1, k); ballM.position.y += Math.sin(k * Math.PI) * arc; ballM.rotation.x = k * 12; }, { ease: ease.lin, done: () => {
+      // The actual result fixes the destination before the first bounce. For an
+      // evasion it sails by above the toy. A hugging pal catches it at its spot.
+      const end = o.miss ? p1.clone().add(new THREE.Vector3(0, b.ctl.height * .6 + .57, 0)) : p1;
+      const track = reducedMotion() ? null : ricochet(group);
+      if (track) {
+        const size = THREE.MathUtils.clamp(Math.abs(p0.x - p1.x) / 6, .57, 1.14);
+        track.root.position.lerpVectors(p0, p1, .5).add(new THREE.Vector3(0, .64, .27));
+        track.root.scale.set(b.side * size, size, size);
+      }
+      tween(track ? 1.41 : .75, (k) => {
+        if (track) track.run(ballM, p0, end, k);
+        else ballM.position.lerpVectors(p0, end, k);
+      }, { ease: ease.lin, done: () => {
+        track?.root.removeFromParent();
         if (o.miss) {
-          tween(0.6, (k) => { ballM.position.lerpVectors(p1, missTo, k); ballM.position.y += Math.sin(k * Math.PI) * 1.2; }, { done: () => group.remove(ballM) });
+          tween(0.6, (k) => { ballM.position.lerpVectors(end, missTo, k); ballM.position.y += Math.sin(k * Math.PI) * 1.2; }, { done: () => group.remove(ballM) });
         } else if (g) {
           // blocked: the pal takes it behind a purple hug-shield, and the ball bounces off
           g.ctl.squash(1.3);

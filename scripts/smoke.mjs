@@ -41,8 +41,8 @@ const pages = await serve({ BASE, OUT });
 const ORIGIN = pages.origin, outside = pages.outside;
 
 /* ── the rooms ── */
-const ROOMS = ['#/hi', '#/', '#/toys', '#/toys/14', '#/sky', '#/bonk', '#/fridge', '#/book', '#/bonk/abc', '#/nowhere'];
-const CONTROLS = ['#/hi', '#/toys/14', '#/book'];
+const ROOMS = ['#/hi', '#/play/4', '#/', '#/toys', '#/toys/14', '#/sky', '#/bonk', '#/fridge', '#/book', '#/bonk/abc', '#/nowhere'];
+const CONTROLS = ['#/hi', '#/play/4', '#/toys/14', '#/book'];
 const DEVICES = [['desktop', 1280, 800, false, ROOMS]];
 if (!QUICK) DEVICES.push(['phone', 390, 844, true, ROOMS], ['landscape', 844, 390, true, CONTROLS]);
 // third parties a visitor's browser may be refused by (guild servers without CORS, a chain hiccup):
@@ -66,10 +66,20 @@ function checkControls(room) {
     return el;
   }
   if (room === '#/hi') {
+    target('.hello .start-btn');
     target('.hello img[alt="Pip Pop"]');
     target('.hello [aria-label="New"]');
     target('.hello a[href="#/sky"]');
     target('.hello .return-btn');
+  }
+  if (room === '#/play/4') {
+    target('.play-head button');
+    target('.play-prev');
+    target('.play-next');
+    target('.play-choose');
+    target('.play-dice');
+    target('button[aria-label="Sound"]');
+    if (!find('.play-surface:not([aria-busy])')) fails.push('playroom did not load');
   }
   if (room === '#/toys/14') {
     const selected = (name) => {

@@ -1,0 +1,33 @@
+/* Leave the controls' original icons and hit areas intact. */
+.land-ducks :is(.play-key,.play-round) {
+  background-color: #ffdb39 !important;
+  outline: 3px solid #ffad14;
+}
+.land-ducks :is(.play-key,.play-round)::after {
+  content: '';
+  position: absolute;
+  right: 1px; top: 0;
+  width: 22px; height: 21px;
+  pointer-events: none;
+  background: radial-gradient(circle at 34% 27%,#242750 0 7%,transparent 8%),
+    radial-gradient(ellipse at 19% 43%,#ff791b 0 16%,transparent 17%),
+    radial-gradient(circle at 42% 33%,#ffde26 0 35%,transparent 36%),
+    radial-gradient(ellipse at 58% 62%,#ffbd21 0 48%,transparent 49%);
+  filter: drop-shadow(0 1px 2px #90410059);
+}
+.land-jelly :is(.play-key,.play-round) {
+  background-color: #ffacdebb !important;
+  box-shadow: inset 2px 5px #ffffff89, inset -2px -5px #ee278b30, 0 5px #c62970aa;
+  border-radius: 46% 54% 47% 53%;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .land-wobble :is(.play-key,.play-round) {animation: jelly-ripple .63s ease-out both;}
+  .land-wobble .play-key:nth-child(2n) {animation-delay:.07s;}
+  @keyframes jelly-ripple {
+    0%,100% {scale:1;}
+    20% {scale:1.12 .82;}
+    44% {scale:.9 1.15;}
+    76% {scale:1.06 .93;}
+  }
+}
+:is(.land-jelly,.land-ducks) .play-arrow { border-color: var(--ink); }

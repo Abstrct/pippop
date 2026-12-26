@@ -35,6 +35,7 @@ class World {
   private width = 0;
   private height = 0;
   private goal = new THREE.Vector3();
+  private snapCamera = false;
   private camLook = new THREE.Vector3();
   private camGoal = { pos: new THREE.Vector3(0, 6, 14), look: new THREE.Vector3(0, 1, 0) };
   private zoom = 1;
@@ -104,6 +105,7 @@ class World {
     this.hoverId = null;
     if (this.canvas) this.canvas.style.cursor = next?.spin ? 'grab' : 'default';
     this.stage = next;
+    this.snapCamera = !!next && !!o.instant;
     if (old) {
       const g = old.group;
       const y0 = g.position.y, s0 = g.scale.x, a0 = g.rotation.y;
@@ -233,6 +235,9 @@ class World {
       zoomTo(this.zoom * Math.exp(THREE.MathUtils.clamp(pixels * (e.ctrlKey ? 0.008 : 0.001), -0.2, 0.2)));
     }, { passive: false });
   }
+  hit(x: number, y: number, touch: boolean) {
+    return this.ok ? this.pickAt(x, y, touch)?.id ?? '' : '';
+  }
   private pickAt(cx: number, cy: number, touch = false) {
     const st = this.stage;
     if (!st || st.group.scale.x < 0.1) return null;
@@ -299,7 +304,8 @@ class World {
     // camera eases to its goal, with a little float
     const goal = this.goal.copy(this.camGoal.pos).sub(this.camGoal.look).multiplyScalar(this.zoom * this.fitFactor()).add(this.camGoal.look);
     goal.y += Math.sin(t * 0.4) * 0.08;
-    const follow = reduced ? 1 : 1 - Math.exp(-3.2 * dt);
+    const follow = reduced || this.snapCamera ? 1 : 1 - Math.exp(-3.2 * dt);
+    this.snapCamera = false;
     this.camera.position.lerp(goal, follow);
     this.camLook.lerp(this.camGoal.look, follow);
     if (this.shake > 0.001) { this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.3; this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.3; this.shake *= Math.pow(0.88, dt * 60); }

@@ -5,9 +5,22 @@ import * as THREE from 'three';
 import { P, plastic, glass, geo, part, wordSprite, starGeo, reducedMotion } from './kit';
 
 export interface ToyLook { sleep?: boolean; hidden?: boolean; building?: boolean; picked?: boolean; hover?: boolean; hug?: boolean }
+/** Articulation points for the playroom. Head attachments follow the bear's nods and turns. */
+export interface BearRig {
+  head: THREE.Group;
+  crown: THREE.Group;
+  left: THREE.Group;
+  right: THREE.Group;
+  eyes: THREE.Object3D[];
+  smile: THREE.Mesh;
+  nose: THREE.Mesh;
+  tie: THREE.Group;
+}
 export interface ToyCtl {
   root: THREE.Group;       // place this
   body: THREE.Group;       // bounces and squashes
+  bear?: BearRig;
+  eyes: THREE.Object3D[];
   typeId: number;
   height: number;
   tick(t: number, dt: number): void;
@@ -60,12 +73,13 @@ function wheel(par: THREE.Object3D, x: number, y: number, z: number, r: number, 
   return w;
 }
 
-export function makeToy(typeId: number): ToyCtl {
+export function makeToy(typeId: number, options: { poseable?: boolean } = {}): ToyCtl {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
   const spins: Spin[] = [];
   const eyes: THREE.Object3D[] = [];
+  let bear: BearRig | undefined;
   let answer = 0;
   // Sails and blades share their cutout within a single toy, unlike the kit's global shapes.
   const cutouts: THREE.ExtrudeGeometry[] = [];
@@ -100,10 +114,11 @@ export function makeToy(typeId: number): ToyCtl {
         loop.rotation.z = sx * Math.PI / 2; loop.scale.z = 0.65; tie.add(loop);
       }
       tie.add(part(geo.ball(12), plastic(0xff3951), 0, 0, 0.018, 0.058));
-      paws.push([fur, -0.365, 0.462, 0.082, 0.127, 0.174, 0.132]);
+      if (!options.poseable) paws.push([fur, -0.365, 0.462, 0.082, 0.127, 0.174, 0.132]);
       add(beads(paws)); head.add(beads(faceBits));
-      head.add(part(geo.ball(16), plastic(P.ink, { rough: 0.15 }), 0, -0.053, 0.421, 0.061, 0.044, 0.036));
-      head.add(part(geo.smile(), plastic(P.ink), 0, -0.106, 0.414, 0.048).rotateZ(Math.PI));
+      const nose = part(geo.ball(16), plastic(P.ink, { rough: 0.15 }), 0, -0.053, 0.421, 0.061, 0.044, 0.036);
+      const smile = part(geo.smile(), plastic(P.ink), 0, -0.106, 0.414, 0.048).rotateZ(Math.PI);
+      head.add(nose, smile);
       face(head, 0, 0.066, 0.341, 1.08, eyes, false, 0.143);
       const crown = new THREE.Group(); crown.position.set(-0.015, 0.364, 0); head.add(crown);
       const gold = plastic(P.sun, { glow: 0.1 });
@@ -116,6 +131,11 @@ export function makeToy(typeId: number): ToyCtl {
         jewels.push([P.sun, x * 0.15, 0.147, z * 0.15, 0.025]);
       }
       crown.add(beads(jewels, 10));
+      if (options.poseable) {
+        const left = arm.clone();
+        left.position.x *= -1; left.rotation.z = -0.6; add(left);
+        bear = { head, crown, left, right: arm, eyes, smile, nose, tie };
+      }
       height = 1.49;
       life = (t) => {
         const wave = Math.max(answer, Math.max(0, Math.sin(t * 1.2) * 2.5 - 1.5));
@@ -498,7 +518,7 @@ export function makeToy(typeId: number): ToyCtl {
   }
 
   const ctl: ToyCtl = {
-    root, body, typeId, height,
+    root, body, typeId, height, bear, eyes,
     tick(t, dt) {
       const active = !L.sleep && !L.building;
       const still = reducedMotion();

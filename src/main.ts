@@ -27,6 +27,7 @@ const ROOMS: Record<string, () => Promise<(ctx: Ctx) => Screen>> = {
   bonk: () => import('./screens/bonk').then((m) => m.bonk),
   fridge: () => import('./screens/fridge').then((m) => m.fridge),
   book: () => import('./screens/book').then((m) => m.book),
+  play: () => import('./screens/play').then((m) => m.play),
   hi: () => import('./screens/hi').then((m) => m.hi),
 };
 

@@ -7,7 +7,7 @@ Pip Pop is a shared toy box. A child rolls a wagon across a mat and bonks a Bear
 ### Rules of play
 
 - **Show it with a toy.** A symbol and one familiar word should be enough. The picture book teaches the steps by animating them in order. The helping hand briefly demonstrates a tap or a drag, then steps back.
-- **Give every visit something to play with.** Before setup you can pop balloons, pat the Bear, tap the three bells or choose **Look**. Explore all 22 toys, spin the carousel, or press the three pop-up faces on the empty Bonk rug. These reactions are local. They never earn resources or stand in for another player.
+- **Give every visit something to play with.** The red triangle goes straight to Play. Before setup you can also pop balloons, pat the Bear, tap the three bells or choose **Look**. Explore all 22 toys, spin the carousel, or press the three pop-up faces on the empty Bonk rug. These reactions are local. They never earn resources or stand in for another player.
 - **Keep the world real.** A mat belongs to a player. Daily digging, amounts, costs and travel all follow the network. In the Sky, **Find** and **Dice** let you look around. **Roll** moves your wagon.
 - **Make a missed tap forgiving.** A whole cubby selects the toy. A second finger can start a pinch, and lifting it cannot also select a toy. Sensitive controls such as **Words**, **Bye** and **Toss** need a continuous hold. Moving off the button or leaving the page cancels the hold.
 - **Keep the toy box self-contained.** Network names, developer links and technical messages stay out of the game and its public descriptions. Use the local Fredoka font, licensed in `public/fonts/`.
@@ -41,10 +41,29 @@ LAB_GPU=1 node scripts/brand.mjs --card-only
 
 Omit `--card-only` to regenerate the app icons too. For browser checks, `pnpm smoke` runs the guest flow at desktop and phone sizes. Set `SMOKE_FRAMES=1` for three seconds of frame timing per distinct view. Use `SMOKE_BROWSER=firefox` for Firefox.
 
+## Playroom
+
+The red triangle opens the playroom at `#/play/4`. The pictures in the middle open five trays of eight toys. Arrows cycle through every toy. The die always finds a different one. Home returns a guest to the welcome screen and a player to their mat. Each toy has a direct link at `#/play/1` through `#/play/40`. Changing toys replaces the link so a single Back returns to the previous room.
+
+| Tray | Left to right, top row then bottom row |
+|---|---|
+| Bear · 1–8 | Pats and spins, blanket peekaboo, contagious yawns, feather tickles, follow my finger, butterfly sneeze, best friends, pocket surprises |
+| Bubble · 9–16 | Squishy toys, wind-up key, finger painting, shaking mat, cloud pulls, stretchy band, giant zipper, bubble wand |
+| Gift · 17–24 | Red button, nesting gifts, hidden workshop, duck world, garden visitors, hat stack, bottomless chest, cheese moon |
+| Music · 25–32 | Toy orchestra, singing rings, copy my rhythm, walking piano, mixed-up voices, peg music box, bath plug, snow globe |
+| Train · 33–40 | Bedtime, jelly mat, train, parade, mobile, travelling Duck, Bonk machine, chain reaction |
+
+Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. On a keyboard, focus the play surface and use Enter or Space for the demonstrated tap. Left and right change toys. Escape closes the drawer or goes home. The same sound control works in every room. Reduced motion follows the system preference.
+
+Playroom gestures never spend, sign or send a move. The last four toys listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. Bear's pats and spins and the peg pattern stay in this browser. The rhythm game listens to taps only. No microphone or motion sensors are needed.
+
+Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 40 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
+
 ## Rooms
 
 | Symbol | Room | What it does on the chain |
 |---|---|---|
+| play triangle | **Play** `#/play/<number>` | 40 toys with no setup or signed actions |
 | gift | **Hi** `#/hi` | makes a key in this browser, rolls a name, joins a club and finds a mat (`MsgPlanetExplore`) |
 | mat | **Mat** `#/` · `#/mat/<pet>` | your planet: tap a toy for Wake / Nap / Hide / Peek / Hug / Free / Feed / Toss, the Bear's Hop, Find a new mat |
 | blocks | **Toys** `#/toys/<type>` | spin and inspect every toy, then Make (`MsgStructBuildInitiate`) |

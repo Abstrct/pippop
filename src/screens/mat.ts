@@ -356,7 +356,7 @@ export function mat(ctx: Ctx): Screen {
       const units = unitsOf(p);
       const shield = num(p.planet?.planetAttributes?.planetaryShield);
       bearBack(p);
-      stage.sync(units, { ground: num(p.planet?.gridAttributes?.ore), rocks: p.ore, fort: Math.min(1, shield / 120), wagonHome: p.fleet?.status !== 'away', name: kidName(p), club: clubColor(p.guildId), empty: !p.planetId });
+      stage.sync(units, { playerId: p.playerId, ground: num(p.planet?.gridAttributes?.ore), rocks: p.ore, fort: Math.min(1, shield / 120), wagonHome: p.fleet?.status !== 'away', name: kidName(p), club: clubColor(p.guildId), empty: !p.planetId });
       paintProgress(p);
       if (!hatchDone && !watching) {
         hatchDone = true;

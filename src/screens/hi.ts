@@ -85,9 +85,11 @@ export function hi(ctx: Ctx): Screen {
         top.append(h('img', { class: 'wordmark', src: logo, alt: 'Pip Pop', draggable: false }));
         bottom.append(
           h('div', { class: 'welcome-actions' },
-            h('button', { type: 'button', class: 'pill huge red start-btn', disabled: busy, 'aria-label': 'New', onclick: () => void makeNew() },
-              h('span', { class: 'play-mark', 'aria-hidden': 'true' }), busy ? '…' : 'New'),
-            h('a', { class: 'pill big look-btn', href: '#/sky' }, icon('eye', 38), 'Look')),
+            h('button', { type: 'button', class: 'pill big sun new-btn', disabled: busy, 'aria-label': 'New', onclick: () => void makeNew() },
+              icon('gift', 38), h('span', null, busy ? '…' : 'New')),
+            h('a', { class: 'pill huge red start-btn', href: '#/play/4' },
+              h('span', { class: 'play-mark', 'aria-hidden': 'true' }), 'Play'),
+            h('a', { class: 'pill big look-btn', href: '#/sky', 'aria-label': 'Look' }, icon('eye', 38), h('span', null, 'Look'))),
           h('button', { type: 'button', class: 'pill return-btn', disabled: busy, 'aria-label': 'Words (I have a pet)', onclick: () => { step = 'back'; err = ''; paint(); } }, icon('words', 30), 'Words'));
         break;
       }
