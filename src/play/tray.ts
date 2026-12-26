@@ -1,0 +1,87 @@
+import { h } from '../core/dom';
+import { audio } from '../core/audio';
+import { icon } from '../ui/icons';
+import { reducedMotion } from '../world/kit';
+import { toys, sets } from './catalog';
+
+/** A photograph of the actual plaything, rendered offline. Only the visible
+ * tray needs loading. Keep the small vector symbols as a network fallback. */
+export function picture(n: number) {
+  const [, main, corner] = toys[n-1];
+  const art = h('span',{class:'play-art'});
+  const photo = h('img',{alt:'',draggable:false, onerror:() => {
+    art.replaceChildren(icon(main,64), ...(corner ? [icon(corner,32)] : []));
+  }});
+  photo.src = import.meta.env.BASE_URL+'play/'+n+'.webp';
+  art.append(photo);
+  return art;
+}
+
+export function tray(select: (id: number) => void, dismiss: () => void) {
+  let current = 0, shelf = 0;
+  const tabs = ['Bear','Touch','Surprises','Sounds','Worlds'];
+  const pages = h('div',{class:'play-pages'});
+  const keys = h('div',{class:'play-keys'});
+  const drawer = h('div',{class:'play-drawer live',hidden:true,role:'group','aria-label':'All toys'},
+    h('div',{class:'play-tray'},pages,keys));
+  function page(n: number, direction = 0) {
+    shelf = n;
+    for (const [i,b] of [...pages.children].entries()) b.setAttribute('aria-pressed',String(i === n));
+    const focused = keys.contains(document.activeElement);
+    keys.replaceChildren(...toys.slice(n*8,n*8+8).map(([label],i) => {
+      const num = n*8+i+1;
+      return h('button',{type:'button',class:'play-key','aria-label':label,'data-toy':num,
+        'aria-current':String(current===num),onclick:()=>select(num)},picture(num));
+    }));
+    if (focused) keys.querySelector('button')?.focus({preventScroll:true});
+    if (!direction) return;
+    audio.chime('tap');
+    if (!reducedMotion()) {
+      keys.getAnimations().forEach(a=>a.cancel());
+      keys.animate([{opacity:.55,transform:'translateX('+direction*18+'px)'},{opacity:1,transform:'none'}],
+        {duration:205,easing:'ease-out'});
+    }
+  }
+  function turn(step: number) {
+    page((shelf + step + sets.length) % sets.length,step);
+  }
+  function open(id: number) {
+    current = id;
+    if (!pages.children.length) sets.forEach((key,i) => pages.append(
+      h('button',{type:'button',class:'play-round','aria-label':tabs[i],onclick:()=>page(i,Math.sign(i-shelf))},icon(key,42))));
+    page(Math.floor((id - 1)/8));
+    drawer.hidden = false;
+    keys.querySelector<HTMLElement>('[aria-current=true]')?.focus({preventScroll:true});
+  }
+
+  // A swipe across the pictures turns the tray. Capture only once the gesture
+  // has travelled, so taps and native keyboard button activation still work.
+  let start: { id:number; x:number; y:number } | undefined, sliding = false;
+  drawer.onpointerdown = e => {
+    if (e.isPrimary && e.button===0) {
+      sliding = false;
+      start = {id:e.pointerId,x:e.clientX,y:e.clientY};
+    }
+  };
+  drawer.onpointermove = e => {
+    if (!start || start.id!==e.pointerId || sliding) return;
+    const x = Math.abs(e.clientX-start.x);
+    if (x>16 && x>Math.abs(e.clientY-start.y)*1.25) {
+      drawer.setPointerCapture(e.pointerId);
+      sliding = true;
+    }
+  };
+  drawer.onpointerup = e => {
+    if (start?.id!==e.pointerId) return;
+    const dx = e.clientX-start.x;
+    if (sliding && Math.abs(dx)>Math.max(38,Math.abs(e.clientY-start.y))) turn(dx<0?1:-1);
+    start = undefined;
+  };
+  drawer.onpointercancel = () => { start=undefined; sliding=false; };
+  drawer.addEventListener('click',e=>{
+    if (sliding && e.detail) {
+      sliding=false; e.preventDefault(); e.stopPropagation();
+    } else if (e.target===drawer) dismiss();
+  },true);
+  return { drawer, open, turn };
+}

@@ -25,7 +25,7 @@ export function build({ SITE, BASE, OUT }, { reuse = false } = {}) {
   if (r.status !== 0) process.exit(r.status || 1);
 }
 
-const TYPES = { '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain', '.xml': 'application/xml', '.wasm': 'application/wasm' };
+const TYPES = { '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain', '.xml': 'application/xml', '.wasm': 'application/wasm' };
 
 /** Serve OUT under BASE on a free local port; resolves to { origin, outside, close }. */
 export async function serve({ BASE, OUT }) {

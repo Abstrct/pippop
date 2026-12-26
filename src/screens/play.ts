@@ -8,41 +8,13 @@ import { drumStage } from '../world/drum';
 import { icon } from '../ui/icons';
 import logo from '../ui/wordmark.svg';
 import { soundBox } from '../play/sound';
-import type { PlayContext, Activity, Point, Touch } from '../play/types';
+import { showGesture, touchFeedback } from '../play/gesture';
+import { tray, picture } from '../play/tray';
+import { toys, factories, family } from '../play/catalog';
+import type { Activity, Hint, Point, Touch } from '../play/types';
 import type { Ctx, Screen } from './types';
 import '../play/play.css';
 
-const toys = [
-  ['Hello again','bear','heart'], ['Peekaboo','blanket','bear'], ['Big yawn','nap','moon'], ['Tickles','feather','bear'],
-  ['Follow me','eye','bear'], ['Achoo','butterfly'], ['Best friends','truck','duck'], ['Pocket','pocket'],
-  ['Squish','hug','duck'], ['Wind up','key','bear'], ['Finger paint','star','flower'], ['Shake','shake','mat'],
-  ['Cloud strings','cloud','duck'], ['Two hands','hug','heart'], ['Unzip','zip'], ['Bubbles','bubble'],
-  ['Red button','button'], ['Little gifts','gift','gift'], ['Underneath','bear','cog'], ['Duck world','duck','duck'],
-  ['Garden friends','bug'], ['Hats','hat'], ['Toy chest','wagon','star'], ['Moon cheese','moon','cheese'],
-  ['Band','digger','music'], ['Up and down','rings'], ['Copy me','bear','music'], ['Piano','piano'],
-  ['Animal noises','duck','sound'], ['Music box','music','cog'], ['Bath','tub'], ['Snow globe','snow'],
-  ['Night night','sun','moon'], ['Jelly','jelly'], ['Train','choo'], ['Parade','club','music'],
-  ['Sky mobile','sky','star'], ['Duck trip','boat','duck'], ['Bonk machine','bonk','bear'], ['Chain reaction','pinwheel','star'],
-];
-const sets = ['bear','bubble','gift','music','choo'];
-type Maker = (ctx: PlayContext) => Activity;
-const factories: Record<string, () => Promise<Maker>> = {
-  bear: () => import('../play/bear').then(m => m.bear),
-  land: () => import('../play/land').then(m => m.land),
-  surprise: () => import('../play/surprise').then(m => m.surprise),
-  band: () => import('../play/band').then(m => m.band),
-  network: () => import('../play/network').then(m => m.network),
-};
-function family(id: number) {
-  if (id <= 8 || id === 22 || id === 27) return 'bear';
-  if (id >= 37) return 'network';
-  if (id >= 31 || [10,12,16,20].includes(id)) return 'land';
-  return id >= 25 ? 'band' : 'surprise';
-}
-function picture(n: number) {
-  const [,main, corner] = toys[n-1];
-  return h('span', { class: 'play-art' }, icon(main, 64), corner && icon(corner, 32));
-}
 export function play(ctx: Ctx): Screen {
   const button = (label: string, cls: string, run: () => void, ...parts: Node[]) =>
     h('button',{ type: 'button', class: 'play-round '+cls, 'aria-label':label, onclick: run }, ...parts);
@@ -53,17 +25,20 @@ export function play(ctx: Ctx): Screen {
   const surface = h('div',{class:'play-surface live',role:'button',tabIndex:0});
   const grid = h('span',{class:'play-grid'},h('i'),h('i'),h('i'),h('i'));
   const choose = button('All toys','play-choose',() => drawer.hidden ? open() : close(),grid);
-  const next = button('Next toy','play-next',() => select(id%toys.length+1), h('i',{class:'play-arrow'}));
-  const prev = button('Previous toy','play-prev',() => select(id===1 ? toys.length : id-1), h('i',{class:'play-arrow'}));
+  const next = button('Next toy','play-next',() => drawer.hidden ? select(id%toys.length+1) : picker.turn(1), h('i',{class:'play-arrow'}));
+  const prev = button('Previous toy','play-prev',() => drawer.hidden ? select(id===1 ? toys.length : id-1) : picker.turn(-1), h('i',{class:'play-arrow'}));
   const surprise = button('Surprise','play-dice', () => select((id+Math.floor(Math.random()*(toys.length-1)))%toys.length+1),icon('dice',40));
   const nav = h('nav',{class:'play-nav','aria-label':'Playroom'},prev,choose,next,surprise);
-  const pages = h('div',{class:'play-pages'}), keys = h('div',{class:'play-keys'});
-  const drawer = h('div',{class:'play-drawer live',hidden:true,role:'group','aria-label':'All toys'},
-    h('div',{class:'play-tray'},pages,keys));
-  drawer.onclick = e => { if (e.target === drawer) close(); };
+  const picker = tray(n => { void select(n); surface.focus({preventScroll:true}); },close);
+  const {drawer} = picker;
+  choose.setAttribute('aria-expanded','false');
   const el = h('div',{class:'play-room'},surface,head,drawer,nav);
   const normal = world.scene.background, tint = new T.Color();
   let id = 0, version = 0, active: Activity | undefined, demo: HTMLElement | undefined;
+  const feedback = touchFeedback(surface);
+  // Pointer ids are non-negative. Several toys reserve -1 for "no finger".
+  const keyId = 0x7fffffff;
+  let keyboard: { point:Touch; start:Point; end:Point } | undefined;
   const fingers = new Map<number,{start:Point; point:Touch; time:number; moved:boolean}>();
   let last = 0, delay = 2.5, time = 0, hints = 0, played = false;
   function wake() { last = time; delay = 5; demo?.remove(); demo = undefined; }
@@ -85,24 +60,23 @@ export function play(ctx: Ctx): Screen {
   }
   const observer = new ResizeObserver(frame);
   for (const item of [head,nav,surface]) observer.observe(item);
-  function page(n: number) {
-    for (const [i,b] of [...pages.children].entries()) b.setAttribute('aria-pressed', String(i === n));
-    keys.replaceChildren(...toys.slice(n*8,n*8+8).map(([label],i) => {
-      const num = n*8+i+1;
-      return h('button',{type:'button',class:'play-key','aria-label':label,'data-toy':num,'aria-current':String(id===num),onclick:()=>select(num)},picture(num));
-    }));
+  function stopKey() {
+    if (!keyboard) return;
+    active?.up?.(keyboard.point,true);
+    keyboard = undefined;
+    feedback.end(keyId);
   }
   function cancel() {
+    stopKey();
+    feedback.clear();
     for (const {point} of fingers.values()) active?.up?.(point,true);
     fingers.clear(); wake();
   }
   function open() {
     cancel(); voice?.stop();
-    if (!pages.children.length) sets.forEach((key,i) => pages.append(button(['Bear','Touch','Surprises','Sounds','Worlds'][i],'',()=>{ audio.chime('tap'); page(i); },icon(key,42))));
-    page(Math.floor((id-1)/8));
-    drawer.hidden = false; surface.inert = true;
+    picker.open(id);
+    surface.inert = true;
     choose.setAttribute('aria-expanded','true');
-    keys.querySelector<HTMLElement>('[aria-current=true]')?.focus({preventScroll:true});
     audio.chime('boing');
   }
   function close() {
@@ -110,30 +84,19 @@ export function play(ctx: Ctx): Screen {
     drawer.hidden = true; surface.inert = false;
     choose.setAttribute('aria-expanded','false'); wake();
   }
-  const project = (p: Point) => world.toScreen(new T.Vector3(p.x,p.y,0));
+  const project = (p: Hint) => world.toScreen(new T.Vector3(p.x,p.y,p.z ?? 0));
   function guide() {
-    if (fingers.size || !drawer.hidden || time-last < delay || !world.ok) return;
+    if (fingers.size || keyboard || !drawer.hidden || time-last < delay || !world.ok) return;
     wake();
     const path = active?.hint();
-    const hand = document.querySelector<HTMLElement>('body > .hand');
-    if (!path?.length || !hand) return;
-    demo = hand.cloneNode(true) as HTMLElement;
-    demo.className='hand on tap play-hand';
+    if (!path?.length) return;
     // Once the child has tried a toy, occasionally show how to find a different one.
     const target = played && hints % 3 === 1 ? (hints % 2 ? next : choose) : undefined;
     hints++;
     const rect = target?.getBoundingClientRect();
     const [a,b] = rect ? [{x:rect.left+rect.width/2,y:rect.top+rect.height/2}] : path.map(project);
-    const place = (p: Point) => 'translate('+(p.x-31)+'px,'+(p.y-11)+'px)';
-    demo.style.transform = place(a);
-    el.append(demo);
-    if (reducedMotion()) {
-      delay = 7;
-    } else {
-      const from = place(a), to = b ? place(b) : from;
-      demo.animate([{transform:from,opacity:0},{transform:from,opacity:1,offset:.18},
-        {transform:to,opacity:1,offset:.8},{transform:to,opacity:0}],{duration:1500,iterations:2,fill:'forwards'});
-    }
+    demo = showGesture(el,a,b);
+    if (reducedMotion()) delay = 7;
   }
   async function select(num:number) {
     const ticket = ++version;
@@ -162,7 +125,7 @@ export function play(ctx: Ctx): Screen {
         group, view,
         tick(_,dt) {
           if (!activity || !drawer.hidden) return;
-          time += dt; activity.tick(time,dt);
+          time += dt; stepKey(dt); activity.tick(time,dt);
           if (demo && time-last > 3) { demo.remove(); demo = undefined; }
           guide();
         },
@@ -184,10 +147,15 @@ export function play(ctx: Ctx): Screen {
 
   let voice: ReturnType<typeof soundBox> | undefined;
   const ray = new T.Raycaster(), cursor = new T.Vector2(), plane = new T.Plane(new T.Vector3(0,0,1)), hit = new T.Vector3();
-  function point(e: PointerEvent) {
-    cursor.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
+  function onStage(x: number,y: number) {
+    cursor.set(x/innerWidth*2-1,1-y/innerHeight*2);
     ray.setFromCamera(cursor,world.camera); ray.ray.intersectPlane(plane,hit);
     return {x:hit.x,y:hit.y};
+  }
+  const point = (e: PointerEvent) => onStage(e.clientX,e.clientY);
+  function projectHint(h: Hint) {
+    const {x,y} = project(h);
+    return onStage(x,y);
   }
   function down(p: Touch) {
     wake(); played = true; if (id === 36) voice?.sound('parade');
@@ -196,13 +164,8 @@ export function play(ctx: Ctx): Screen {
   surface.onpointerdown = e => {
     if (!active || e.button!==0 || fingers.size >= 10) return;
     surface.setPointerCapture(e.pointerId);
-    if (!reducedMotion()) {
-      // A touch anywhere gets an immediate response, including the sky around a toy.
-      const ripple = h('span', {class:'play-pip', style:{left:e.clientX+'px', top:e.clientY+'px'}});
-      ripple.onanimationend = () => ripple.remove();
-      if (surface.childElementCount >= 8) surface.firstElementChild?.remove();
-      surface.append(ripple);
-    }
+    stopKey();
+    feedback.begin(e.pointerId,e.clientX,e.clientY);
     const start = point(e);
     const p = {...start,id:e.pointerId,key:world.hit(e.clientX,e.clientY,e.pointerType==='touch'),dx:0,dy:0,age:0,count:fingers.size+1};
     fingers.set(e.pointerId,{start,point:p,time:performance.now(),moved:false});
@@ -216,7 +179,13 @@ export function play(ctx: Ctx): Screen {
     p.x=v.x; p.y=v.y; p.dx=p.x-f.start.x; p.dy=p.y-f.start.y;
     p.age=(performance.now()-f.time)/1000; p.count=fingers.size;
     if (p.dx*p.dx+p.dy*p.dy>.135) f.moved=true;
-    if (!end) { active?.move?.(p); return; }
+    if (!end) {
+      // The painter already leaves a bright mark at the fingertip.
+      if (id!==11) feedback.drag(e.pointerId,e.clientX,e.clientY);
+      active?.move?.(p);
+      return;
+    }
+    feedback.end(e.pointerId);
     fingers.delete(e.pointerId); wake();
     active?.up?.(p,cancelled);
     if (!cancelled && !f.moved && p.age<1.35) active?.tap?.(p);
@@ -225,12 +194,43 @@ export function play(ctx: Ctx): Screen {
   surface.onpointerup = e=>track(e,true);
   surface.onpointercancel = surface.onlostpointercapture = e=>track(e,true,true);
   surface.oncontextmenu = e=>e.preventDefault();
+  // Keyboard and assistive activation follow the same demonstration, including
+  // drags. Snapshot moving hints so a lever can't chase itself as it moves.
   function pressHint() {
-    if (!active || !drawer.hidden || !world.ok) return;
-    const a = active.hint()?.[0] ?? {x:0,y:2.55};
-    const v = project(a);
-    const p = {x:a.x,y:a.y,id:-1,key:world.hit(v.x,v.y,true),count:1,dx:0,dy:0,age:0};
-    down(p); active.up?.(p,false); active.tap?.(p);
+    if (!active || !drawer.hidden || !world.ok || fingers.size || keyboard) return;
+    const [a,b] = active.hint() ?? [];
+    const start = a ? projectHint(a) : {x:0,y:2.55};
+    const end = b && projectHint(b);
+    const v = project(start);
+    const p = {...start,id:keyId,key:world.hit(v.x,v.y,true),count:1,dx:0,dy:0,age:0};
+    feedback.begin(keyId,v.x,v.y);
+    down(p);
+    if (end && active.move) {
+      keyboard = {start,point:p,end};
+    } else {
+      feedback.end(keyId);
+      active.up?.(p,false); active.tap?.(p);
+    }
+  }
+  function stepKey(dt: number) {
+    if (!keyboard || !active) return;
+    const {point:p,start,end} = keyboard;
+    p.age+=dt;
+    const t=Math.min(1,p.age/.65);
+    const k=t*t*(3-2*t);
+    p.dx=(end.x-start.x)*k; p.dy=(end.y-start.y)*k;
+    p.x=start.x+p.dx; p.y=start.y+p.dy;
+    if (id!==11) {
+      const v=project(p);
+      feedback.drag(keyId,v.x,v.y);
+    }
+    active.move?.(p);
+    if (t===1) {
+      keyboard=undefined;
+      active.up?.(p,false);
+      feedback.end(keyId);
+      wake();
+    }
   }
   surface.onclick = e => { if (e.detail === 0) pressHint(); };
   function key(e: KeyboardEvent) {

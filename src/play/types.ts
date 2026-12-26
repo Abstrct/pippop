@@ -15,6 +15,8 @@ export interface PlayContext {
   gone(): boolean;
 }
 export interface Point { x: number; y: number }
+/** Supply world depth to line up the hand with a handle in front of the stage. */
+export interface Hint extends Point { z?: number }
 export interface Touch extends Point {
   id: number; // pointer id
   key: string; // closest visible object with userData.pick (string). '' if none
@@ -35,7 +37,7 @@ export interface Activity {
   up?(p: Touch, cancelled: boolean): void;
   hover?(p: Point): void;
   // Called every few seconds of inactivity. One point for tap or two for drag.
-  hint(): Point[] | null;
+  hint(): Hint[] | null;
   // Optional fast picking. By default traverse ctx.root. Use string userData.pick.
   targets?(): THREE.Object3D[];
   dispose?(): void; // release timers, textures, toy controllers and instanced meshes

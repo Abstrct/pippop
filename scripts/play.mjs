@@ -19,6 +19,8 @@ try {
   const ready = id => page.waitFor('document.querySelector(".play-room")?.dataset.toy === "'+id+
     '" && !!document.querySelector(".play-surface:not([aria-busy])")', { every: 45, timeout: 9000 });
   const touch = (type, ...points) => page.send('Input.dispatchTouchEvent', { type, touchPoints:points.map(([x,y],id)=>({x,y,id})) });
+  const pictures = () => page.waitFor(`document.querySelectorAll('.play-key img').length===8 &&
+    [...document.querySelectorAll('.play-key img')].every(i=>i.complete && i.naturalWidth===224)`);
   const targets = async selector => assert.deepEqual(await page.eval(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(el=>{
     const r = el.getBoundingClientRect();
     return r.width<42 || r.height<42 || r.top<0 || r.left<0 || r.bottom>innerHeight || r.right>innerWidth ||
@@ -29,10 +31,30 @@ try {
   await page.clickSel('.start-btn');
   await ready(4);
   await page.waitFor('!!document.querySelector(".play-hand")');
+  await page.setViewport(390,844,{mobile:true,scale:2});
+  await page.clickSel('.play-choose');
+  await sleep(350);
+  await pictures();
+  // Start on a picture. A swipe must turn a page without opening that toy.
+  await touch('touchStart',[321,417]);
+  for (let x=300;x>=80;x-=20) await touch('touchMove',[x,417]);
+  await touch('touchEnd');
+  await page.waitFor('document.querySelector(".play-pages [aria-pressed=true]")?.getAttribute("aria-label")==="Touch"');
+  await sleep(230);
+  await page.clickSel('.play-key[data-toy="15"]');
+  await ready(15);
+  await page.waitFor('!!document.querySelector(".play-hand.sliding")');
+  await page.eval(`const entry=await import(document.querySelector('script[type=module][src]').src);
+    window.slide = Object.values(entry).find(x=>x?.toScreen && x?.renderer).current.pickables().find(x=>x.userData.pick==='pull');`);
+  assert.ok(await page.eval('slide.position.x < -3'));
+  await page.key('Enter');
+  await page.waitFor('slide.position.x > 3');
+  await page.eval('delete window.slide;');
   await page.clickSel('.play-choose');
   await sleep(350);
   for (let n=0;n<5;n++) {
     await page.clickSel('.play-pages button',{index:n});
+    await pictures();
     const ids = await page.eval('[...document.querySelectorAll(".play-key")].map(b=>Number(b.dataset.toy))');
     assert.deepEqual(ids,Array.from({length:8},(_,i)=>8*n+i+1));
     await targets('.play-key, .play-pages button');

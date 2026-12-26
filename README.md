@@ -53,13 +53,17 @@ The red triangle opens the playroom at `#/play/4`. The pictures in the middle op
 | Music · 25–32 | Toy orchestra, singing rings, copy my rhythm, walking piano, mixed-up voices, peg music box, bath plug, snow globe |
 | Train · 33–40 | Bedtime, jelly mat, train, parade, mobile, travelling Duck, Bonk machine, chain reaction |
 
-Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. On a keyboard, focus the play surface and use Enter or Space for the demonstrated tap. Left and right change toys. Escape closes the drawer or goes home. The same sound control works in every room. Reduced motion follows the system preference.
+Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. On a keyboard, focus the play surface and use Enter or Space for the demonstrated tap or pull. Left and right change toys. With the drawer open, swipe across the pictures or use the arrows to turn a whole tray. Escape closes the drawer or goes home. The same sound control works in every room. Reduced motion follows the system preference.
 
 Playroom gestures never spend, sign or send a move. The last four toys listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. Bear's pats and spins and the peg pattern stay in this browser. The rhythm game listens to taps only. No microphone or motion sensors are needed.
 
 Run `pnpm smoke:sky` to test the hanging pets against an offline roster in Chrome. It covers touch, swiping, both viewing distances, pet cards, Find and Dice, and checks that browsing sends no POST requests.
 
 Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 40 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
+
+`pnpm soak:play` loops through the toys in a single guest session, measuring GPU resources, event listeners and frame times. Set `PLAY_ROUNDS` for the number of circuits and `PLAY_DWELL` for milliseconds per toy.
+
+The tray pictures are rendered from the game models. Run `LAB_GPU=1 pnpm play:icons --proof` to inspect the contact sheet in `.smoke/play-icons.png`. Omit `--proof` to refresh the WebP files in `public/play`.
 
 ## Rooms
 
