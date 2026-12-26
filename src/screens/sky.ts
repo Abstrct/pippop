@@ -18,12 +18,20 @@ import { alive, wyrmOf } from '../game/war';
 import type { Ctx, Screen } from './types';
 
 export function sky(_ctx: Ctx): Screen {
-  const stage = skyStage({ pick: (i) => choose(i) });
+  const stage = skyStage({ pick: (i) => choose(i), turn });
   world.use(stage);
-  const find = h('button', { type: 'button', class: 'pill sky-find', 'aria-label': 'Find', 'aria-controls': 'sky-clubs', 'aria-expanded': 'false', onclick: () => openSearch(!!left.hidden) }, icon('find', 36), 'Find');
+  const find = h('button', { type: 'button', class: 'pill sky-find', 'aria-label': 'Find', 'aria-controls': 'sky-clubs', 'aria-expanded': 'false', onclick: () => openSearch(!!left.hidden) }, icon('find', 36), h('span', null, 'Find'));
   const dice = h('button', { type: 'button', class: 'pill sun sky-dice', 'aria-label': 'Dice', title: 'Dice', onclick: lucky }, icon('dice', 46));
+  const prev = h('button', { type: 'button', class: 'round sky-prev', 'aria-label': 'Previous pets', hidden: true, onclick: () => turn(-1) }, icon('back', 32));
+  const next = h('button', { type: 'button', class: 'round sky-next', 'aria-label': 'Next pets', hidden: true, onclick: () => turn(1) }, icon('go', 32));
+  const scale = h('button', { type: 'button', class: 'round sky-scale', 'aria-label': 'Whole sky', 'aria-pressed': 'false', hidden: true,
+    onclick: () => {
+      whole = !whole;
+      if (sel != null) choose(null);
+      else { audio.chime('boop'); frame(); }
+    } }, icon('sky', 38));
   const status = h('div', { class: 'row center nowrap', role: 'status' });
-  const tools = h('div', { class: 'panel row center nowrap sky-tools' }, find, dice, status);
+  const tools = h('div', { class: 'panel row center nowrap sky-tools' }, prev, find, scale, dice, status, next);
   const filters = h('div', { class: 'chips' });
   const results = h('div', { class: 'chips sky-results' });
   const search = h('input', { id: 'kid-find', type: 'search', 'aria-label': 'Name', placeholder: 'Name', autocomplete: 'off', enterKeyHint: 'search',
@@ -35,11 +43,14 @@ export function sky(_ctx: Ctx): Screen {
   const el = h('div', { class: 'sky-room' }, tools, left, card);
 
   let all: Kid[] = [], shown: Kid[] = [], page = 0;
+  let whole = false, start = 0, per = 9;
+  const coats = new Map<string, number>();
   let clubs: Map<string, GuildEntry> | null = null;
   let seen = new Map<string, Sight>();
   let club: string | null = null, rich = false, sel: number | null = null;
   let scouted: string | null = null, scoutTimer = 0;
   const glances = new Map<string, { at: number; data: Glance | null }>();
+  let offClock: (() => void) | undefined;
   let viaGuild = false, leftRoom = false;
   const myId = () => wallet.active?.playerId;
   const clubLabel = (gid: string) => clubs ? clubName(gid, clubs.get(gid)?.meta?.name) : '…';
@@ -54,9 +65,10 @@ export function sky(_ctx: Ctx): Screen {
       // Opening the clubs with a finger shouldn't summon the phone keyboard.
       if (matchMedia('(pointer: fine)').matches || find.matches(':focus-visible')) search.focus();
     } else find.focus({ preventScroll: true });
+    frame();
   }
 
-  function apply(at = 0) {
+  function apply(at = 0, retainPlace = false) {
     const q = search.value.trim().toLowerCase();
     const me = myId(), previous = sel == null ? null : shown[sel]?.id;
     const matches = all.filter((k) => (!club || k.guildId === club) &&
@@ -66,10 +78,18 @@ export function sky(_ctx: Ctx): Screen {
     const pages = Math.ceil(matches.length / SKY_CAP);
     page = Math.max(0, Math.min(pages - 1, at));
     shown = matches.slice(page * SKY_CAP, (page + 1) * SKY_CAP);
-    stage.set(shown.map((k) => ({ id: k.id, color: clubColor(k.guildId), rich: (seen.get(k.id)?.ore ?? 0) > 0 && k.id !== me, me: k.id === me, sleepy: k.id !== me && !!seen.get(k.id)?.lastAction && live.height - (seen.get(k.id)?.lastAction ?? 0) > 600, name: kidName(k) })));
+    stage.set(shown.map((k) => {
+      const sight = seen.get(k.id);
+      return {
+        id: k.id, color: clubColor(k.guildId), coat: coats.get(k.id)!, name: kidName(k), me: k.id === me,
+        rich: k.id !== me && (sight?.ore ?? 0) > 0,
+        sleepy: k.id !== me && !!sight?.lastAction && live.height - sight.lastAction > 600,
+      };
+    }));
     const keep = previous ? shown.findIndex((k) => k.id === previous) : -1;
     if (previous && keep < 0) stopScouting();
     sel = keep < 0 ? null : keep;
+    start = sel ?? (retainPlace && start < shown.length ? start : 0);
     stage.select(sel);
     paintCard();
     find.classList.toggle('active', !!(q || club || rich || page));
@@ -88,6 +108,7 @@ export function sky(_ctx: Ctx): Screen {
       results.hidden = !results.childElementCount;
     });
     paintFilters();
+    frame();
   }
   function reset() {
     search.value = ''; club = null; rich = false;
@@ -111,7 +132,7 @@ export function sky(_ctx: Ctx): Screen {
     keepFocus(filters, () => morph(filters, fresh));
   }
 
-  /** Dice stays in the same spot when the card opens. Keep tapping to meet someone else. */
+  /** Keep tapping Dice to meet someone else. */
   function lucky() {
     if (!shown.length) return;
     const { n, me } = stage.count();
@@ -122,10 +143,23 @@ export function sky(_ctx: Ctx): Screen {
       { duration: 420, easing: 'ease-out' });
     choose(pool.length ? pool[Math.floor(Math.random() * pool.length)] : sel ?? 0);
   }
+  function turn(dir: number) {
+    if (!shown.length || whole) return;
+    if (sel != null) {
+      if (shown.length > 1) choose((sel + dir + shown.length) % shown.length);
+      return;
+    }
+    const pages = Math.ceil(shown.length / per);
+    if (pages <= 1) return;
+    start = ((Math.floor(start / per) + dir + pages) % pages) * per;
+    audio.chime('boop');
+    frame();
+  }
   function choose(i: number | null, focus = false) {
     if (i != null && !shown[i]) return;
     if (!left.hidden) openSearch(false);
     const wasInCard = card.contains(document.activeElement);
+    if (i != null) { whole = false; start = i; }
     sel = i;
     stage.select(i);
     audio.chime(i == null ? 'boop' : 'squeak');
@@ -137,6 +171,7 @@ export function sky(_ctx: Ctx): Screen {
     }
     paintCard();
     card.scrollTop = 0;
+    frame();
     if (k && focus) card.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
     else if (!k && wasInCard) dice.focus({ preventScroll: true });
   }
@@ -176,10 +211,11 @@ export function sky(_ctx: Ctx): Screen {
     const away = me?.fleet?.status === 'away';
     const thereNow = away && me?.fleet?.locationId === k.planetId;
     const sleepy = s?.lastAction && live.height ? live.height - s.lastAction > 600 : false;
+    const name = isMe ? 'Me' : kidName(k);
     const fresh = h('div', null,
       h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => choose(null) }, icon('close', 34)),
       h('div', { class: 'toy-head' }, h('span', { class: 'sky-face', style: { borderColor: clubColor(k.guildId) } }, icon('kid', 42)),
-        h('div', { class: 'sky-name' }, h('h2', { class: 'big-word', tabIndex: -1, 'aria-live': 'polite' }, isMe ? 'Me' : kidName(k)),
+        h('div', { class: 'sky-name' }, h('h2', { class: 'big-word' + (name.length > 11 ? ' long' : ''), tabIndex: -1, 'aria-live': 'polite' }, name),
           h('span', { class: 'flag' }, clubDot(k.guildId), clubLabel(k.guildId)))),
       h('div', { class: 'facts' },
         h('span', { class: 'fact', title: 'Rocks' }, icon('rock', 30), String(oreNow)),
@@ -206,6 +242,8 @@ export function sky(_ctx: Ctx): Screen {
     try {
       act.fleetMove(me, k.planetId);
       const from = shown.findIndex((x) => x.id === me.playerId), to = shown.findIndex((x) => x.id === k.id);
+      whole = true;
+      frame();
       stage.roll(from, to);
       audio.chime('whoosh');
       bubble('Roll', 'roll', 'yay', { toy: 'wagon' });
@@ -235,9 +273,15 @@ export function sky(_ctx: Ctx): Screen {
       if (!all.length) { again('Empty', 'empty'); return; }
       const own = myId();
       all.sort((a, b) => Number(b.id === own) - Number(a.id === own) || a.guildId.localeCompare(b.guildId) || Number(a.id.split('-')[1]) - Number(b.id.split('-')[1]));
+      // Assign species once in roster order. A pet keeps its face through searches and filters.
+      all.forEach((k, i) => coats.set(k.id, i));
       find.hidden = false;
       apply();
-      if (!fast) void sight().then((m) => { if (!leftRoom) { seen = m; apply(page); } }).catch(() => {});
+      // The roster may have arrived before the first live clock update.
+      if (!live.height) {
+        offClock = live.onBlock(() => { offClock?.(); apply(page, true); });
+      }
+      if (!fast) void sight().then((m) => { if (!leftRoom) { seen = m; apply(page, true); } }).catch(() => {});
     } catch { if (!leftRoom) again('Slow', 'slow'); }
   }
   function again(word: string, ic: string) {
@@ -258,8 +302,24 @@ export function sky(_ctx: Ctx): Screen {
     const panel = !left.hidden ? left : !card.hidden ? card : null;
     const sheet = matchMedia('(max-width: 760px) and (min-height: 481px)').matches;
     const bottom = (sheet && panel ? panel : tools).getBoundingClientRect().top;
-    world.frame0(panel && !sheet ? (panel.getBoundingClientRect().left < innerWidth * 0.33 ? -1 : 1) * panel.offsetWidth / 2 : 0);
+    const side = panel && !sheet ? (panel.getBoundingClientRect().left < innerWidth * .33 ? -1 : 1) * (panel.offsetWidth + 24) : 0;
+    const width = Math.max(innerWidth * .35, innerWidth - Math.abs(side));
+    const height = Math.max(1, bottom - top - 20);
+    const rows = height < 265 ? 1 : height / width > 1.16 && height >= 440 ? 3 : 2;
+    const cols = width < 335 ? 2 : width / height > 1.4 ? 4 : 3;
+    per = rows * cols;
+    scale.hidden = !shown.length;
+    if (scale.getAttribute('aria-pressed') !== String(whole)) {
+      scale.setAttribute('aria-pressed', String(whole));
+      scale.replaceChildren(icon(whole ? 'bear' : 'sky', 38));
+    }
+    prev.hidden = next.hidden = whole || shown.length <= (sel == null ? per : 1);
+    world.frame0(side / 2);
     world.frameInset(top + 10, innerHeight - bottom + 10);
+    stage.frame(whole, {
+      start: Math.floor(start / per) * per, cols, rows,
+      widthFraction: width / innerWidth, compact: height < 214 || width < 270,
+    });
   }
   const resize = new ResizeObserver(frame);
   for (const target of [tools, left, card, document.querySelector('.top')]) if (target) resize.observe(target);
@@ -268,7 +328,7 @@ export function sky(_ctx: Ctx): Screen {
   const off = empire.onChange(() => { if (sel != null) paintCard(); });
   void load();
   return { el, title: 'Sky', leave: () => {
-    leftRoom = true; off(); stopScouting(); resize.disconnect();
+    leftRoom = true; off(); offClock?.(); stopScouting(); resize.disconnect();
     window.removeEventListener('keydown', keys); window.removeEventListener('resize', frame);
     world.frame0(0); world.frameInset(0, 0);
   } };

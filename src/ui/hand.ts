@@ -25,7 +25,7 @@ export function mountGuide() {
   // the fingertip, in the hand's own pixels: that is the point that touches the target
   const TIP = { x: (9 / 24) * 84, y: (3.2 / 24) * 84 };
 
-  let shownAt = 0, shownKey = '', lastInput = Date.now(), showing = false, demo: Animation | null = null, demoing = false, skyPick = -1, skyAt = '';
+  let shownAt = 0, shownKey = '', lastInput = Date.now(), showing = false, demo: Animation | null = null, demoing = false;
   const seen = new Set((store.get(SEEN) || '').split(',').filter(Boolean));
 
   const place = (p: Spot) => { hand.style.transform = `translate(${Math.round(p.x - TIP.x)}px, ${Math.round(p.y - TIP.y)}px)`; };
@@ -91,16 +91,9 @@ export function mountGuide() {
       }
       case 'sky': {
         const act = first('.sky-pet .acts .pill.sky');
-        if (act) return act;
-        // tap somebody's hanging mat: the same one each time, until the sky changes
-        const st = world.current as unknown as { anchor?: (i: number) => { clone(): unknown } | null; count?: () => { n: number; me: number } };
-        if (!st?.anchor || !st.count) return null;
-        const { n, me } = st.count();
-        if (n < 2) return first('.sky-dice');
-        const key = `${n}|${me}`;
-        if (skyAt !== key || skyPick < 0) { skyAt = key; skyPick = me === 0 ? 1 : 0; }
-        const at = st.anchor(skyPick);
-        const sp = at ? onScreen(world.toScreen(at as never)) : null;
+        if (act) return { ...act, y: act.y + 16 };
+        const at = world.current?.guide?.();
+        const sp = at ? onScreen(world.toScreen(at)) : null;
         return sp ? { x: sp.x, y: sp.y, key: 'sky-mat' } : first('.sky-dice');
       }
       case 'bonk': return first('.strike .bonk-btn:not([disabled])', '.strike .dice-btn:not([disabled])', '.strike .pill.huge');

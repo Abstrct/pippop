@@ -5,14 +5,17 @@ import * as THREE from 'three';
 import { audio } from '../core/audio';
 import { listen } from '../play/network-pulse';
 import { detail } from '../play/network-finish';
+import { nearby } from './nearby';
 import { world, type Stage } from './world';
 import { P, plastic, felt, geo, part, starGeo, tween, ease, confetti, wordSprite, reducedMotion } from './kit';
 
-export interface SkyKid { id: string; color: string; rich: boolean; me: boolean; sleepy: boolean; name: string }
+export interface SkyKid { id: string; coat: number; color: string; rich: boolean; me: boolean; sleepy: boolean; name: string }
 export const SKY_CAP = 420;
+export interface SkyLayout { start: number; cols: number; rows: number; widthFraction: number; compact: boolean }
 export interface SkyStage extends Stage {
   set(kids: SkyKid[]): void;
   select(i: number | null): void;
+  frame(whole: boolean, layout: SkyLayout): void;
   roll(from: number, to: number): void;
   /** Where kid i's mat hangs right now, in the world (for a helping hand to point at), or null. */
   anchor(i: number): THREE.Vector3 | null;
@@ -22,8 +25,11 @@ export interface SkyStage extends Stage {
 
 const HOOPS = [{ r: 3.2, y: 5.6 }, { r: 5.6, y: 3.6 }, { r: 8.0, y: 1.6 }, { r: 10.4, y: -0.4 }, { r: 12.8, y: -2.4 }, { r: 15.2, y: -4.4 }];
 
-export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: number | null) => void }): SkyStage {
-  const group = new THREE.Group();
+export function skyStage(on: { pick: (i: number | null) => void; turn: (direction: number) => void }): SkyStage {
+  const root = new THREE.Group(), group = new THREE.Group(), close = nearby();
+  root.add(group, close.root);
+  close.root.visible = false;
+  let wide: Stage['view'];
   const hub = new THREE.Group(); hub.position.y = 9.2; group.add(hub);
   // the hub: a big wooden star on a ring, hanging from a string to the sky
   const star = part(starGeo(), plastic(P.sun, { glow: 0.18 }), 0, 0.69, 0, 3.06); hub.add(star);
@@ -143,7 +149,7 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
   const v = new THREE.Vector3();
   function paint(t: number) {
     dirty = false;
-    lastTime = t; lastTurn = group.rotation.y;
+    lastTime = t; lastTurn = root.rotation.y;
     const n = kids.length;
     baseM.count = topM.count = strM.count = n;
     const few = n < 24 ? 1.9 : n < 80 ? 1.35 : 1;
@@ -211,13 +217,17 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
   };
 
   const stage: SkyStage = {
-    group,
+    group: root,
     view: { pos: new THREE.Vector3(0, 9, 16), look: new THREE.Vector3(0, 6.6, 0), fitWidth: 10, fitHeight: 10 },
     spin: true,
     tick(t, dt) {
       const still = reducedMotion();
       wave = still ? 10 : wave + dt;
-      star.rotation.y = -group.rotation.y;
+      if (close.root.visible) {
+        close.tick(t, dt, hov, waves);
+        return;
+      }
+      star.rotation.y = -root.rotation.y;
       if (!still) {
         calm += ((sel != null || hov != null ? 0 : 1) - calm) * (1 - Math.exp(-5 * dt));
         for (const h of hoops) if (h.visible) h.rotation.y += (h.userData.speed as number) * dt * calm;
@@ -227,21 +237,29 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
       star.rotation.z = Math.sin(t * 1.15) * 0.09 + Math.sin(pat * Math.PI * 4) * pat * 0.35;
       const blink = !still && t % 4.6 < 0.14;
       for (const eye of eyes) eye.scale.y = blink ? 0.006 : 0.038;
-      if (dirty || !still || group.rotation.y !== lastTurn) paint(t);
+      if (dirty || !still || root.rotation.y !== lastTurn) paint(t);
     },
-    pickables: () => [baseM, star],
+    pickables: () => close.root.visible ? close.hits : [baseM, star],
+    onSwipe: on.turn,
+    guide: () => close.root.visible ? close.guide() : stage.anchor(me === 0 ? 1 : 0),
     instancedPick: (_m, i) => (i < kids.length ? String(i) : null),
     onPick(id) {
       // Even before the first pets arrive, the big star is a toy.
       if (id === 'star') {
         audio.chime('boing');
+        if (close.root.visible) { close.pat(); return; }
         if (pat < 0.6) confetti(group, hub.position, { n: 12, stars: true, power: 1.8 });
         pat = 1;
         return;
       }
+      if (close.root.visible && sel != null && id === String(sel)) {
+        close.cuddle();
+        audio.chime('squeak');
+        return;
+      }
       on.pick(id == null ? null : Number(id));
     },
-    onHover: (id) => { hov = id == null || id === 'star' ? null : Number(id); dirty = true; on.hover?.(hov); },
+    onHover: (id) => { hov = id == null || id === 'star' ? null : Number(id); dirty = true; },
     set(list) {
       stopWagon?.();
       kids = list.slice(0, SKY_CAP);
@@ -257,8 +275,8 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
       const H = HOOPS[used - 1];
       const ly = (11 + H.y - 2.4) / 2 - H.r * 0.19;
       const pos = new THREE.Vector3(0, ly + 2.7 + H.r * 0.24, 8 + H.r * 2.0), look = new THREE.Vector3(0, ly, 0);
-      stage.view = { pos, look, fitWidth: H.r * 2 + 3, fitHeight: 14 - H.y + H.r * 0.53 };
-      if (world.current === stage) world.aim(pos, look);
+      wide = { pos, look, fitWidth: H.r * 2 + 3, fitHeight: 14 - H.y + H.r * 0.53 };
+      if (world.current !== stage) stage.view = wide;
       const tops = [0x7FD35B, 0x9BE3C4, 0xFFE08A, 0xBFE6FF, 0xFFC2D6, 0xD9C2F0];
       // a kid asleep for a long while has a dim, grey mat top: an easy target, or a quiet neighbour
       for (let i = 0; i < kids.length; i++) {
@@ -274,6 +292,27 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
       if (meTag) meTag.visible = me >= 0;
       dirty = true;
     },
+    frame(whole, layout) {
+      const far = whole || !kids.length;
+      const switched = group.visible !== far;
+      if (switched) {
+        world.nudge(0);
+        root.rotation.y = 0;
+        group.visible = stage.spin = far;
+        close.root.visible = !far;
+        hov = null;
+        dirty = true;
+      }
+      if (!far) close.arrange(kids, layout, sel);
+      const view = far ? wide : close.view;
+      const fitWidth = view.fitWidth! / layout.widthFraction;
+      const changed = switched || stage.view.fitWidth !== fitWidth || stage.view.fitHeight !== view.fitHeight;
+      stage.view = { ...view, fitWidth };
+      if (world.current === stage && changed) {
+        world.resetZoom();
+        world.aim(view.pos, view.look, true);
+      }
+    },
     select(i) {
       sel = i != null && kids[i] ? i : null;
       selRing.visible = sel != null && sel !== me;
@@ -283,7 +322,11 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
       if (selTag) { group.remove(selTag); selTag.material.map?.dispose(); selTag.material.dispose(); selTag = null; }
       if (name) { selTag = wordSprite(name, { size: 0.74 }); selTag.name = name; group.add(selTag); }
     },
-    anchor(i) { if (i < 0 || i >= baseM.count) return null; return group.localToWorld(target(i, new THREE.Vector3())); },
+    anchor(i) {
+      if (close.root.visible) return close.anchor(i);
+      if (i < 0 || i >= baseM.count) return null;
+      return group.localToWorld(target(i, new THREE.Vector3()));
+    },
     count: () => ({ n: Math.min(kids.length, slots.length), me }),
     roll(from, to) {
       if (from < 0 || to < 0 || from >= kids.length || to >= kids.length || reducedMotion()) return;

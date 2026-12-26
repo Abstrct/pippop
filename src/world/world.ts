@@ -19,6 +19,7 @@ export interface Stage {
   /** Instanced picking: an InstancedMesh and its ids. */
   instancedPick?(mesh: THREE.InstancedMesh, index: number): string | null;
   onPick?(id: string | null, point?: THREE.Vector3): void;
+  onSwipe?(direction: -1 | 1): void;
   onHover?(id: string | null): void;
   /** A safe, local toy for the helping hand to point at. */
   guide?(): THREE.Vector3 | null;
@@ -138,7 +139,10 @@ class World {
   /** A new framing, such as stepping from the gift to a card, starts at the fitted distance. */
   resetZoom() { this.zoom = 1; this.pinch = null; }
   /** Move the camera's resting spot (a stage changes what it wants to show). */
-  aim(pos: THREE.Vector3, look: THREE.Vector3) { this.camGoal.pos.copy(pos); this.camGoal.look.copy(look); }
+  aim(pos: THREE.Vector3, look: THREE.Vector3, snap = false) {
+    this.camGoal.pos.copy(pos); this.camGoal.look.copy(look);
+    if (snap) this.snapCamera = true;
+  }
   rumble(power = 0.5) { if (!reducedMotion()) this.shake = Math.max(this.shake, power); }
   /** Give a spinnable stage a push, as a finger dragging across it would (the helping hand's demo). */
   nudge(v = 0.05) { if (this.stage?.spin && !reducedMotion() && !this.pointers.size) this.spinV = v * 60; }
@@ -225,7 +229,12 @@ class World {
       const d = this.down; this.down = null;
       if (!d || d.id !== e.pointerId) return;
       if (e.type !== 'pointerup' || e.timeStamp - d.lastTime > 90) this.spinV = 0;
-      if (e.type !== 'pointerup' || d.drag || Math.hypot(e.clientX - d.x, e.clientY - d.y) > d.slop) return;
+      if (e.type !== 'pointerup') return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (d.drag || Math.hypot(dx, dy) > d.slop) {
+        if (!this.stage?.spin && Math.abs(dx) > Math.max(44, Math.abs(dy) * 1.4)) this.stage?.onSwipe?.(dx < 0 ? 1 : -1);
+        return;
+      }
       const hit = this.pickAt(e.clientX, e.clientY, e.pointerType === 'touch');
       this.stage?.onPick?.(hit?.id ?? null, hit?.point);
     };
