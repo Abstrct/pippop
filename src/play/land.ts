@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { P, confetti, geo, part, plastic, reducedMotion } from '../world/kit';
-import { Scene, TAU, at, bead, clamp, group, plate, rim, shade, star, swipes } from './land-kit';
+import { Scene, TAU, at, bead, clamp, group, plate, rim, shade, star, swipes, studs, cord } from './land-kit';
 import { bath, jelly, night, snow } from './land-worlds';
 import { parade, train } from './land-train';
 import type { Activity, PlayContext, Touch } from './types';
@@ -20,26 +20,53 @@ function wind(s: Scene): Activity {
   const box = group(root, 0, 0, .2, 'key');
   box.add(part(geo.box(4.6, 1.86, 1.6, .3), plastic(0xe33354), 0, .95));
   for (const y of [.2, 1.77]) box.add(part(geo.box(4.77, .29, 1.76, .14), plastic(0x2169db), 0, y));
-  const lights = Array.from({ length: 5 }, (_, i) => star((i - 2) * .78, 1.48, .82, .34));
+  const lights = Array.from({ length: 5 }, (_, i) => star((i - 2) * .67, 1.774, .91, .265));
   box.add(...lights);
+  box.add(part(geo.box(4.29,1.168,.19,.094),plastic(0xff475b),0,.964,.78),
+    part(geo.cyl(.58,.58,.154),plastic(P.ink),0,.967,.918).rotateX(Math.PI/2),
+    part(geo.ring(.477,.066),plastic(P.cream),0,.967,1.003),
+    part(geo.ring(.367,.047),plastic(P.sun),0,.967,1.027));
+  const springs=[-1,1].map(d=>{
+    box.add(part(geo.box(.394,.171,1.34,.085),plastic(P.ink),d*1.81,.086),
+      bead(P.sun,1.87*d,.96,.861,.213,.226,.071));
+    const spring=group(box,d*.71,1.85,-.286);
+    cord(spring,P.sun,.051,[at(0,0),at(d*.98,.55,-.28),at(d*1.71,1.72,-.611)]);
+    studs(s,box,P.cream,12,i=>[d*(.736+(i%6)*.217),i<6?.546:1.382,.881,.054,.042,.031]);
+    return spring;
+  });
+  shade(root,2.96,0,.02,0).scale.y=3;
+  shade(box,1.39,0,1.927,0);
   const gold = plastic(0xffaf00, { rough: .19 });
-  const key = group(box, 0, 1.16, 1.34, 'key');
-  key.scale.set(.79,.79,1);
-  key.add(part(geo.cyl(.3,.3,.78), gold, 0, 0, -.28).rotateX(Math.PI / 2), bead(P.sun,0,0,.06,.4));
-  for (const dir of [-1,1]) {
-    key.add(part(geo.ring(.51, .18), gold, dir*.72,0), bead(P.cream,dir*.86,.53,.08,.11,.044,.088));
-    box.add(star(dir*1.94,.8,.83,.46, P.white));
+  const key = group(box, 0, .976, 1.394, 'key');
+  const bow=new T.Shape();
+  bow.moveTo(0,.246);
+  bow.bezierCurveTo(-.345,.277,-.45,.54,-.748,.54);
+  bow.bezierCurveTo(-1.516,.54,-1.516,-.54,-.748,-.54);
+  bow.bezierCurveTo(-.45,-.54,-.345,-.246,0,-.246);
+  bow.bezierCurveTo(.345,-.246,.45,-.54,.748,-.54);
+  bow.bezierCurveTo(1.516,-.54,1.516,.54,.748,.54);
+  bow.bezierCurveTo(.45,.54,.345,.277,0,.246);
+  for (const d of [-1,1]) {
+    const hole=new T.Path(); hole.absarc(.748*d,0,.354,0,TAU,true);
+    bow.holes.push(hole);
+    box.add(star(d*1.875,.97,.898,.327, P.white));
   }
+  key.add(part(new T.ExtrudeGeometry(bow,{depth:.128,bevelThickness:.057,bevelSize:.043,bevelSegments:3}),gold,0,0,-.077),
+    part(geo.cyl(.221,.221,.41),gold,0,0,-.222).rotateX(Math.PI/2),
+    part(geo.cyl(.196,.196,.13,8),plastic(P.peach),0,0,.154).rotateX(Math.PI/2),
+    bead(P.sun,0,0,.214,.131,.131,.044));
   const bear = s.toy(1, 1.84, 0, 1.93, 0);
   const cast = [s.toy(2,1.5,-3.14,0,0), s.toy(11,1.93,3.04,0,.34), s.toy(5,1.52,-2,3.2,-.65), s.toy(6,1.27,2,3.1,-.76)];
   let left = 0, angle = 0, held = false, charge = 0, lastAngle = 0;
+  let clear:ReturnType<typeof confetti> | undefined;
   const dim = plastic(P.sun, {glow:.16}), bright = plastic(P.white, {glow:.8});
   const release = () => {
     held = false; charge = 0; left = 5;
     ctx.sound('giggle');
-    bear.squash(); confetti(root, at(0,3.45), { stars: true, n: 45 });
+    bear.squash(); clear?.(); clear=confetti(root, at(0,3.45), { stars: true, n: 45 });
   };
   return {
+    dispose(){clear?.();},
     hint: () => [{x:-.85,y:.78},{x:.85,y:1.14}],
     down(p) { held = true; lastAngle = Math.atan2(p.y-1,p.x); audio.chime('tap'); },
     move(p) {
@@ -55,14 +82,20 @@ function wind(s: Scene): Activity {
       const k = Math.min(1,left*2) * (reducedMotion() ? 0 : 1);
       if (!held) angle = left ? angle - dt*k*8 : angle + (Math.round(angle/Math.PI)*Math.PI-angle)*(1-Math.exp(-8*dt));
       key.rotation.z = reducedMotion() ? 0 : angle + Math.sin(t*3)*.12*(1-k);
+      key.scale.setScalar(1-.306*Math.abs(Math.sin(key.rotation.z))**4);
       lights.forEach((m,i) => { m.material = i < Math.ceil(left) ? bright : dim; });
       bear.root.position.y = 1.93+k*Math.abs(Math.sin(t*7))*.74;
       bear.root.rotation.z = k*Math.sin(t*9)*.26;
       bear.bear!.left.rotation.z = -.6 - k*(1.8+Math.sin(t*17)*.5);
       cast.forEach((toy,i) => {
         const a = i*1.83+t*3.7;
-        toy.root.position.x = (i%2 ? 1 : -1)*(i<2 ? 3.1 : 2.42) + k*Math.cos(a)*.4;
+        toy.root.position.x = (i%2 ? 1 : -1)*(i<2 ? 3.32 : 2.42) + k*Math.cos(a)*.4;
         toy.root.position.y = i < 2 ? k*Math.abs(Math.sin(a*1.52))*3.23 : 3.2+.17*Math.sin(a*.4)+.75*k*Math.sin(a);
+        if(i>=2){
+          const spring=springs[i-2];
+          spring.scale.x=(Math.abs(toy.root.position.x)-.71)/1.71;
+          spring.scale.y=(toy.root.position.y-1.85+(i===2?.456:.321))/1.72;
+        }
         toy.root.rotation.z = Math.sin(a)*(k*.51+.08);
         toy.root.rotation.y = (i%2 ? -.32 : .32)+k*Math.sin(a*1.6)*1.6;
       });
@@ -73,10 +106,13 @@ function wind(s: Scene): Activity {
 function shake(s: Scene): Activity {
   const {root,ctx} = s;
   const mat = group(root);
-  mat.add(plate(0x28c894,4.38,.2,.1),rim(P.sun,4.28,.14,.23));
+  mat.add(plate(0x28c894,4.38,.2,.1),rim(P.sun,4.28,.14,.23),rim(0x068f87,3.96,.048,.201));
+  studs(s,mat,P.cream,56,i=>[3.812*Math.sin(i*TAU/56),.204,3.812*Math.cos(i*TAU/56),.062,.022]);
   for (const d of [-1,1]) {
-    const grip = group(mat, d*3.86,.43,0,'grip');
-    grip.add(part(geo.ring(.53,.17),plastic(P.red)), star(0,.05,.02,.45));
+    const grip = group(mat, d*3.82,.91,.79,'grip');
+    grip.add(part(geo.ring(.49,.156),plastic(P.red)), star(0,0,.093,.431),
+      plate(P.blue,.43,.224,-.611),part(geo.cyl(.371,.371,.081),plastic(P.cream)).rotateX(Math.PI/2));
+    studs(s,grip,0xff9d82,10,i=>[.494*Math.sin(i*TAU/10),.494*Math.cos(i*TAU/10),.145,.049]);
   }
   const ids = [1,18,11,9,2];
   const toys = ids.map((type,i) => {
@@ -137,10 +173,18 @@ function bubbles(s: Scene): Activity {
   // Reuse a small pool even when many fingers blow bubbles at once.
   const wand = group(root, 0,1.04,1.23,'wand');
   const loop=part(geo.ring(.64,.095),plastic(P.sun));
-  const stick=part(geo.capsule(.15,1.44),plastic(P.red),0,-.83);
-  wand.add(stick,loop);
-  const jar = group(root,-2.78,0,.15,'jar');
-  jar.add(plate(0x19b1db,.71,1.29,.75),rim(P.sun,.68,.12,1.42),rim(0x2a6bff,.63,.15,.14),star(0,.78,.72,.68));
+  const stick=group(wand,0,-1.29);
+  stick.add(part(geo.capsule(.17,.882),plastic(P.red)),rim(P.sun,.151,.061,.433),rim(P.sun,.151,.061,-.406));
+  for(let j=0;j<4;j++)stick.add(rim(0xff7194,.163,.027,.19-.131*j));
+  wand.add(loop);
+  const teeth=studs(s,wand,0xffa900,32,i=>[.55*Math.sin(i*TAU/32),.55*Math.cos(i*TAU/32),0,.035]);
+  const jar = group(root,-2.94,0,.15,'jar');
+  jar.add(plate(0x19b1db,.73,1.24,.796),rim(P.sun,.68,.12,1.42),rim(0x2a6bff,.65,.15,.14),
+    plate(0x1268bc,.59,.123,1.378),rim(P.cream,.704,.051,1.171),star(0,.737,.755,.635),
+    bead(P.blue,0,.737,.661,.44,.44,.083));
+  for(const [x,y,r] of [[-.31,1.49,.21],[.28,1.492,.152],[.106,1.661,.124]]){
+    s.bubble(jar,r).position.set(x,y,0);
+  }
   const cast = [s.toy(1,1.57,2.25,.01,.2),s.toy(11,1.55,-1.45,.02,-.15)];
   const pool = Array.from({length:10},(_,i)=>{
     const shell = group(root,0,0,0,'bubble'+i);
@@ -214,11 +258,11 @@ function bubbles(s: Scene): Activity {
       });
       const b=pool[held];
       wand.position.x += ((b?.shell.position.x??0)-wand.position.x)*(1-Math.exp(-14*dt));
-      wand.position.y += ((b?.shell.position.y??1.58)-wand.position.y)*(1-Math.exp(-14*dt));
+      wand.position.y += (Math.max((b?.r??.64)+1.143,b?.shell.position.y??1.91)-wand.position.y)*(1-Math.exp(-14*dt));
       wand.rotation.z = Math.sin(t*1.5)*.18;
       const radius=b ? b.r : .64;
-      loop.scale.setScalar(radius/.64);
-      stick.position.y=-.82-radius;
+      loop.scale.setScalar(radius/.64); teeth.scale.copy(loop.scale);
+      stick.position.y=-.534-radius;
     },
   };
 }
@@ -227,10 +271,16 @@ function ducks(s: Scene): Activity {
   const {root,ctx}=s;
   const cast = [s.toy(1,1.68,-2.52,.02,.4),s.toy(11,3.28,0,.09,.45),s.toy(9,2.1,2.52,.02,.43)];
   const changed=[s.toy(11,2.46,-2.52,.02,.43),s.toy(11,2.17,2.52,.02,.44)];
+  for(const x of [-2.52,0,2.52]){
+    shade(root,x?1.23:1.82,x,.017,.43);
+  }
   const portal = group(root,0,2.46,-1.2);
   portal.add(part(geo.disc(2.27),plastic(0x4b31ba)), part(geo.ring(2.27,.18),plastic(P.sun)));
   for(let j=0;j<3;j++) portal.add(part(geo.ring(2.08-j*.41,.085),plastic([P.pink,P.sky,P.white][j]),.09*j,0,.03));
   const orbit = Array.from({length:5}, ()=>s.toy(11,.94,0,0,0,portal));
+  // These little ducks circle in front of the painted portal. Their shadows
+  // never reach the mat and would fall across the other toys at the bottom.
+  for (const duck of orbit) duck.body.traverse(o => { o.castShadow = false; });
   const clouds=[-1,1].map(dir=>{
     const g=group(root,3.54*dir,4.14,-1.68);
     g.add(bead(P.white,0,0,0,.89,.44,.4),bead(P.white,-dir*.38,.33,0,.5),
@@ -241,7 +291,12 @@ function ducks(s: Scene): Activity {
     return {g,bill};
   });
   const off=plastic(P.white,{glow:.37}), on=plastic(P.sun,{glow:.37});
-  const pips = [-1,0,1].map(i=>star(i*.89,4.18-Math.abs(i)*.2,0,.65));
+  const sockets=group(root);
+  const pips = [-1,0,1].map(i=>{
+    const x=i*.94,y=4.24-Math.abs(i)*.2;
+    sockets.add(bead(0x287ed7,x,y,-.052,.432,.432,.134),part(geo.ring(.406,.043,24),plastic(P.mint),x,y));
+    return star(x,y,.126,.546);
+  });
   root.add(...pips);
   let taps=0, timer=0, open=0;
   function quack() {
@@ -276,6 +331,7 @@ function ducks(s: Scene): Activity {
         g.position.y=4.09+Math.sin(t*1.7+i*3)*.18;g.rotation.z=Math.sin(t*2.6+i)*.14*open;
         bill.visible=open>.05;bill.scale.setScalar(open);
       });
+      sockets.visible=!timer;
       pips.forEach((m,i)=>{m.visible=!timer;m.material=i<taps?on:off;});
       for(const [i,c] of changed.entries()) {
         const old = cast[i*2];

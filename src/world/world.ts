@@ -3,6 +3,7 @@
  * crib mobile, the fridge…) which pops in while the last one floats off. Drag spins the stage like a
  * lazy susan; a tap picks a toy. */
 import * as THREE from 'three';
+import { studio } from './studio';
 import { backdrop } from './clouds';
 import { stepTweens, tween, ease, disposeTree, reducedMotion } from './kit';
 
@@ -60,14 +61,21 @@ class World {
     this.scene.background = new THREE.Color(0x8fd3f2);
     this.scene.fog = new THREE.Fog(0xcdeefc, 40, 150);
     this.sky = backdrop(this.scene);
-    const hemi = new THREE.HemisphereLight(0xfffcf6, 0xf0e6ff, 1.94); this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff5e4, 2.15);
-    sun.position.set(-6, 12, 8); sun.castShadow = true;
+    // The prefiltered environment needs a renderable half-float target.
+    // Leave the key, fill and room light on lower capability WebGL devices.
+    const reflections = r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float');
+    if (reflections) {
+      this.scene.environment = studio();
+      this.scene.environmentIntensity = .57;
+    }
+    const hemi = new THREE.HemisphereLight(0xfffbec, 0xe3e0ff, reflections ? .84 : 1.89); this.scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xfff7ed, 2.31);
+    sun.position.set(-6, 11, 5); sun.castShadow = true;
     sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
     sun.shadow.radius = 3; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
-    const sc = sun.shadow.camera; sc.left = -12; sc.right = 12; sc.top = 12; sc.bottom = -12; sc.near = 1; sc.far = 50;
+    const sc = sun.shadow.camera; sc.left = -12; sc.right = 12; sc.top = 12; sc.bottom = -12; sc.near = 1; sc.far = 50; sc.updateProjectionMatrix();
     this.scene.add(sun); this.scene.add(sun.target);
-    const fill = new THREE.DirectionalLight(0xd2efff, 1.55); fill.position.set(6, 5, -6); this.scene.add(fill);
+    const fill = new THREE.DirectionalLight(0xd2efff, 1.25); fill.position.set(6, 5, -6); this.scene.add(fill);
 
     this.camera.position.copy(this.camGoal.pos);
     this.resize();

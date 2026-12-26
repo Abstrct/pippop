@@ -5,6 +5,7 @@ import { world, type Stage } from './world';
 import { P, plastic, felt, glass, geo, part, starGeo, wordSprite, reducedMotion, blob, confetti, tween, ease } from './kit';
 import { makeToy, type ToyCtl } from './toys';
 import { audio } from '../core/audio';
+import { dial, detail, maple, printMap, screw, turned } from '../play/network-finish';
 
 /* ── the Fridge ── */
 export interface Jar { id: string; color: string; fill: number; ours: boolean; mine: boolean; label: string }
@@ -40,11 +41,48 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
   const fridge = new THREE.Group(); group.add(fridge);
   const faces = smilePrint();
   const enamel = plastic(0x53dfcb, { glow: 0.12 });
+  const liner = printMap(512, 640, x => {
+    const shade = x.createLinearGradient(0, 0, 0, 640);
+    for (let i = 0; i < 3; i++) {
+      shade.addColorStop(i * .29, '#80c8e6');
+      shade.addColorStop(i * .29 + .25, '#d5ffff');
+    }
+    x.fillStyle = shade; x.fillRect(0, 0, 512, 640);
+    x.strokeStyle = '#ffffff77'; x.lineWidth = 3.7; x.lineCap = 'round';
+    for (let row = 0; row < 6; row++) for (let col = 0; col < 6; col++) {
+      x.save(); x.translate(25 + col * 86 + row % 2 * 42, 66 + row * 91);
+      if (row % 2) x.scale(.6, .6);
+      x.beginPath();
+      for (let j = 0; j < 6; j++) {
+        x.rotate(Math.PI / 3); x.moveTo(0, 0); x.lineTo(0, 16);
+        x.moveTo(-5, 12); x.lineTo(0, 8); x.lineTo(5, 12);
+      }
+      x.stroke(); x.restore();
+    }
+  });
   // the box (open at the front), with feet
   fridge.add(part(geo.box(W, 0.34, D, 0.15), enamel, 0, 0.15, 0));
   fridge.add(part(geo.box(W, 0.34, D, 0.15), enamel, 0, H - 0.15, 0));
   for (const s of [-1, 1]) fridge.add(part(geo.box(0.3, H, D, 0.12), enamel, s * (W / 2 - 0.15), H / 2, 0));
-  fridge.add(part(geo.box(W, H, 0.2, 0.1), plastic(0x98e9ff, { glow: 0.25 }), 0, H / 2, -D / 2 + 0.1));
+  fridge.add(part(geo.box(W, H, 0.2, 0.1), new THREE.MeshStandardMaterial({ map: liner, roughness: .54 }), 0, H / 2, -D / 2 + 0.1));
+  const knob = dial(fridge, 0, H - .083, 1.73, .41);
+  knob.parent!.userData.pick = 'cold';
+  let cold = 0;
+  detail(fridge, 'case', p => {
+    p.add(part(geo.box(7.38, .575, 3.39, .21), enamel, 0, H - .043, 0),
+      part(geo.box(7.35, .142, .115), plastic(0x007c82), 0, .11, 1.61));
+    for (const side of [-1, 1]) {
+      p.add(part(geo.box(.077, H - .74, .075), plastic(0xb2fff0), side * 3.47, H / 2, 1.601));
+      for (let i = 0; i < 6; i++) {
+        p.add(part(geo.ball(9), plastic(0x018c9f), side * (1.45 + i * .227), H - .056, 1.696, .05, .139, .034).rotateZ(-.22));
+      }
+      for (const y of [.53, H - .68]) screw(p, side * 3.45, y, 1.62, .085);
+    }
+    for (const [i,y] of [1.05, 3.42, 5.79].entries()) {
+      for (const s of [-1, 1]) p.add(part(geo.box(.4, .18, 2.73, .064), plastic(0x1cafb6), 3.166 * s, y - .075, 0));
+      p.add(part(geo.box(6.076, .057, .116, .022), plastic(i ? 0x5ac7ff : 0x218ccb), 0, y - .127, 1.334));
+    }
+  });
   for (const x of [-2.8, 2.8]) fridge.add(part(geo.cyl(0.25, 0.3, 0.3, 14), plastic(P.ink), x, -0.1, 0.8));
   const shelves = [1.05, 3.42, 5.79];
   for (const y of shelves) {
@@ -62,6 +100,17 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
   const door = part(geo.box(W, H, 0.4, 0.25), enamel, W / 2, H / 2, 0.2); hinge.add(door);
   hinge.add(part(geo.box(W - 0.47, H - 0.47, 0.17, 0.08), plastic(P.cream), W / 2, H / 2, -0.02));
   hinge.add(part(geo.box(0.22, 2.2, 0.22, 0.1), plastic(P.sun), W - 0.6, H / 2 + 0.4, 0.5));
+  detail(hinge, 'door', p => {
+    for (const s of [-1, 1]) {
+      p.add(part(geo.box(.29, .23, .223), plastic(P.ink), W - .6, H / 2 + .4 + s * .925, .465),
+        part(geo.cyl(.113, .113, .789, 14), plastic(0x078994), .029, H / 2 + s * 2.75, .127),
+        part(geo.box(.075, H - .8, .098), plastic(0xf6c982), W/2 + s * 3.2, H / 2, -.13));
+      for (const y of [1.64, 4.37]) {
+        p.add(part(geo.box(.097, .52, .998, .034), plastic(0x2dc5b8), 3.74 + s * 2.848, y + .144, -.53),
+          part(geo.cyl(.094, .094, .112, 14), plastic(P.white), 3.74 + s * 2.711, y + .148, -1.121).rotateX(Math.PI / 2));
+      }
+    }
+  });
   // fridge magnets on the door
   [[P.red, 1.2, 6.5], [P.blue, 2.6, 5.4], [P.leaf, 4.4, 6.8], [P.plum, 5.6, 2.2]].forEach(([c, x, y], i) => {
     const m = i % 2 ? part(starGeo(), plastic(c), x, y, 0.45, 0.45) : part(geo.ball(16), plastic(c), x, y, 0.42, 0.28, 0.28, 0.12); hinge.add(m);
@@ -78,7 +127,13 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
       snack.position.set(1.92 + i * 1.82, y + 0.79, -0.61);
       snack.rotation.y = 2.14;
       const color = row ? [0xff3356, 0xff9418, 0x95db30][i] : 0xfff9df;
-      snack.add(part(geo.ball(18), plastic(color), 0, 0, 0, row ? 0.59 : 0.5, row ? 0.6 : 0.68, 0.52));
+      if (row) {
+        snack.add(part(geo.ball(24), plastic(color), 0, 0, 0, .591, .582, .52));
+        if (i !== 1) for (const s of [-1, 1]) {
+          const lobe = part(geo.ball(14), plastic(color), s * .212, .247, 0, .358, .358, .394);
+          lobe.castShadow = false; snack.add(lobe);
+        }
+      } else snack.add(turned(color, [[0,-.671],[.219,-.627],[.39,-.5],[.49,-.302],[.52,-.073],[.487,.133],[.409,.36],[.328,.5],[.215,.61],[.12,.663],[0,.681]],24));
       if (row) {
         snack.add(part(geo.ball(12), plastic(P.leaf), 0.15, 0.66, 0, 0.28, 0.115, 0.13).rotateZ(0.55));
         snack.add(part(geo.cyl(0.047, 0.06, 0.3, 8), plastic(P.brown), -0.04, 0.6, 0).rotateZ(0.18));
@@ -100,22 +155,48 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
   let sel: string | null = null;
   // my cup: a sippy cup on the floor in front
   const cup = new THREE.Group(); cup.position.set(4.9, 0, 3.0); group.add(cup);
-  cup.add(part(geo.cyl(0.55, 0.45, 1.3, 28), glass(0xffffff, 0.35), 0, 0.65, 0));
+  const tumbler = turned(P.white, [[0,.015],[.395,.015],[.453,.095],[.473,.4],[.556,1.063],[.56,1.32],[.5,1.32]]);
+  tumbler.material = glass(0xcfecff, .36); tumbler.castShadow = false; cup.add(tumbler);
   const cupJuice = part(geo.cyl(0.5, 0.42, 1, 28), plastic(P.peach, { glow: 0.15 }), 0, 0.05, 0); cupJuice.scale.y = 0.01; cup.add(cupJuice);
   cup.add(part(geo.cyl(0.6, 0.6, 0.22, 28), plastic(P.sky), 0, 1.35, 0));
   cup.add(part(geo.cyl(0.12, 0.18, 0.4, 14), plastic(P.sky), 0, 1.6, 0.2));
   for (const s of [-1, 1]) cup.add(part(geo.ring(0.3, 0.07, 20), plastic(P.sun), s * 0.62, 0.8, 0));
+  detail(cup, 'cup', p => {
+    p.add(part(geo.cyl(.46, .438, .09, 30), plastic(P.sky), 0, .044),
+      part(geo.cyl(.57, .57, .07), plastic(P.cream), 0, 1.216),
+      part(geo.ball(16), plastic(P.blue), 0, 1.45, 0, .534, .18, .534),
+      part(geo.ball(12), plastic(P.sky), 0, 1.802, .2, .119, .044, .126));
+    for (let i = 0; i < 13; i++) {
+      const a = (i - 6) * .231;
+      p.add(part(geo.ball(7), plastic(0xc7f4ff), Math.sin(a) * .597, 1.35, Math.cos(a) * .597, .025, .071, .023));
+    }
+  });
   faces.add(cup, 0.84, 0.54);
   cup.userData.pick = 'snack-cup'; treats.set(cup.userData.pick, cup);
   const cupTag = wordSprite('Me', { bg: '#FFC72C', size: 0.61 }); cupTag.position.set(0, 2.22, 0); cup.add(cupTag);
   const lids = [0xff315f, 0xffac0a, 0x27d5a6, 0x9061ff, 0x218cff];
 
+  const jarBody = turned(P.white,
+    [[0,.01],[.347,.01],[.448,.044],[.49,.114],[.5,.195],[.5,1.206],[.484,1.311],[.401,1.41],[.41,1.498]]).geometry;
+  const topShape = turned(P.white,
+    [[0,-.13],[.47,-.13],[.525,-.096],[.532,.056],[.503,.117],[.428,.134],[.382,.1],[0,.1]]).geometry;
+  const jarTrim = detail(new THREE.Group(), 'jar', p => {
+    for (const side of [-1, 1]) {
+      p.add(part(geo.ball(10), plastic(0xe9ffff), side * .419, .936, .283, .018, .232, .015));
+      for (let i = 1; i < 7; i++) {
+        const angle = i * .208 * side;
+        p.add(part(geo.ball(6), plastic(P.cream), .533 * Math.sin(angle), 1.56, .533 * Math.cos(angle), .016, .056, .011));
+      }
+    }
+    p.add(part(geo.cyl(.488,.492,.038,26), plastic(0x9af3ff),0,.069));
+  });
   function jarMesh(j: Jar) {
     const g = new THREE.Group();
-    g.add(part(geo.cyl(0.5, 0.5, 1.5, 28), glass(0xffffff, 0.3), 0, 0.75, 0));
+    const body = part(jarBody, glass(0xddfaff,.32));
+    body.castShadow = false; g.add(body, jarTrim.clone());
     const juice = part(geo.cyl(0.45, 0.45, 1, 28), plastic(new THREE.Color(j.color).getHex(), { glow: 0.12 }), 0, 0, 0);
     g.add(juice);
-    const lid = part(geo.cyl(0.53, 0.56, 0.26, 28), plastic(P.sun), 0, 1.56, 0);
+    const lid = part(topShape, plastic(P.sun), 0, 1.56, 0);
     g.add(lid);
     faces.add(g, 0.95, 0.52);
     const star = part(starGeo(), plastic(P.sun, { glow: 0.3 }), 0, 0.46, 0.52, 0.36);
@@ -129,7 +210,9 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
     view: { pos: new THREE.Vector3(1.6, 5.2, 19.5), look: new THREE.Vector3(0.8, 4.1, 0), fitWidth: 13.6, fitHeight: 10.6 },
     spin: false,
     tick(t, dt) {
-      hinge.rotation.y = -swing * (innerWidth < 761 ? 1.63 : 1.95);
+      group.position.x = innerWidth < 761 ? .401 : 0;
+      knob.rotation.z += ((cold ? -1.4 : 1.131) - knob.rotation.z) * Math.min(1, 8 * dt);
+      hinge.rotation.y = -swing * (innerWidth < 761 ? 1.77 : 1.95);
       cupTag.visible = open;
       const rate = reducedMotion() ? 1 : 1-Math.exp(-5*dt);
       for (const { g, juice, j, tag } of jars.values()) {
@@ -148,10 +231,16 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
       }
       cupJuice.position.y = cupJuice.scale.y / 2 + 0.06;
       cup.rotation.y = Math.sin(t * 0.8) * 0.2;
-      glow.intensity = 5 + Math.sin(t * 2) * 0.6;
+      glow.intensity = 5 + Math.sin(t * 2) * 0.6 + cold * 4;
     },
-    pickables: () => open ? [jarRoot, snacks, cup] : [],
+    pickables: () => open ? [jarRoot, snacks, cup, knob.parent!] : [],
     onPick(id) {
+      if (id === 'cold') {
+        cold = 1 - cold;
+        audio.chime('boop');
+        confetti(group, knob.parent!.position, { n: 18, colors: [P.sky, P.white, P.mint], power: 1.9 });
+        return;
+      }
       const treat = id && treats.get(id);
       if (!treat) return on.pick(id);
       if (treat.userData.bouncing) return;
@@ -199,41 +288,78 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
         tween(0.9, (k) => { s.position.y = p.y + 3 - k * 3; s.rotation.y = k * 8; }, { delay: i * 0.08, ease: ease.inOut, done: () => group.remove(s) });
       }
     },
-    dispose() { glow.dispose(); faces.dispose(); },
+    dispose() { glow.dispose(); faces.dispose(); liner.dispose(); jarBody.dispose(); topShape.dispose(); },
   };
   return stage;
 }
 
 /* ── the Shelf ── */
 export interface ShelfItem { type: number; can: boolean }
-export interface ShelfStage extends Stage { layout(tall: boolean): void; set(items: ShelfItem[]): void; select(type: number | null): void }
+export interface ShelfStage extends Stage { layout(cols: 4 | 6 | 8): void; set(items: ShelfItem[]): void; select(type: number | null): void }
 
 export function shelfStage(on: { pick: (type: number | null) => void; hover?: (type: number | null) => void }): ShelfStage {
   const group = new THREE.Group();
   const CW = 2.1, CH = 2.0, D = 1.8;
-  const wood = plastic(0xF4B860, { rough: 0.6 });
+  const wood = maple();
+  const lining = printMap(256, 256, x => {
+    const shade = x.createRadialGradient(128, 139, 48, 128, 152, 161);
+    shade.addColorStop(0, '#fefbff'); shade.addColorStop(.74, '#f2e4d9'); shade.addColorStop(1, '#ad90a2');
+    x.fillStyle = shade; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = '#7459812d';
+    for (let y = 0; y < 8; y++) for (let j = 0; j < 8; j++) {
+      x.beginPath(); x.arc(j * 34 + y % 2 * 17, y * 34, 3.72, 0, Math.PI * 2); x.fill();
+    }
+  });
+  const backs = [0x98eaff, 0xffbbce, 0xb4ef96, 0xffe68a, 0xd7beff, 0xffbe84]
+    .map(color => new THREE.Color(color).multiplyScalar(1.18));
   const shelf = new THREE.Group(), cabinet = new THREE.Group();
   group.add(shelf); shelf.add(cabinet);
   const slots: THREE.Mesh[] = [];
-  const panel = geo.box(CW - .16, CH - .16, .06, .025);
+  // At cabinet scale the shadows under all 22 toys fit in one draw. Restore
+  // each model's original shadow casters when it comes onto the turntable.
+  const contact = blob(.716);
+  const contacts = new THREE.InstancedMesh(contact.geometry, contact.material, 22);
+  shelf.add(contacts);
   const catchTap = new THREE.MeshBasicMaterial({ visible: false });
   const hit = new THREE.PlaneGeometry(CW, CH);
-  let columns = 0;
+  const panels = new THREE.InstancedMesh(hit, new THREE.MeshStandardMaterial({ map: lining, roughness: .92 }), 24);
+  const panelAt = new THREE.Matrix4();
+  panels.receiveShadow = true;
+  shelf.add(panels);
+  let columns: 4 | 6 | 8 = 4;
   // Reuse the same toys and picking planes when a phone rotates. The cabinet's centre stays fixed.
-  function arrange(cols: number) {
+  function arrange(cols: 4 | 6 | 8) {
     if (columns === cols) return;
     columns = cols;
     const rows = 24 / cols, w = cols * CW, h = rows * CH;
     cabinet.clear();
     shelf.position.y = 4.2 - h/2;
     cabinet.add(part(geo.box(w + .4, h + .4, .2, .08), plastic(0xFFE3A6, { rough: .7 }), 0, h/2, -D/2));
-    for (let r = 0; r <= rows; r++) cabinet.add(part(geo.box(w + .4, .2, D, .08), wood, 0, r * CH));
-    for (let c = 0; c <= cols; c++) cabinet.add(part(geo.box(.2, h, D, .08), wood, -w/2 + c * CW, h/2));
-    const backs = [0x98eaff, 0xffbbce, 0xb4ef96, 0xffdf73, 0xd7beff, 0xffbe84];
+    for (let r = 0; r <= rows; r++) {
+      const outer = r === 0 || r === rows;
+      cabinet.add(part(geo.box(w + (outer ? .633 : .319), outer ? .292 : .2, D + (outer ? .112 : 0), .073), wood, 0, r * CH));
+    }
+    for (let c = 0; c <= cols; c++) {
+      cabinet.add(part(geo.box(h, .217, D - .042, .077), wood, -w/2 + c * CW, h/2).rotateZ(Math.PI/2));
+    }
+    detail(cabinet, 'cubby-' + cols, p => {
+      for (const s of [-1, 1]) {
+        const y = s > 0 ? h : 0;
+        p.add(part(geo.box(w + .279, .102, D, .036), plastic(0xbf5c30), 0, y + s * .161));
+        for (const side of [-1, 1]) {
+          p.add(part(geo.ball(16), plastic(0x099792), side * (w / 2 - .281), y + s * .182, -.036, .312, .184, .352));
+        }
+      }
+      for (let r = 0; r <= rows; r++) for (let col = 0; col <= cols; col++) {
+        const outer = r === 0 || r === rows;
+        screw(p, col * CW - w / 2, r * CH, outer ? .961 : .905, outer ? .094 : .067);
+      }
+    });
     let i = 0;
     for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
       const x = -w/2 + (col+.5)*CW, y = (rows-row-.5)*CH;
-      cabinet.add(part(panel,felt(backs[(row+col)%backs.length]),x,y,-D/2+.14));
+      panels.setMatrixAt(row*cols+col, panelAt.makeTranslation(x,y,-D/2+.17));
+      panels.setColorAt(row*cols+col, backs[(row+col)%backs.length]);
       if (row === rows-1 && (col === 0 || col === cols-1)) {
         cabinet.add(part(starGeo(),plastic(P.cream),x,y,-D/2+.3,.66));
         continue;
@@ -241,26 +367,45 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
       const target = slots[i++] ?? new THREE.Mesh(hit,catchTap);
       if (!target.parent) { shelf.add(target); slots.push(target); }
       target.position.set(x,y,D/2);
+      contact.position.set(x,y - CH/2 + (row === rows-1 ? .154 : .111), .143);
+      contact.updateMatrix();
+      contacts.setMatrixAt(i - 1, contact.matrix);
       const toy = toys.get(target.userData.pick);
       if (toy) {
-        toy.home.set(x, y - CH/2 + .12, .16);
+        toy.home.set(x, y - CH/2 + .12, cols === 8 ? .31 : .16);
         toy.lock.position.copy(toy.home).add(new THREE.Vector3(.7,1.43,.56));
         if (toy.ctl.root.parent === shelf) toy.ctl.root.position.copy(toy.home);
       }
     }
+    contacts.instanceMatrix.needsUpdate = true;
+    contacts.computeBoundingSphere();
+    panels.instanceMatrix.needsUpdate = true;
+    panels.instanceColor!.needsUpdate = true;
+    panels.computeBoundingSphere();
   }
 
   const stand = new THREE.Group(); group.add(stand);
   stand.position.y = 2.1;
   stand.add(part(geo.cyl(3,2.96,.36,72),plastic(P.red),0,-.19),
     part(geo.cyl(2.88,2.89,.08,72),felt(0x83edc9)),
-    part(geo.ring(2.92,.13,72),plastic(P.sun)).rotateX(Math.PI/2));
+    part(geo.ring(2.92,.13,72),plastic(P.sun)).rotateX(Math.PI/2),
+    part(geo.ring(2.88,.128,72),wood,0,-.365).rotateX(Math.PI/2),
+    part(geo.cyl(2.85,2.73,.134,68),plastic(P.ink),0,-.492));
+  detail(stand, 'podium', p => {
+    for (let i = 0; i < 48; i++) {
+      const a = i * Math.PI / 24;
+      p.add(part(geo.ball(8), plastic(P.cream), Math.sin(a) * 2.576, .042, Math.cos(a) * 2.576, .102, .016, .022).rotateY(a));
+      if (!(i % 2)) p.add(part(geo.ball(9), plastic(0xffeed5), Math.sin(a) * 2.994, -.208, Math.cos(a) * 2.994, .076));
+    }
+  });
   const shade = blob(2.1); shade.position.y = .05; stand.add(shade);
   stand.visible = false;
-  const toys = new Map<number, { ctl: ToyCtl; home: THREE.Vector3; fit: number; lock: THREE.Group }>();
+  const toys = new Map<number, { ctl: ToyCtl; home: THREE.Vector3; fit: number; lock: THREE.Group; casters: THREE.Object3D[] }>();
   const wide = new THREE.Vector3(0,4.8,14), close = new THREE.Vector3(0,7.6,11);
   const look = new THREE.Vector3(0,4.2,0);
   let sel: number | null = null;
+  // Show a little of the profile so the bucket, truck bed and tails read at shelf size.
+  const profile: Record<number, number> = { 3: -.48, 5: -.51, 7: -.48, 8: -.49, 9: -.51, 13: .48, 14: .74, 15: -.4, 19: .62 };
   arrange(6);
   const stage: ShelfStage = {
     group, view: { pos: wide, look, fitWidth: 14.4, fitHeight: 9.8 }, spin: false,
@@ -268,7 +413,7 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
       for (const [type, x] of toys) {
         if (sel && sel !== type) continue;
         x.ctl.tick(t, dt);
-        x.ctl.root.rotation.y = sel ? Math.sin(t*1.6)*.26 : Math.sin(t*.6+type)*.26;
+        x.ctl.root.rotation.y = (profile[type] ?? 0) + (sel ? Math.sin(t*1.6)*.22 : Math.sin(t*.6+type)*.2);
       }
     },
     pickables: () => sel ? [stand] : slots,
@@ -278,10 +423,10 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
       for (const [type, x] of toys) x.ctl.look({ hover: Number(id) === type });
       on.hover?.(id == null ? null : Number(id));
     },
-    layout(tall) {
-      arrange(tall ? 4 : 6);
-      stage.view.fitWidth = sel ? 9.5 : tall ? 9.9 : 14.4;
-      stage.view.fitHeight = sel ? 7.4 : tall ? 14 : 9.8;
+    layout(cols) {
+      arrange(cols);
+      stage.view.fitWidth = sel ? 9.5 : cols === 4 ? 9.9 : cols === 8 ? 18.84 : 14.4;
+      stage.view.fitHeight = sel ? 7.4 : cols === 4 ? 14 : cols === 8 ? 7.12 : 9.8;
     },
     set(items) {
       for (const [i,it] of items.entries()) {
@@ -289,14 +434,18 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
         let x = toys.get(it.type);
         if (!x) {
           const ctl = makeToy(it.type); ctl.root.userData.pick = it.type;
-          const home = new THREE.Vector3(slot.position.x,slot.position.y - CH/2 + .12,.16);
+          const casters: THREE.Object3D[] = [];
+          ctl.root.traverse(o => {
+            if (o.castShadow) { casters.push(o); o.castShadow = false; }
+          });
+          const home = new THREE.Vector3(slot.position.x,slot.position.y - CH/2 + .12,columns === 8 ? .31 : .16);
           const fit = Math.min(1.18,1.48/ctl.height);
           ctl.root.position.copy(home); ctl.root.scale.setScalar(fit); shelf.add(ctl.root);
           const lock = new THREE.Group();
           lock.add(part(geo.box(.32,.25,.13,.05),plastic(P.sun)),
             part(geo.ring(.102,.035,16),plastic(P.ink),0,.14));
           lock.position.copy(home).add(new THREE.Vector3(.7,1.43,.56)); shelf.add(lock);
-          x = { ctl, home, fit, lock }; toys.set(it.type, x);
+          x = { ctl, home, fit, lock, casters }; toys.set(it.type, x);
         }
         x.lock.visible = !it.can;
       }
@@ -309,6 +458,7 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
       const prev = sel && toys.get(sel);
       if (prev) {
         shelf.add(prev.ctl.root);
+        for (const mesh of prev.casters) mesh.castShadow = false;
         prev.ctl.root.position.copy(prev.home); prev.ctl.root.scale.setScalar(prev.fit);
       }
       if (!!sel !== !!type) world.resetZoom();
@@ -317,18 +467,19 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
       stage.spin = !!sel;
       shelf.visible = !sel; stand.visible = !!sel;
       stage.view.pos = sel ? close : wide;
-      stage.layout(columns === 4);
+      stage.layout(columns);
       world.aim(stage.view.pos, look);
       const pick = sel && toys.get(sel);
       if (pick) {
         stand.add(pick.ctl.root);
+        for (const mesh of pick.casters) mesh.castShadow = true;
         stand.userData.pick = type;
         pick.ctl.root.position.set(0,.07,0);
         pick.ctl.root.scale.setScalar(Math.min(4.1, 4.55/pick.ctl.height));
         pick.ctl.look({}); pick.ctl.squash(.82);
       }
     },
-    dispose() { for (const { ctl } of toys.values()) ctl.dispose(); },
+    dispose() { contacts.dispose(); panels.dispose(); wood.map?.dispose(); lining.dispose(); for (const { ctl } of toys.values()) ctl.dispose(); },
   };
   return stage;
 }

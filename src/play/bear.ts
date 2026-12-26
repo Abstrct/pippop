@@ -1,9 +1,12 @@
 /* Bear's little theatre. All the props are toys in the room, including the controls.
  * Timelines live on the room's clock, so leaving can never play a late sound. */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { audio } from '../core/audio';
 import { P, blob, ease, felt, geo, heartGeo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { makeToy, type ToyCtl } from '../world/toys';
+import { plume } from './visitors';
+import { detail, turned } from './network-finish';
 import type { Activity, PlayContext, Point, Touch } from './types';
 
 const { sin, cos, PI, abs, max, min } = Math;
@@ -29,10 +32,30 @@ function shade(parent: THREE.Object3D, x: number, radius: number, z = 0) {
   const s = blob(radius); s.position.set(x, .025, z); parent.add(s); return s;
 }
 function smile(parent: THREE.Object3D, x: number, y: number, z: number, r: number) {
-  for (const side of [-1, 1]) parent.add(dot(P.ink, x + side * r * .28, y, z, r * .075, r * .105, r * .05));
+  for (const side of [-1, 1]) {
+    const eye = dot(P.ink, x + side * r * .28, y, z, r * .09, r * .12, r * .065);
+    eye.add(dot(P.white, -.24, .32, .83,.308));
+    parent.add(eye,dot(0xff8f84,x+side*r*.436,y-r*.142,z-.026*r,r*.105,r*.058,r*.055));
+  }
   parent.add(part(geo.smile(), plastic(P.ink), x, y - .16 * r, z, r * .14).rotateZ(PI));
 }
 
+function crescent(parent: THREE.Object3D, x: number, y: number, z:number, size: number) {
+  const moon = group(parent,'',x,y,z), shape = new THREE.Shape();
+  shape.moveTo(.18,.8);
+  shape.bezierCurveTo(-.33,.424,-.221,-.331,.703,-.315);
+  shape.bezierCurveTo(.415,-1.127,-.88,-.836,-.878,.067);
+  shape.bezierCurveTo(-.881,.622,-.329,.994,.18,.8);
+  const shell = new THREE.ExtrudeGeometry(shape,{depth:.131,bevelSegments:4,bevelSize:.064,bevelThickness:.068});
+  moon.add(part(shell,plastic(0xffce28,{glow:.19})),
+    part(geo.smile(),plastic(P.ink),-.489,.224,.2,.114).rotateZ(PI),
+    dot(0xff8674,-.544,-.018,.201,.106,.062,.035),
+    badge('star',P.cream,.51,.284,.117,.529).rotateZ(-.19));
+  moon.scale.setScalar(size);
+  return moon;
+}
+
+type Inlay = [color:number, x:number, y:number, z:number, sx:number, sy?:number, sz?:number, spin?:number];
 class Theatre {
   readonly ctx: PlayContext;
   readonly root: THREE.Group;
@@ -41,6 +64,8 @@ class Theatre {
   readonly lips;
   readonly toys: ToyCtl[] = [];
   readonly glints: THREE.Mesh[];
+  readonly inlays: THREE.InstancedMesh[] = [];
+  readonly eyeCenters;
   readonly base: THREE.Mesh;
   time = 0;
   private idleTime = 0;
@@ -55,6 +80,7 @@ class Theatre {
     this.bear = this.toy(1, 'bear', 2.84);
     this.base = shade(this.root, 0, 1.66);
     this.rig = this.bear.bear!;
+    this.eyeCenters = this.rig.eyes.map(eye=>eye.position.clone());
     this.lips = group(this.rig.head, '', 0, -.125, .418);
     this.lips.add(dot(0x67213c, 0, 0, 0, .072, .058, .017), dot(0xff7397, 0, -.026, .013, .046, .022, .006));
     this.lips.visible = false;
@@ -63,6 +89,17 @@ class Theatre {
       const m = badge(i % 2 ? 'heart' : 'star', i % 2 ? pink : yellow, 0, 0, 0, .2);
       m.visible = false; this.root.add(m); return m;
     });
+  }
+  // Stitches, patchwork and little studs stay one draw per material and parent.
+  inlay(parent: THREE.Object3D, details: Inlay[], shape: THREE.BufferGeometry = geo.ball(8),
+    material: THREE.Material = felt(0xffffff)) {
+    const mesh=new THREE.InstancedMesh(shape,material,details.length);
+    const stamp=new THREE.Object3D(), tint=new THREE.Color();
+    details.forEach(([c,x,y,z,w,h=w,d=w,angle=0],i)=>{
+      stamp.position.set(x,y,z);stamp.scale.set(w,h,d);stamp.rotation.z=angle;
+      stamp.updateMatrix();mesh.setMatrixAt(i,stamp.matrix);mesh.setColorAt(i,tint.setHex(c));
+    });
+    parent.add(mesh); this.inlays.push(mesh); return mesh;
   }
   toy(type: number, key: string, size: number, x = 0, y = 0, z = 0, parent: THREE.Object3D = this.root) {
     const toy = makeToy(type, { poseable: key === 'bear' });
@@ -95,8 +132,8 @@ class Theatre {
     head.rotation.y = head.rotation.y * .35 + this.look.x * .31;
     head.rotation.x -= this.look.y * .21;
     eyes.forEach((eye, i) => {
-      eye.position.x = (i ? 1 : -1) * .15444 + this.look.x * .022;
-      eye.position.y = .066 + this.look.y * .018;
+      eye.position.x = this.eyeCenters[i].x + this.look.x * .022;
+      eye.position.y = this.eyeCenters[i].y + this.look.y * .018;
     });
     if (this.sparkle < 1) {
       this.sparkle = min(1, this.sparkle + dt * 1.32);
@@ -127,7 +164,11 @@ export function bear(ctx: PlayContext): Activity {
     move(p) { a.aim(p); play.move?.(p); },
     hover(p) { a.aim(p); play.hover?.(p); },
     tick(t, dt) { a.tick(t, dt); play.tick(t, dt); },
-    dispose() { play.dispose?.(); for (const toy of a.toys) toy.dispose(); },
+    dispose() {
+      play.dispose?.();
+      for (const mesh of a.inlays) mesh.dispose();
+      for (const toy of a.toys) toy.dispose();
+    },
   };
 }
 
@@ -141,16 +182,28 @@ function pats(a: Theatre): Activity {
   } catch { /* still playable when storage is disabled */ }
   const welcome = pats > 0;
   const goggles = group(a.rig.head, 'bear', 0, .061, .375);
+  const strap = new THREE.TorusGeometry(.386,.025,8,32,PI*1.56);
+  const band = part(strap, felt(0x164b91),0,0,-.367,1.104,1,2.04);
+  band.rotation.set(PI/2,0,PI*.72);
+  goggles.add(band);
   for (const side of [-1, 1]) {
-    goggles.add(part(geo.ring(.109, .023, 32), plastic(blue), side * .149, 0, 0),
-      part(geo.disc(.105, 24), plastic(0x36dfff, { opacity: .19 }), side * .149, 0, .006),
-      dot(P.white, side * .149 - .035, .072, .022, .025, .012, .01));
+    const lens=group(goggles,'',side * .149,0,.009);
+    lens.rotation.y=side*.19;
+    lens.add(part(geo.ring(.111,.029,32),plastic(blue)),
+      part(geo.ring(.097,.009,32), plastic(0x75e3ff),0,0,.02),
+      part(geo.disc(.09,24),plastic(0x36dfff,{opacity:.145}),0,0,.026),
+      dot(P.white,-.036,.063,.03,.026,.009,.005).rotateZ(.44));
+    goggles.add(part(geo.capsule(.029,.116),plastic(0x164b91),side*.315,0,-.079).rotateX(PI/2).rotateZ(side*.69),
+      dot(yellow,side*.282,0,-.018,.03,.036,.027));
   }
   goggles.add(part(geo.box(.071, .038, .038), plastic(yellow), 0, .01, 0));
   const buttons = [-1, 1].map(side => {
     const b = group(a.root, side === 1 ? 'turn' : 'pat', side * 2.89, .87, .3);
     shade(a.root, side * 2.89, .94, .3);
-    b.add(dot(P.cream, 0, 0, 0, .88, .88, .42), dot(side === 1 ? blue : pink, 0, 0, .17, .76, .76, .39));
+    b.add(dot(P.cream,0,0,0,.91,.91,.409),
+      part(geo.ring(.716,.073,48),plastic(side>0?0x1050b8:0xbd1858),0,0,.264),
+      dot(side===1?blue:pink,0,0,.23,.721,.721,.352));
+    a.inlay(b,Array.from({length:18},(_,i)=>[P.sun,.818*cos(i*PI/9),.818*sin(i*PI/9),.177,.032]),geo.ball(10),plastic(0xffffff));
     if (side < 0) b.add(badge('heart', P.white, 0, .04, .59, .77));
     else {
       b.add(part(new THREE.TorusGeometry(.323, .078, 10, 30, 4.9), plastic(P.white), 0, 0, .555).rotateZ(.42));
@@ -205,19 +258,35 @@ function pats(a: Theatre): Activity {
 
 function peekaboo(a: Theatre): Activity {
   const blanket = group(a.root, 'blanket', 0, .01, 1.42);
-  blanket.add(part(geo.box(6.4, 3.94, .25, .12), felt(0x6c52d5), 0, 2.04));
-  for (let i = -5; i <= 5; i++) {
-    const x = i * .56;
-    blanket.add(part(geo.box(.24, 3.81, .08, .04), felt(0x8b71f1), x, 2, .102));
-    for (const y of [1.12, 2.77]) {
-      if (abs(i) < 2) continue;
-      blanket.add(badge((i + (y > 2 ? 1 : 0)) % 2 ? 'star' : 'heart', i % 2 ? 0xffdfa4 : 0xffaac9, x, y, .17, .29));
+  blanket.add(part(geo.box(6.4,3.98,.27,.13),felt(0x7554c3),0,2));
+  const stars:Inlay[]=[],hearts:Inlay[]=[],patches:Inlay[]=[],stitches:Inlay[]=[];
+  for(let i=-2;i<=2;i++)for(let j=0;j<3;j++){
+    const x=i*1.242,y=.701+1.265*j;
+    const color=[0x6b51cc,0x9584f8,0x8761e9,0x7a77ec][(i+2+j*3)%4];
+    patches.push([color,x,y,.097,1]);
+    if(i && (j!==1 || abs(i)>1)) {
+      const star=(j+i)%2;
+      (star?stars:hearts).push([star?0xffdb7a:0xffa5de,x,y,.305,.548,.548,.302,.16*i]);
+    }
+    for(let k=0;k<5;k++){
+      if(j<2) stitches.push([0xc7b9ff,x-.48+k*.24,y+.549,.247,.072,.017,.023]);
+      if(i<2) stitches.push([0xc7b9ff,x+.534,y-.48+k*.24,.254,.017,.072,.023]);
     }
   }
+  a.inlay(blanket,patches,new RoundedBoxGeometry(1.241,1.266,.354,2,.171));
+  a.inlay(blanket,stitches);
+  const badges=[a.inlay(blanket,stars,starGeo()),a.inlay(blanket,hearts,heartGeo())];
+  const embroidery=group(blanket,'',0,1.876,.294);
+  crescent(embroidery,-.098,.074,0,.932);
+  const fluff:Inlay[]=[];
+  for(let i=0;i<5;i++)fluff.push([i===0||i===4?0xcbefff:P.cream,(i-2)*.327+.27,-.576,.242,
+    .316,.371-.099*abs(i-2),.125]);
+  a.inlay(embroidery,fluff,geo.ball(14));
+  for(const side of [-1,1])blanket.add(part(geo.capsule(.082,3.84),felt(0xf9a0df),side*3.115,2,.147));
   const hem = group(a.root, 'blanket', 0, 4, 1.44);
   hem.add(part(geo.box(6.59, .36, .49, .17), plastic(0xff8fc1)));
-  for (let i = -6; i <= 6; i++) hem.add(dot(P.cream, i * .495, -.21, .16, .275, .224, .116));
-  const tab = group(hem, '', 0, -.47, .33);
+  a.inlay(hem,Array.from({length:13},(_,i)=>[P.cream,(i-6)*.495,-.21,.241,.275,.224,.116]),geo.ball(16));
+  const tab = group(hem, '', 0, -.47, .454);
   tab.add(dot(P.white, 0, 0, 0, .61, .61, .17), dot(pink, 0, 0, .08, .51, .51, .19));
   for (const s of [-1, 1]) tab.add(part(geo.capsule(.057, .282), plastic(P.white), s * .125, 0, .29).rotateZ(s * -.85));
   const guest = a.toy(1, 'pal', 2.43, 1.36, 0, -.42); guest.root.visible = false;
@@ -249,8 +318,12 @@ function peekaboo(a: Theatre): Activity {
       a.bear.root.position.set(together ? -1.29 : 0, 0, -.45);
       a.base.position.x = a.bear.root.position.x;
       const h = 1.04 + 3.38 * cover + .12 * wiggle * cover;
+      // Fold the appliqué behind the hem as the quilt bunches at Bear's feet.
+      embroidery.scale.setScalar(clamp((cover-.22)*2.4,.001,1));
+      for(const badge of badges) badge.visible=cover>.28;
       blanket.scale.y = h / 4; hem.position.y = h; tab.rotation.z = (1 - cover) * PI;
       blanket.rotation.z = hem.rotation.z = .025 * wiggle * cover;
+      hem.position.x=-sin(hem.rotation.z)*h;
       if (together) {
         const turn = pulse((until - t) / 2.45);
         guest.root.rotation.y = -.88 * turn;
@@ -268,22 +341,36 @@ function bedtime(a: Theatre): Activity {
   const sun = a.toy(22, 'sun', 1.54, 2.63, 2.78, -1.33);
   a.bear.root.scale.setScalar(2.25); a.bear.root.position.y = .48;
   const friends = [a.bear, duck, pig, sun];
-  const moon = group(a.root, 'moon', -2.8, 4.38, -.78);
-  moon.add(part(new THREE.TorusGeometry(.58, .23, 14, 28, PI * 1.26), plastic(0xffd43c, { glow: .34 })).rotateZ(1.48));
-  moon.add(badge('star', P.white, .09, .16, .14, .41));
+  const moon=crescent(a.root,-2.76,4.38,-.78,1.075);
+  moon.userData.pick='moon';
   const stars = Array.from({ length: 11 }, (_, i) => {
     const m = badge('star', i % 2 ? P.sun : P.white, i * .74 - 3.7, 4.5 + .88 * sin(i * 2.11), -1.9, .32);
     a.root.add(m); return m;
   });
   const pillows = [pink, blue, jade];
+  const cushion = new RoundedBoxGeometry(2.21,.56,1.94,4,.275);
+  const p = cushion.getAttribute('position');
+  for(let j=0;j<p.count;j++) {
+    const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
+    const dimples=.24*Math.pow(abs(x*z),2);
+    p.setY(j,y*(1-dimples)-.065*(1-min(1,x*x+z*z)));
+    p.setZ(j,z*(1+.054*x*x));
+  }
+  cushion.computeVertexNormals();
   for (const [i, toy] of friends.entries()) {
     const { x, z } = toy.root.position;
     if (i === 3) {
-      for (let j = -1; j <= 1; j++) a.root.add(dot(P.cream, x + j * .54, 2.72, z, .62, .26 - .07 * abs(j), .62));
+      a.inlay(a.root,Array.from({length:5},(_,j)=>[P.white,x+(j-2)*.443,2.72,z+.18,.479,.46-.119*abs(j-2),.55]),geo.ball(16));
     } else {
       const pillow = group(a.root, toy.root.userData.pick, x, .29, z);
-      pillow.add(part(geo.box(2.16, .48, 1.93, .22), plastic(pillows[i])),
-        part(geo.box(2.18, .087, 1.95, .04), plastic(P.cream)));
+      pillow.add(part(cushion,felt(pillows[i])));
+      const seam=new THREE.CatmullRomCurve3([v(-1.06,0,-.93),v(-1.126,0,0),v(-1.06,0,.93),
+        v(-.74,0,1.02),v(0,0,.998),v(.74,0,1.02),v(1.06,0,.93),v(1.126,0,0),v(1.06,0,-.93),
+        v(.74,0,-1.02),v(0,0,-.972),v(-.74,0,-1.02)],true);
+      pillow.add(part(new THREE.TubeGeometry(seam,56,.035,6,true),felt(P.cream)));
+      a.inlay(pillow,Array.from({length:11},(_,j)=>{
+        const x=(j-5)*.166;return [P.cream,x,.125,.951+.043*x*x,.056,.017,.035];
+      }));
       shade(a.root, x, 1.62, z);
     }
   }
@@ -334,18 +421,20 @@ function bedtime(a: Theatre): Activity {
 
 function tickle(a: Theatre): Activity {
   const feather = group(a.root, 'feather', 2.63, 1.67, 1.28);
-  feather.add(part(geo.capsule(.072, 2.05), plastic(yellow)),
-    dot(0x42e0d9, 0, .58, -.021, .46, .94, .129));
-  for (let i = 0; i < 5; i++) for (const side of [-1, 1]) {
-    feather.add(dot(i % 2 ? jade : 0x45eadd, side * .226, .01 + i * .234, 0, .176, .437, .099).rotateZ(-side * .76));
-  }
+  plume(feather);
+  feather.add(part(geo.capsule(.127,.386),plastic(0xffac14),-.019,-.955,.076),
+    part(geo.ring(.123,.037,20),plastic(P.cream),-.019,-.854,.075).rotateX(PI/2));
   const tears = [-1, 1].map(s => {
     const bead = dot(0x57dffe, .223 * s, .025, .325, .032, .053, .031);
     a.rig.head.add(bead); return bead;
   });
+  const meter=group(a.root,'',-2.87,0,.151);
+  meter.add(part(geo.box(.924,3.335,.307,.139),plastic(0xffad45),0,1.925),
+    part(geo.box(.856,3.241,.178,.088),plastic(0xff83ae),0,1.925,.107),
+    part(geo.cyl(.533,.653,.27,30),plastic(yellow),0,.157));
   const giggles = Array.from({ length: 4 }, (_, i) => {
     const m = badge('heart', P.cream, -2.87, .78 + i * .77, .38, .55);
-    a.root.add(m); return m;
+    a.root.add(m,badge('heart',0xb82861,-2.87,.78+i*.77,.354,.634)); return m;
   });
   let laughs = 0, last = -10, fell = -10, drag = false;
   function laugh() {
@@ -399,7 +488,9 @@ function follow(a: Theatre): Activity {
   const pairs = friends.map(c => c.eyes.map(e => e.position.clone()));
   for (const x of [-2.66, 2.66]) shade(a.root, x, 1.39, -.34);
   const star = group(a.root, 'star', 0, 4.39, 1.33);
-  star.add(badge('star', yellow, 0, 0, 0, .95)); smile(star, 0, .038, .154, .46);
+  star.add(badge('star',0xf98413,0,0,0,1.14),badge('star',P.sun,0,0,.068,1.044));
+  smile(star,0,.042,.213,.542);
+  star.add(dot(P.cream,-.127,.189,.211,.053,.026,.014).rotateZ(.46));
   const path = [pink, yellow, jade, blue, P.plum].map((c, i) => {
     const dot = badge('star', c, 0, 4.39, 1.29, .26 - .028 * i);
     a.root.add(dot); return dot;
@@ -445,12 +536,21 @@ function follow(a: Theatre): Activity {
 
 function sneeze(a: Theatre): Activity {
   const bug = group(a.root, 'flutter', -2.8, 3.76, .61);
-  bug.add(dot(P.ink, 0, 0, .047, .091, .32, .09), dot(P.plum, 0, .24, .047, .146));
+  bug.add(dot(P.ink,0,-.092,.085,.131,.345,.106),dot(0xffb03e,0,.171,.161,.205,.198,.165));
+  smile(bug,0,.206,.318,.232);
+  for(const y of [-.099,-.224])bug.add(dot(P.sun,0,y,.191,.112,.03,.027));
   const wings = [-1, 1].map(s => {
     const wing = group(bug, '');
-    wing.add(dot(0xff4789, s * .31, .186, 0, .29, .42, .094).rotateZ(-s * .65),
-      dot(0x9b65ff, s * .28, -.206, .011, .24, .253, .071),
-      dot(P.sun, s * .401, .289, .084, .129), dot(P.cream, s * .309, -.242, .082, .071));
+    detail(wing, 'flutter:'+s, g=>{
+      g.add(dot(0xc32564,s*.366,.196,0,.343,.492,.135).rotateZ(-s*.75),
+        dot(0xff5697,s*.365,.196,.041,.307,.447,.119).rotateZ(-s*.75),
+        dot(0x7544ce,s*.321,-.243,-.033,.283,.304,.107),
+        dot(0xa76dfb,s*.327,-.249,.018,.247,.263,.098),
+        dot(P.sun,s*.442,.319,.157,.157,.164,.047),
+        dot(P.cream,s*.327,-.273,.119,.094,.095,.03),
+        dot(P.cream,s*.594,.113,.121,.048),
+        dot(P.cream,s*.473,-.007,.121,.037));
+    });
     bug.add(part(geo.capsule(.02, .22), plastic(P.ink), .093 * s, .425, .063).rotateZ(-s * .54),
       dot(P.sun, .166 * s, .543, .06, .056));
     return wing;
@@ -506,7 +606,8 @@ function sneeze(a: Theatre): Activity {
         if (!still) { bug.position.x += .52 * sin(t * 2.4); bug.position.y += .5 * sin(t * 3); }
         a.aim(bug.position);
       }
-      bug.scale.setScalar(inhale ? .52 : .93);
+      const approaching=clamp(age/.49)*(1-clamp((age-2.59)/.254));
+      bug.scale.setScalar(1.15-.61*approaching);
       wings.forEach((w, i) => { w.rotation.y = (i ? 1 : -1) * (.34 + (still ? 0 : .54 * sin(t * (inhale ? 6 : 19)))); });
     },
     hint: () => [{ x: bug.position.x, y: bug.position.y }, { x: 0, y: 2.78 }],
@@ -521,15 +622,23 @@ function pals(a: Theatre): Activity {
   const truck = a.toy(9, 'ride', 1.9, 0, 0, 1.19, ride);
   const duck = a.toy(11, 'ride', 1.4, 0, 1.12, 1.19, ride);
   const underTruck = shade(ride, 0, 1.65, 1.19);
-  const kite = a.toy(6, 'fly', 1.38, 3, 3.6, 0, fly);
-  const string = part(geo.cyl(.018, .018, 1, 8), felt(P.cream)); fly.add(string);
+  const road=group(ride,'',0,.018,1.19);
+  road.add(part(geo.capsule(.74,5.345),felt(0x6b86d7),0,0,0,1,1,.02).rotateX(PI/2).rotateZ(PI/2));
+  a.inlay(road,Array.from({length:11},(_,i)=>[P.cream,.556*(i-5),.03,0,.173,.012,.055]));
+  const kite = a.toy(6, 'fly', 1.72, 3, 3.6, 0, fly);
+  const string = part(geo.cyl(.026, .026, 1, 8), felt(0xff6d41)); fly.add(string);
+  const spool=group(fly,'');
+  spool.add(part(geo.cyl(.132,.132,.26,16),plastic(P.red)));
+  for(const side of [-1,1]) spool.add(part(geo.cyl(.179,.179,.072,20),plastic(P.sun),0,.12*side));
+  spool.rotation.z=.52;
   const paw = v(), end = v(), axis = v(0, 1, 0), delta = v();
   const digger = a.toy(14, 'dig', 2, -1.68, 0, 1.29, dig);
   digger.root.rotation.y = 1.12; shade(dig, -1.68, 1.45, 1.29);
   const piggy = a.toy(18, 'dig', 1.87, 1.26, 0, 1.43, dig);
   shade(dig, 1.26, 1.41, 1.43);
   const pebbles = Array.from({ length: 9 }, (_, i) => {
-    const m = dot(i % 2 ? 0xc87948 : 0xe49e5c, 0, 0, 0, .4);
+    const m = part(geo.box(.94,.89,.94,.224),plastic([0xffbb33,0xff8349,0xffda65][i%3]));
+    m.add(badge('star',P.cream,0,0,.482,.495));
     dig.add(m); return m;
   });
   const cast = [[truck, duck], [kite], [digger, piggy]];
@@ -571,6 +680,7 @@ function pals(a: Theatre): Activity {
         const catchIt = ease.inOut(clamp(age / 1.98));
         a.paws(.73, 1.58 + .59 * catchIt);
         a.rig.right.localToWorld(paw.set(0, -.21, .1)); a.root.worldToLocal(paw);
+        spool.position.copy(paw);spool.position.z+=.16;
         kite.root.position.set(3.33 - 2.1 * catchIt + (still ? 0 : .39 * sin(t * 3)), 3.3 - .36 * catchIt + (still ? 0 : .41 * sin(t * 2.24)), -.4);
         end.copy(kite.root.position); end.y += .51;
         delta.subVectors(end, paw);
@@ -585,8 +695,10 @@ function pals(a: Theatre): Activity {
           const u = clamp(bury * 3.5 - i * .31), h = Math.floor(i / 3);
           const scatter = ease.out(clamp((age - 3.52) / 1.12));
           const side = i % 3 - 1;
-          m.position.set(-.64 + (1.96 + side * .6) * u + (side || 1) * scatter, .77 + (h * .37 - .56) * u + pulse(u) * .67 + leap * .56, 1.72 + .34 * u);
-          m.scale.setScalar(max(.001, .419 * (1 - scatter) * clamp(u * 4)));
+          m.position.set(-.64+(1.85+side*.473)*u+(side||1)*scatter,
+            .77+(h*.474-.526)*u+pulse(u)*.67+leap*.56,1.72+.57*u);
+          m.rotation.set(0,.037*side,still?0:PI*(u-1)+scatter*2);
+          m.scale.setScalar(max(.001,.495*(1-scatter)*clamp(u*4)));
         });
         a.rig.head.rotation.y = .24;
       }
@@ -603,22 +715,36 @@ function pals(a: Theatre): Activity {
 function pocket(a: Theatre): Activity {
   a.bear.root.scale.setScalar(2.88); a.bear.root.position.z = -.64;
   const pouch = group(a.root, 'pocket', 0, .85, .61);
-  pouch.add(part(geo.box(1.87, 1.15, .46, .224), plastic(blue)));
-  pouch.add(part(geo.box(2, .27, .55, .12), plastic(0x4dceff), 0, .53));
-  pouch.add(badge('heart', pink, 0, -.02, .304, .58));
+  const cut = new THREE.Shape();
+  cut.moveTo(-.874,.515);cut.lineTo(.874,.515);cut.lineTo(.787,-.335);
+  cut.quadraticCurveTo(.767,-.456,0,-.652);
+  cut.quadraticCurveTo(-.767,-.456,-.787,-.335);cut.closePath();
+  pouch.add(part(new THREE.ExtrudeGeometry(cut,{depth:.224,bevelSize:.081,bevelThickness:.094,bevelSegments:4}),felt(0x1762d5),0,0,-.077),
+    part(geo.box(2,.258,.55,.12),felt(0x3fd0ff),0,.53),
+    dot(0x19408e,0,.646,0,.811,.052,.134),
+    badge('heart',P.cream,0,-.046,.264,.633),badge('heart',pink,0,-.054,.307,.54));
+  const thread:Inlay[]=[];
   for (const side of [-1, 1]) {
-    pouch.add(dot(P.sun, side * .74, .55, .285, .09));
-    for (let i = 0; i < 4; i++) pouch.add(dot(P.white, side * .75, .25 - i * .168, .234, .018, .049, .017));
+    pouch.add(dot(P.sun,side*.74,.55,.285,.105,.105,.055),
+      part(geo.ring(.076,.015,16),plastic(P.peach),side*.74,.55,.312));
+    for (let i=0;i<5;i++) {
+      thread.push([P.cream,(.733-.012*i)*side,.315-i*.151,.244,.016,.05,.017,-.09*side],
+        [P.cream,(.61-i*.132)*side,-.36-.041*i,.244,.047,.016,.018,.299*side]);
+    }
   }
+  a.inlay(pouch,thread);
   const presents = Array.from({ length: 6 }, () => group(a.root, 'prize'));
   const [sock, spoon, bear, duck, fruit, star] = presents;
   sock.add(part(geo.capsule(.26, .62), plastic(0xff418a), 0, .12),
     part(geo.capsule(.243, .41), plastic(0xff418a), .21, -.24).rotateZ(PI / 2),
     part(geo.cyl(.319, .319, .24), plastic(P.cream), 0, .55),
     dot(yellow, .51, -.24, .01, .211, .24, .23), badge('heart', P.white, 0, .09, .264, .25));
-  spoon.add(part(geo.capsule(.108, .79), plastic(jade), 0, -.19),
-    dot(0xd0f5ff, 0, .46, 0, .32, .41, .109));
-  smile(spoon, 0, .54, .117, .42);
+  sock.add(part(geo.ring(.319,.036,24),plastic(P.pink),0,.58).rotateX(PI/2));
+  const bowl=turned(0xc9eaff,[[0,-.112],[.171,-.079],[.28,-.013],[.324,.072],[.304,.104],[.267,.081],[.192,.003],[0,-.047]]);
+  bowl.rotation.x=PI/2;bowl.scale.z=1.28;bowl.position.y=.46;
+  spoon.add(part(geo.capsule(.108,.79),plastic(jade),0,-.234),
+    part(geo.ring(.109,.035,20),plastic(yellow),0,-.011).rotateX(PI/2),bowl);
+  smile(spoon,0,.494,-.013,.42);
   a.toy(1, 'prize', .99, 0, -.67, 0, bear);
   a.toy(11, 'prize', 1.42, 0, -.58, 0, duck);
   fruit.add(dot(0xff294c, 0, -.014, 0, .51, .55, .47),
@@ -668,11 +794,19 @@ function pocket(a: Theatre): Activity {
 
 function hats(a: Theatre): Activity {
   a.bear.root.scale.setScalar(1.93); a.rig.crown.visible = false;
+  // Turned uprights make the shelves read as a pair of toy stands.
+  detail(a.root, 'hat-stand', g=>{
+    for(const d of [-1,1]) {
+      const x=d*3.444;
+      g.add(part(geo.cyl(.092,.127,3.99,18),plastic(0xf9ad49),x,2,-.51),
+        dot(P.sun,x,4.02,-.51,.168),dot(0x1880d7,d*2.85,.169,0,.731,.168,.676));
+    }
+  });
   const slots = Array.from({ length: 6 }, (_, i) => {
     const x = i < 3 ? -2.85 : 2.85, y = .42 + (i % 3) * 1.57;
     const peg = group(a.root, 'slot' + i, x, y, 0);
-    peg.add(part(geo.cyl(.897, .826, .16, 32), plastic([pink, blue, jade, yellow, P.plum, P.peach][i]), 0, -.1));
-    peg.add(part(geo.cyl(.86, .86, .09, 32), plastic(P.cream)));
+    peg.add(turned([pink,blue,jade,yellow,P.plum,P.peach][i],[[0,-.224],[.763,-.224],[.863,-.191],[.894,-.144],[.894,-.069],[.857,-.031],[0,-.031]],28));
+    peg.add(part(geo.cyl(.833,.849,.089,28),plastic(P.cream)));
     return peg.position;
   });
   const rack = [2, 15, 8, 11, 22, 18, 12, 20, 6, 5, 3, 9, 1, 4, 10, 13, 7, 19, 14, 16, 17, 21];
@@ -685,8 +819,9 @@ function hats(a: Theatre): Activity {
   let cursor = 6;
   const stack: number[] = [];
   const button = group(a.root, 'shuffle', 0, .33, 1.79);
-  button.add(part(geo.box(1.85, .59, .61, .23), plastic(P.cream)));
-  for (let i = -1; i <= 1; i++) button.add(dot([pink, blue, jade][i + 1], i * .42, .08, .296, .141));
+  button.add(part(geo.box(1.977,.61,.61,.23),plastic(0xffae28)),
+    part(geo.box(1.816,.497,.279,.129),plastic(P.cream),0,.024,.212));
+  for (let i = -1; i <= 1; i++) button.add(dot([pink,blue,jade][i+1],i*.475,.05,.359,.151,.151,.068));
   let drag: { pointer: number; id: number; moved: boolean } | null = null;
   let falling = -10, dropAt = -10, dropped = -1;
   const debris: { pos: THREE.Vector3; vel: THREE.Vector3 }[] = [];
@@ -780,6 +915,8 @@ function hats(a: Theatre): Activity {
 function echo(a: Theatre): Activity {
   const drum = group(a.bear.body, 'belly', 0, .368, .339);
   drum.add(dot(0xff8d10, 0, 0, 0, .291, .264, .059), dot(P.cream, 0, 0, .024, .256, .235, .068));
+  drum.add(part(geo.ring(.254,.014,40),plastic(yellow),0,0,.046,1,.927,1));
+  a.inlay(drum,Array.from({length:20},(_,i)=>[P.peach,.219*cos(i*PI/10),.199*sin(i*PI/10),.061,.006,.018,.006,i*PI/10]));
   const stamp = badge('star', pink, 0, 0, .105, .295); drum.add(stamp);
   const lights = Array.from({ length: 8 }, (_, i) => {
     const x = (i - 3.5) * .79;
@@ -788,10 +925,26 @@ function echo(a: Theatre): Activity {
   });
   const pads = [-1, 1].map(side => {
     const drum = group(a.root, side > 0 ? 'right' : 'left', side * 2.78, .58, -.57);
-    drum.add(part(geo.cyl(.81, .69, .92), plastic(side > 0 ? blue : pink)));
-    drum.add(part(geo.cyl(.845, .845, .16), plastic(yellow), 0, .4));
-    drum.add(part(geo.cyl(.75, .76, .12), plastic(P.cream), 0, .49));
-    drum.add(badge('star', P.cream, 0, -.04, .767, .49));
+    drum.add(part(geo.cyl(.79,.79,.884),plastic(side>0?blue:pink)));
+    for(const sign of [-1,1]) {
+      drum.add(part(geo.ring(.766,.086,38),plastic(yellow),0,sign*.423).rotateX(PI/2));
+    }
+    drum.add(part(geo.cyl(.756,.756,.108),felt(P.cream),0,.422));
+    drum.add(badge('star',P.cream,0,0,.806,.49));
+    detail(drum, 'echo-lacing', g=>{
+      for(let i=0;i<11;i++) {
+        const angle=(i+1)*PI/6;
+        const s=i%2 ? -1:1;
+        const pos=v(.803*sin(angle),.349*s,.803*cos(angle));
+        g.add(dot(0xffcb48,pos.x,pos.y,pos.z,.081));
+        if(i===10)continue;
+        const end=v(.803*sin(angle+PI/6),-.349*s,.803*cos(angle+PI/6));
+        const wire=part(geo.cyl(.027,.027,pos.distanceTo(end),8),plastic(P.cream));
+        wire.position.lerpVectors(pos,end,.5);
+        wire.quaternion.setFromUnitVectors(v(0,1,0),end.sub(pos).normalize());
+        g.add(wire);
+      }
+    });
     shade(a.root, side * 2.78, 1.06, -.57);
     return drum;
   });

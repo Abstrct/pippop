@@ -1,8 +1,9 @@
 /* Every symbol in the toy box: chunky filled shapes with an ink outline, drawn on a 24 grid.
- * A symbol is a list of [fill, path] layers; 'none' fill is an ink line. */
+ * A symbol is a list of [fill, path, optional ink weight] layers; 'none' fill is an ink line. */
 import { C } from '../lore';
+import { toyIcons } from './toy-icons';
 
-type Layer = [string, string];
+export type Layer = [fill: string, d: string, weight?: number];
 const I: Record<string, Layer[]> = {
   /* playroom */
   blanket: [
@@ -11,8 +12,8 @@ const I: Record<string, Layer[]> = {
     ['none', 'M7.5 20v-4m9 4v-4'], [C.sun, 'M12 17q-7-5-3-7 2-1 3 1 1-2 3-1 4 2-3 7z'],
   ],
   feather: [
-    [C.leaf, 'M8 16q-4-1-5-5l4 .4-3-3q2-8 10-5l-1 3 3-1q4 3 3 7l-3 1 2 1q-2 5-8 3z'],
-    [C.sun, 'M9 8l12 12-1 1z'],
+    ['#07C5AA', 'M2 2C8 2 13 4 15 8L15 10L16 9C19 12 19 16 16 18Q12 20 8 16L10 15L7 15C4 12 4 10 3 8L6 9L3 6Z',1.5],
+    ['none','M6 6Q11 13 21 22',2.8], [C.sun,'M4.9 4.5Q11 12 21.5 21.3L20.2 22.5Q10 14 4.9 4.5Z',0],
   ],
   butterfly: [
     ['none', 'M12 9l-2-6m2 6 2-6'],
@@ -148,29 +149,7 @@ const I: Record<string, Layer[]> = {
   find: [[C.sky, 'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14z'], ['none', 'M15 15l6 6'], [C.leaf, 'M6 11c0-2 2-3 4-3s4 1 4 3-2 2-4 2-4 0-4-2z']],
   take: [[C.sun, 'M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z'], ['none', 'M12 22v-6M9 19l3 3 3-3']],
   fill: [[C.white, 'M6 2h12v20H6z'], [C.sun, 'M12 10l1.2 2.5 2.8.4-2 2 .5 2.8-2.5-1.4-2.5 1.4.5-2.8-2-2 2.8-.4z']],
-  /* toys */
-  bear: [[C.brown, 'M4.5 6.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M14.5 6.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M5 13a7 7 0 1 0 14 0 7 7 0 1 0-14 0'], [C.cream, 'M10 15a2 1.5 0 1 0 4 0 2 1.5 0 1 0-4 0'], [C.ink, 'M9 11.5a.8.8 0 1 0 0.1 0M15 11.5a.8.8 0 1 0 0.1 0']],
-  rocket: [[C.white, 'M12 2c4 3 5 8 3 14H9C7 10 8 5 12 2z'], [C.red, 'M9 15l-4 5h5zM15 15l4 5h-5z'], [C.sky, 'M12 7a2 2 0 1 0 0 4 2 2 0 1 0 0-4z']],
-  zoom: [[C.sun, 'M3 14c2-5 8-7 15-6l3 3-3 3c-7 1-13 2-15 0z'], [C.red, 'M3 14l-1 4 5-2z'], [C.sky, 'M13 10a2 2 0 1 0 0.1 0']],
-  saucer: [[C.plum, 'M2 14c0-2 4.5-4 10-4s10 2 10 4-4.5 3-10 3-10-1-10-3z'], [C.sky, 'M8 10a4 4 0 0 1 8 0z'], [C.sun, 'M6 14a1 1 0 1 0 0.1 0M12 15a1 1 0 1 0 0.1 0M18 14a1 1 0 1 0 0.1 0']],
-  plane: [[C.red, 'M2 13l9-2 2-8h2l1 8 6 2v2l-6-1-1 5 2 2h-6l2-2-1-5-10 1z']],
-  kite: [[C.peach, 'M12 2l7 8-7 10-7-10z'], [C.sun, 'M12 2l7 8h-7zM12 20l-7-10h7z'], ['none', 'M12 20c0 2 2 2 3 1']],
-  copter: [[C.blue, 'M6 12a6 5 0 1 0 12 0 6 5 0 1 0-12 0'], ['none', 'M3 5h18M12 5v2M18 12h4M8 20h8M9 17v3M15 17v3'], [C.sky, 'M9 11a3 2 0 0 1 6 0z']],
-  choo: [[C.red, 'M3 8h9v9H3z'], [C.blue, 'M12 11h8v6h-8z'], [C.ink, 'M6 4h3v4H6z'], [C.sun, 'M4 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0']],
-  truck: [[C.sun, 'M2 7h12v9H2z'], [C.red, 'M14 10h5l3 3v3h-8z'], [C.ink, 'M4 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0']],
-  squirt: [[C.leaf, 'M5 13h9v8H5z'], [C.peach, 'M14 15l5-6 1 1-4 7z'], [C.sky, 'M17 5a1 1 0 1 0 0.1 0M21 3a1 1 0 1 0 0.1 0']],
-  duck: [[C.sun, 'M3 14c0 4 4 6 9 6s8-2 8-6c0-2-3-2-5-1 2-2 2-7-3-7-4 0-4 4-3 6-2-1-6-1-6 2z'], [C.peach, 'M9 8h-4l3 2z'], [C.ink, 'M11 8a.8.8 0 1 0 0.1 0']],
-  boat: [[C.red, 'M2 15h20l-3 5H5z'], [C.sun, 'M12 4l6 9h-6z'], ['none', 'M12 3v12']],
-  fish: [[C.peach, 'M3 12c3-5 10-6 14 0-4 6-11 5-14 0z'], [C.sun, 'M17 12l4-4v8z'], [C.ink, 'M8 11a.8.8 0 1 0 0.1 0']],
-  digger: [[C.sun, 'M2 13h11v5H2z'], [C.ink, 'M2 18h11v2H2z'], [C.peach, 'M11 12l5-7 5 4-3 1z']],
-  popper: [[C.sky, 'M5 11a7 6 0 0 1 14 0v2a7 6 0 0 1-14 0z'], [C.red, 'M9 11a1.5 1.5 0 1 0 0.1 0'], [C.sun, 'M13 9a1.5 1.5 0 1 0 0.1 0'], [C.leaf, 'M14 13a1.5 1.5 0 1 0 0.1 0'], ['none', 'M12 4V1M3 21l3-4M21 21l-3-4']],
-  bubble: [[C.sky, 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z'], [C.white, 'M8 8a3 3 0 0 1 3-3v1.5A1.5 1.5 0 0 0 9.5 8z']],
-  rattle: [[C.pink, 'M9 3a5 5 0 1 0 0 10 5 5 0 1 0 0-10z'], [C.sun, 'M12 12l2-2 8 8-2 2z']],
-  piggy: [[C.pink, 'M4 12c0-4 4-6 8-6s8 2 8 6-3 6-8 6-8-2-8-6z'], ['none', 'M20 11h2M10 6l1-3M7 18v3M16 18v3M10 9h4'], [C.ink, 'M8 11a.8.8 0 1 0 0.1 0']],
-  popgun: [[C.blue, 'M3 12h12v5H3z'], [C.red, 'M15 13h5v3h-5z'], [C.sun, 'M5 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0']],
-  pinwheel: [[C.red, 'M12 12V3a5 5 0 0 1 5 5z'], [C.blue, 'M12 12h9a5 5 0 0 1-5 5z'], [C.sun, 'M12 12v9a5 5 0 0 1-5-5z'], [C.leaf, 'M12 12H3a5 5 0 0 1 5-5z']],
-  windmill: [[C.plum, 'M9 22l1.5-10h3L15 22z'], ['none', 'M12 10L6 4M12 10l6-6M12 10l-6 6M12 10l6 6']],
-  sun: [[C.sun, 'M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z'], ['none', 'M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2']],
+  ...toyIcons,
 };
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -180,11 +159,11 @@ export function icon(name: string, size = 24, label?: string): SVGSVGElement {
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.classList.add('ic');
   if (label) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label); } else svg.setAttribute('aria-hidden', 'true');
-  for (const [fill, d] of I[name] || I.oops) {
+  for (const [fill, d, weight = 1.5] of I[name] || I.oops) {
     const p = document.createElementNS(NS, 'path');
     p.setAttribute('d', d);
     p.setAttribute('fill', fill === 'none' ? 'none' : fill);
-    p.setAttribute('stroke', C.ink); p.setAttribute('stroke-width', '1.5');
+    p.setAttribute('stroke', C.ink); p.setAttribute('stroke-width', String(weight));
     p.setAttribute('stroke-linejoin', 'round'); p.setAttribute('stroke-linecap', 'round');
     svg.append(p);
   }
@@ -193,6 +172,6 @@ export function icon(name: string, size = 24, label?: string): SVGSVGElement {
 export const hasIcon = (n: string) => n in I;
 /** An icon as an SVG string (for canvas textures in the 3D world). */
 export function iconSvg(name: string, size = 128): string {
-  const paths = (I[name] || I.oops).map(([fill, d]) => `<path d="${d}" fill="${fill}" stroke="${C.ink}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
+  const paths = (I[name] || I.oops).map(([fill, d, weight = 1.5]) => `<path d="${d}" fill="${fill}" stroke="${C.ink}" stroke-width="${weight}" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
   return `<svg xmlns="${NS}" width="${size}" height="${size}" viewBox="0 0 24 24">${paths}</svg>`;
 }

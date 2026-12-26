@@ -720,3 +720,43 @@ body[data-room="hi"]:has(.hello[data-step="start"]) .play-launch, body[data-room
   .top-l { flex: 1; }
   .top .brand img { width: 26vw; }
 }
+
+/* Keep the fingertip on the triangle and the word and adjacent keys in view. */
+body[data-room="hi"]:has(.welcome-actions) > .hand .hand-img { rotate: 28deg; scale: .81; }
+@media (max-height: 540px) {
+  body[data-room="hi"]:has(.welcome-actions) > .hand .hand-img { rotate: 74deg; scale: .571; }
+  body[data-room="hi"]:has(.welcome-actions) > .hand .hand-ring { scale: .72; }
+}
+
+.toy-strip { padding: 10px 12px 4px; width: min(820px, calc(100vw - 24px)); }
+.toy-strip .toy-row { scroll-padding: 4px; }
+@media (max-width: 520px) {
+  .toy-strip .toy-row button { width: clamp(53px, calc((100vw - 53px) / 4.55 - 8px), 72px); }
+}
+@media (min-width: 540px) and (orientation: landscape) and (max-height: 620px) {
+  .toy-room .toy-strip.panel {
+    left: max(9px, env(safe-area-inset-left)); top: max(78px, env(safe-area-inset-top));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 87px);
+    width: 77px; padding: 6px; transform: none; max-height: none;
+  }
+  .toy-strip .toy-row { height: 100%; flex-direction: column; overflow-x: hidden; overflow-y: auto; padding-bottom: 8px; }
+  .toy-strip .toy-row button { width: 57px; height: 55px; }
+}
+.toy-card.more-facts {
+  -webkit-mask-image: linear-gradient(black calc(100% - 23px), #0007);
+  mask-image: linear-gradient(black calc(100% - 23px), #0007);
+}
+@media (max-height: 740px), (max-width: 760px) {
+  .toy-room .toy-card { gap: 8px; }
+  .toy-room .facts { gap: 5px; }
+  .toy-room .fact { padding: 4px 6px; min-height: 38px; }
+}
+@media (min-width: 540px) and (orientation: landscape) and (max-height: 440px) {
+  .toy-room .toy-card .toy-head { min-height: 48px; }
+  .toy-room .toy-card .toy-head > .ic { width: 37px; height: 37px; }
+  .toy-room .toy-card .toy-head > .stack { display: flex; flex-flow: row wrap; align-items: center; margin-right: 45px; }
+  .toy-room .toy-head .big-word { padding-right: 0; font-size: 22px; }
+  .toy-room .toy-card .toy-head .state { font-size: 15px; padding: 2px 5px; }
+  .toy-room .toy-card .pill { min-height: 44px; padding: 3px 6px; }
+  .toy-room .toy-card .pill .ic { width: 26px; height: 26px; }
+}

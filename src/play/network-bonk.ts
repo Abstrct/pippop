@@ -5,6 +5,7 @@ import { P, confetti, glass, reducedMotion } from '../world/kit';
 import { makeToy } from '../world/toys';
 import { arc, at, box, button, clamp, disc, orb, pi, ring, star, V } from './network-kit';
 import { ricochet } from './network-track';
+import { dial, detail, maple, screw } from './network-finish';
 import type { Activity, PlayContext } from './types';
 
 type Landing = 'bear' | 'miss' | 'bubble';
@@ -25,6 +26,7 @@ export function bonkDemo(ctx: PlayContext): Activity {
   shield.visible = false;
 
   const track = ricochet(root);
+  const wood = maple();
   track.root.position.set(-.81, 1.86, .46);
   track.root.scale.setScalar(1.06);
   for (const x of [-2.5, -.95, .47]) {
@@ -32,7 +34,15 @@ export function bonkDemo(ctx: PlayContext): Activity {
     disc(root, P.ink, x, .108, .46, .324, .23, .412);
     disc(root, P.cream, x, 1.49, .46, .18, .13);
   }
-  box(root, P.ink, -1.07, 1.58, .46, 3.38, .155, .52);
+  box(root, P.ink, -1.07, 1.56, .46, 3.38, .206, .52).material = wood;
+  detail(root, 'bonk', p => {
+    for (const x of [-2.5, -.95, .47]) {
+      screw(p, x,1.561,.721,.083);
+      for (const y of [.275,1.19]) disc(p,P.sun,x,y,.46,.162,.115);
+    }
+    for (let i=0;i<6;i++) disc(p, P.cream,-3.39,.396+i*.25,-.65,.249-i*.013,.121);
+  });
+  const pressure = dial(root, -3.39, 1.348, -.38, .453);
   const launcher = at(root, -3.39, 2.33, -.65, 'launch');
   disc(root, P.blue, -3.39, 1.115, -.65, .16, 2.23, .26);
   disc(root, P.sky, -3.39, .11, -.65, .543, .23, .633);
@@ -42,9 +52,18 @@ export function bonkDemo(ctx: PlayContext): Activity {
   ring(launcher, P.sun, 0, .948, 0, .486, .111).rotation.x = pi / 2;
   disc(launcher, P.ink, 0, .952, 0, .441, .034);
   star(launcher, 0, .418, .54, .543);
+  detail(launcher, 'launcher', p => {
+    disc(p,P.sky,0,-.124,0,.606,.133,.614);
+    disc(p,P.red,0,.756,0,.521,.102,.528);
+    for (let i=-2;i<=2;i++) {
+      const a=i*.5;
+      orb(p,P.sun,.603*Math.sin(a),-.124,.603*Math.cos(a),.046);
+    }
+  });
   const cap = button(root, -1, 0, 2.55, 'launch');
   cap.parent!.scale.setScalar(1.41);
   const ball = orb(root, 0xfe4266, 0, 0, 0, .336);
+  ring(ball,P.cream,0,0,0,.971,.063).rotation.x = 1.14;
   const from = new V(-3.07, 3.49, -.65), end = new V();
   const still = reducedMotion();
   let progress = 1.4, demo = 0, press = 0, outcome: Landing = 'bear', queued: Landing | undefined;
@@ -70,6 +89,7 @@ export function bonkDemo(ctx: PlayContext): Activity {
       const last = progress;
       progress = Math.min(1.4, progress + dt * (still ? 3.4 : .47));
       press = Math.max(0, press - dt * 3);
+      pressure.rotation.z = 1.068 - 2.49 * arc(clamp(progress * 2.16));
       cap.position.y = .18 - .16 * arc(press);
       if (still) t = 0;
       bear.tick(t, dt);
@@ -100,6 +120,6 @@ export function bonkDemo(ctx: PlayContext): Activity {
         if (queued) { const next = queued; queued = undefined; launch(next); }
       }
     },
-    dispose() { off(); bear.dispose(); },
+    dispose() { off(); wood.map?.dispose(); bear.dispose(); },
   };
 }

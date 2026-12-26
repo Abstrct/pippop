@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { audio } from '../core/audio';
 import { listen } from '../play/network-pulse';
+import { detail } from '../play/network-finish';
 import { world, type Stage } from './world';
 import { P, plastic, felt, geo, part, starGeo, tween, ease, confetti, wordSprite, reducedMotion } from './kit';
 
@@ -25,7 +26,7 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
   const group = new THREE.Group();
   const hub = new THREE.Group(); hub.position.y = 9.2; group.add(hub);
   // the hub: a big wooden star on a ring, hanging from a string to the sky
-  const star = part(starGeo(), plastic(P.sun, { glow: 0.18 }), 0, 0.52, 0, 2.65); hub.add(star);
+  const star = part(starGeo(), plastic(P.sun, { glow: 0.18 }), 0, 0.69, 0, 3.06); hub.add(star);
   star.userData.pick = 'star';
   let pat = 0;
   const eyes = [-1, 1].map((side) => {
@@ -34,8 +35,23 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
     return eye;
   });
   star.add(part(geo.smile(), plastic(P.ink), 0, -0.034, 0.139, 0.047).rotateZ(Math.PI));
+  detail(star, 'sky-tip', p => {
+    for (const s of [-1,1]) {
+      p.add(part(geo.ball(7), plastic(P.white), s*.092-.006,.024,.158,.011));
+    }
+    p.add(part(geo.ring(.083,.022,18),plastic(P.peach),0,.595),
+      part(geo.ball(12),plastic(P.pink),0,.72,0,.06),
+      part(geo.ball(12),plastic(P.sky),0,.86,0,.082),
+      part(geo.ball(12),plastic(P.sun),0,.979,0,.04));
+  });
   hub.add(part(geo.cyl(0.04, 0.04, 30, 6), plastic(P.white), 0, 15, 0));
   const hubRing = part(geo.ring(1.3, 0.12, 48), plastic(P.red), 0, -0.4, 0); hubRing.rotation.x = Math.PI / 2; hub.add(hubRing);
+  detail(hub, 'sky-ring', p => {
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8;
+      p.add(part(geo.ball(10), plastic(i % 2 ? P.cream : P.sky), Math.cos(a)*1.3,-.4,Math.sin(a)*1.3,.183));
+    }
+  });
 
   // The four braces per hoop stay rigid as the mobile turns. Batch all their strings and beads.
   const braces = new THREE.InstancedMesh(geo.cyl(0.024, 0.024, 1, 5), felt(P.white), HOOPS.length * 4);
@@ -66,8 +82,8 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
   const topM = new THREE.InstancedMesh(geo.ball(10), felt(0xffffff), SKY_CAP);
   const strM = new THREE.InstancedMesh(geo.cyl(0.017, 0.017, 1, 4), felt(P.white), SKY_CAP);
   const rockM = new THREE.InstancedMesh(geo.ball(8), plastic(P.grey), SKY_CAP);
-  const earM = new THREE.InstancedMesh(geo.ball(8), felt(P.cream), SKY_CAP * 2);
-  const eyeM = new THREE.InstancedMesh(geo.ball(6), plastic(P.ink), SKY_CAP * 2);
+  const earM = new THREE.InstancedMesh(geo.ball(5), felt(P.white), SKY_CAP * 2);
+  const eyeM = new THREE.InstancedMesh(geo.ball(4), plastic(P.ink), SKY_CAP * 2);
   const batches = [baseM, topM, strM, rockM, earM, eyeM];
   for (const m of batches) {
     m.count = 0;
@@ -140,15 +156,12 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
       const { x, y, z } = v;
       baseM.setMatrixAt(i, matrix.makeScale(big, big, big).setPosition(v));
       topM.setMatrixAt(i, matrix.makeScale(0.31 * big, 0.24 * big, 0.31 * big).setPosition(x, y + 0.11 * big, z));
-      // Keep the little faces turned towards the player, even when the whole mobile spins.
-      // On the very crowded hoops only the pet being looked at and your own are large enough.
-      if (n < 80 || i === sel || i === me || i === hov) {
-        for (let side = -1; side <= 1; side += 2) {
-          const ear = side * 0.21 * big, eye = side * 0.105 * big, forward = 0.286 * big;
-          earM.setMatrixAt(faces, matrix.makeScale(0.104 * big, 0.105 * big, 0.08 * big).setPosition(x + c * ear, y + 0.30 * big, z + s * ear));
-          const h = (k.sleepy ? 0.013 : 0.044) * big;
-          eyeM.setMatrixAt(faces++, matrix.makeScale(0.032 * big, h, 0.022 * big).setPosition(x + c * eye - s * forward, y + 0.17 * big, z + s * eye + c * forward));
-        }
+      // Keep every face turned toward the player, including on the outer hoops.
+      for (let side = -1; side <= 1; side += 2) {
+        const ear = side * 0.21 * big, eye = side * 0.105 * big, forward = 0.286 * big;
+        earM.setMatrixAt(faces, matrix.makeScale(0.104 * big, (i % 3 ? .105 : .161) * big, .101 * big).setPosition(x + c * ear, y + 0.30 * big, z + s * ear));
+        const h = (k.sleepy ? 0.019 : 0.055) * big;
+        eyeM.setMatrixAt(faces++, matrix.makeScale(0.041 * big, h, 0.041 * big).setPosition(x + c * eye - s * forward, y + 0.17 * big, z + s * eye + c * forward));
       }
       const hoopY = HOOPS[slots[i].hoop].y;
       strM.setMatrixAt(i, matrix.makeScale(1, hoopY - y, 1).setPosition(x, (hoopY + y) / 2, z));
@@ -248,7 +261,12 @@ export function skyStage(on: { pick: (i: number | null) => void; hover?: (i: num
       if (world.current === stage) world.aim(pos, look);
       const tops = [0x7FD35B, 0x9BE3C4, 0xFFE08A, 0xBFE6FF, 0xFFC2D6, 0xD9C2F0];
       // a kid asleep for a long while has a dim, grey mat top: an easy target, or a quiet neighbour
-      for (let i = 0; i < kids.length; i++) { baseM.setColorAt(i, col.set(kids[i].color)); topM.setColorAt(i, col.set(kids[i].sleepy ? 0x9AA3B5 : tops[(i * 7 + kids[i].id.length) % tops.length])); }
+      for (let i = 0; i < kids.length; i++) {
+        baseM.setColorAt(i, col.set(kids[i].color));
+        topM.setColorAt(i, col.set(kids[i].sleepy ? 0x9AA3B5 : tops[(i * 7 + kids[i].id.length) % tops.length]));
+        earM.setColorAt(i*2, col); earM.setColorAt(i*2+1, col);
+      }
+      if (earM.instanceColor) earM.instanceColor.needsUpdate = true;
       if (baseM.instanceColor) baseM.instanceColor.needsUpdate = true;
       if (topM.instanceColor) topM.instanceColor.needsUpdate = true;
       meRing.visible = me >= 0;

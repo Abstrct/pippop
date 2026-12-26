@@ -6,6 +6,7 @@ import { makeToy } from '../world/toys';
 import { arc, at, box, button, clamp, disc, face, orb, pi, ring, star, V } from './network-kit';
 import { listen } from './network-pulse';
 import { dominoes } from './network-track';
+import { dial, detail, maple, screw } from './network-finish';
 import type { Activity, PlayContext } from './types';
 
 function elephant(parent: THREE.Group) {
@@ -35,6 +36,17 @@ function elephant(parent: THREE.Group) {
   hat.rotation.z = -.175;
   disc(hat, P.red, 0, .12, 0, .175, .36, .332);
   orb(hat, P.sun, 0, .35, 0, .122);
+  detail(head, 'machine-head', p => {
+    for (const s of [-1, 1]) {
+      orb(p,0x365fbd,s*.342,.311,.668,.131,.036,.041).rotation.z = -s*.29;
+      orb(p,P.cream,.441*s,-.357,.646,.082,.187,.088).rotation.z = .36*s;
+    }
+  });
+  disc(hat,P.cream,0,.066,0,.286,.072,.318);
+  detail(root, 'machine-root', p => {
+    for (const s of [-1,1]) orb(p, P.red, .223*s,.75,.569,.232,.144,.112).rotation.z = s*.171;
+    orb(p,P.sun,0,.75,.611,.139);
+  });
   return (t: number, sneeze: number) => {
     const breath = arc(clamp(sneeze / .71)), blow = arc(clamp((sneeze - .68) / .51));
     const flop = breath - 1.2 * blow;
@@ -59,6 +71,8 @@ function chicken(parent: THREE.Group) {
     return wing;
   });
   disc(body, yellow, 0, 1.038, 0, .126, .66, .181);
+  disc(body,P.red,0,1.053,0,.171,.093,.181);
+  orb(body,0xff5d21,0,.902,.195,.082,.155,.088);
   const head = at(body, 0, 1.416);
   orb(head, yellow, 0, 0, 0, .317, .301, .301);
   for (const s of [-1, 1]) {
@@ -91,32 +105,46 @@ export function machine(ctx: PlayContext): Activity {
   ctx.sky(0x8bd9ef);
   const still = reducedMotion();
   const track = at(stage, 0, 0, -.54, 'marble');
+  const wood = maple();
   for (const s of [-1, 1]) {
     const post = at(track, s * 3.23, 0, -.31);
-    disc(post, 0x2084aa, 0, 2.1, 0, .144, 4.2);
+    disc(post, 0x2084aa, 0, 2.1, 0, .162, 4.2);
     disc(post, P.ink, 0, .18, 0, .361, .36, .483);
     disc(post, P.sun, 0, 1.8, 0, .212, .187);
     disc(post, P.red, 0, 4.11, 0, .238, .21);
     orb(post, P.sun, 0, 4.43, 0, .315);
+    detail(post, 'machine-post', p => {
+      for (let i=0; i<7; i++) disc(p,P.cream,0,.413+i*.535,0,.17,.131);
+      for (const y of [.35,2.713,3.82]) disc(p,P.red,0,y,0,.183,.065);
+    });
   }
+  const meter = dial(track, -3.23, 3.476, .077, .472);
   const ramp = at(track, -.34, 4.306, 0);
   ramp.rotation.z = -.147;
-  box(ramp, P.red, 0, 0, 0, 6.38, .203, .655);
-  for (const s of [-1, 1]) box(ramp, P.cream, 0, .131, s * .284, 6.41, .096, .093, .034);
-  for (let i = 0; i < 6; i++) {
-    const x = -2.24 + i * .89;
-    star(ramp, x, -.272, -.093, .36);
-  }
+  box(ramp, P.red, 0, 0, 0, 6.38, .229, .655).material = wood;
+  for (const s of [-1, 1]) box(ramp, P.red, 0, .131, s * .284, 6.41, .096, .093, .034);
+  detail(ramp, 'machine-ramp', p => {
+    for (let i = 0; i < 6; i++) {
+      const x = -2.24 + i * .89;
+      star(p,x,-.303,-.093,.364);
+      screw(p,x,-.009,.328,.073);
+    }
+  });
   const funnel = at(track, -3.18, 5.3);
   disc(funnel, P.peach, 0, 0, 0, .658, .685, .327);
   disc(funnel, 0xc44824, 0, .337, 0, .603, .022);
   ring(funnel, P.sun, 0, .348, 0, .635, .094).rotation.x = pi / 2;
+  disc(funnel,P.red,0,.194,0,.623,.108,.57);
+  disc(funnel,P.ink,0,-.311,0,.379,.087,.339);
   const ball = orb(track, 0xfb3477, -3.18, 5.719, 0, .347);
   const stripe = ring(track, P.cream, 0, 0, 0, .336, .036);
   const spring = at(track, 3.13, 3.25);
   disc(spring, P.plum, 0, -.18, 0, .482, .388, .292);
   disc(spring, P.sun, 0, 0, 0, .57, .163);
   disc(spring, P.red, 0, .082, 0, .419, .06);
+  detail(spring, 'machine-spring', p => {
+    for (let j=0;j<3;j++) disc(p,P.cream,0,-.117-j*.109,0,.494-j*.057,.04);
+  });
 
   const table = at(stage, 0, 0, .069, 'tiles');
   box(table, P.blue, -.012, 2.139, 0, 4.82, .199, .731);
@@ -132,9 +160,20 @@ export function machine(ctx: PlayContext): Activity {
   orb(lever, P.red, 0, .773, 0, .305);
   orb(lever, P.sun, 0, -.67, 0, .208);
   orb(lever, P.sun, 0, 0, .22, .211);
+  detail(lever, 'machine-lever', p => {
+    screw(p,0,0,.419,.12);
+    star(p,0,.777,.302,.315,P.cream);
+  });
   const rails = at(stage, 0, 0, .081, 'train');
-  box(rails, P.ink, -1.08, .084, 0, 5.715, .162, .867);
+  box(rails, P.ink, -1.08, .084, 0, 5.715, .162, .867).material = wood;
   for (const s of [-1, 1]) box(rails, P.cream, -1.08, .175, .339 * s, 5.793, .079, .117, .024);
+  detail(rails, 'machine-rails', p => {
+    for(let i=0; i<12; i++) {
+      const x = -3.68 + i*.47;
+      box(p,P.ink,x,.099,0,.151,.119,1.024,.019);
+      screw(p,x,.096,.512,.047);
+    }
+  });
   const train = makeToy(8);
   train.root.scale.setScalar(1.589);
   train.root.rotation.y = 1.31;
@@ -229,6 +268,7 @@ export function machine(ctx: PlayContext): Activity {
       const a = age[0], b = age[1], c = age[2];
       const drop = clamp(a / .492);
       const roll = clamp((a - .492) / 1.678) ** 1.45;
+      meter.rotation.z = 1.499 - 3.09 * (roll - clamp((a - 2.389) / .759));
       const hop = clamp((a - 2.17) / .3), bounce = clamp((a - 2.47) / .6);
       ball.position.set(-3.184 + roll * 5.71 + .603 * hop - 1.27 * bounce,
         5.77 - .587 * drop - .846 * roll - .628 * hop - .43 * bounce + .662 * arc(bounce), .604 * bounce);
@@ -274,6 +314,6 @@ export function machine(ctx: PlayContext): Activity {
       ctx.drum.scale.copy(stage.scale);
       ctx.drum.position.copy(stage.position);
     },
-    dispose() { off(); train.dispose(); },
+    dispose() { off(); wood.map?.dispose(); train.dispose(); },
   };
 }

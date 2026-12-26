@@ -1,8 +1,9 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { P, geo, part, plastic, felt, heartGeo, reducedMotion, ease } from '../world/kit';
-import { Scene, TAU, clamp, shade } from './land-kit';
+import { Scene, TAU, clamp, shade, studs, cord } from './land-kit';
 import { at, box, disc, orb, ring, star } from './network-kit';
+import { detail, screw } from './network-finish';
 import type { Activity, Touch } from './types';
 
 const { sin, cos, PI, abs, min, max } = Math;
@@ -17,25 +18,31 @@ function hole(shape: T.Shape, x: number, y: number, r: number) {
 function gear(teeth: number) {
   const shape = new T.Shape(), pitch = TAU / teeth, r = teeth * .077;
   for (let i=0; i<teeth; i++) {
-    for (const [shift, radius] of [[-.33,r-.09],[-.17,r+.07],[.17,r+.07],[.33,r-.09]]) {
+    for (const [shift, radius] of [[-.32,r-.103],[-.155,r+.063],[.155,r+.063],[.32,r-.103]]) {
       const a = (i+shift)*pitch;
-      if (!i && shift===-.33) shape.moveTo(radius*cos(a), radius*sin(a));
+      if (!i && shift===-.32) shape.moveTo(radius*cos(a), radius*sin(a));
       else shape.lineTo(radius*cos(a), radius*sin(a));
     }
   }
   shape.closePath();
   for (let i=0; i<5; i++) hole(shape, .56*r*cos(i*TAU/5), .56*r*sin(i*TAU/5), .16*r);
-  return new T.ExtrudeGeometry(shape, {depth:.16, bevelSize:.024, bevelThickness:.03, bevelSegments:2, curveSegments:6});
+  return new T.ExtrudeGeometry(shape, {depth:.186, bevelSize:.017, bevelThickness:.031, bevelSegments:3, curveSegments:7});
 }
 
 function helper(g: T.Group, i: number) {
   const c = [0xff5b92,0x37deb0,0xa378ff][i];
   const head = at(g), hat = at(head,0,.35);
   orb(head,c,0,0,0,.54,.52,.42);
-  orb(hat,P.peach,0,.02,0,.52,.33,.44);
-  orb(hat,P.sun,0,-.01,.11,.61,.09,.49);
-  orb(hat,P.sun,0,.16,.17,.09,.21,.27);
-  star(hat,0,.13,.44,.21,P.cream);
+  detail(hat, 'worker-cap', cap=>{
+    orb(cap,P.peach,0,.04,0,.54,.344,.458);
+    orb(cap,P.sun,0,-.01,.067,.626,.084,.527);
+    orb(cap,P.sun,0,.16,.16,.087,.238,.295);
+    orb(cap,0xa34a19,0,.145,.45,.156,.16,.078);
+    orb(cap,P.cream,0,.143,.493,.132,.131,.061);
+    orb(cap,0x8bd9ff,0,.144,.535,.078,.08,.039);
+    for(const d of [-1,1])orb(cap,P.sun,d*.285,.098,.344,.034,.149,.064).rotation.z=.32*d;
+  });
+  orb(g,c,0,-.365,-.073,.366,.321,.314);
   const eyes = at(head,0,.05,.41);
   for (const side of [-1,1]) {
     orb(eyes,P.ink,.205*side,0,-.015,.075,.118,.064);
@@ -43,8 +50,17 @@ function helper(g: T.Group, i: number) {
     orb(head,0xff9788,.33*side,-.09,.323,.104,.06,.055);
   }
   const mouth = orb(head,P.ink,0,-.14,.414,.064,.082,.041);
-  const paws = [-1,1].map(side=>orb(g,P.cream,.35*side,-.5,.91,.145,.16,.13));
-  return {head,hat,eyes,mouth,paws};
+  const sleeves = [-1,1].map(side=>orb(g,c,.331*side,-.388,.429,.111,.129,.43));
+  const paws = [-1,1].map(side=>{
+    const paw=at(g,.35*side,-.5,.836);
+    detail(paw, 'mitt:'+side, m=>{
+      orb(m,P.cream,0,0,0,.161,.151,.133);
+      orb(m,P.cream,-side*.112,.048,-.008,.085,.086,.108);
+      orb(m,0x135ad9,0,.084,-.099,.163,.086,.159);
+    });
+    return paw;
+  });
+  return {head,hat,eyes,mouth,paws,sleeves};
 }
 
 export function inside(s: Scene): Activity {
@@ -71,18 +87,25 @@ export function inside(s: Scene): Activity {
   const loops = [-1,1].map(side=>{
     const handle = at(mat,side*2.92);
     ring(handle,P.red,0,0,0,.52,.19);
-    ring(handle,P.sun,0,0,0,.49,.135);
-    box(handle,P.red,-.33*side,0,0,.32,1.27,.36,.14);
+    ring(handle,P.sun,0,0,0,.522,.079);
+    handle.children[1].position.z=.134;
+    box(handle,P.red,-.265*side,0,0,.326,1.238,.492,.14);
+    for (const d of [-1,1])screw(handle,-.193*side,d*.35,.248,.071);
     return handle;
   });
   const bear = at(front,0,.08,.11);
-  const fur = 0xce722f;
+  const fur = 0xc77738;
   for (const side of [-1,1]) {
     orb(bear,fur,side*.99,.75,.02,.57,.57,.2);
     orb(bear,P.tan,side*.99,.75,.2,.36,.36,.08);
     star(front,side*1.63,-.89,.14,.61,side===1?P.sun:P.pink).rotation.z=-.22*side;
   }
-  orb(bear,fur,0,0,.1,1.37,1.25,.28);
+  const patch=orb(bear,fur,0,0,.1,1.37,1.25,.28);
+  patch.material=felt(fur);
+  studs(s,bear,0xfdb272,41,i=>{
+    const a=i*TAU/41;
+    return [1.263*cos(a),1.16*sin(a),.211,.019,.054,.019,a];
+  });
   const eyes = at(bear,0,.12,.37);
   for (const side of [-1,1]) {
     orb(eyes,P.ink,.57*side,0,0,.12,.17,.07);
@@ -91,6 +114,7 @@ export function inside(s: Scene): Activity {
   }
   orb(bear,P.tan,0,-.4,.37,.636,.478,.131);
   orb(bear,P.ink,0,-.242,.495,.237,.15,.092);
+  orb(bear,P.white,-.061,-.201,.584,.052,.027,.01);
   bear.add(part(geo.smile(),plastic(P.ink),0,-.49,.5,.173).rotateZ(PI));
   const heart = part(heartGeo(),plastic(P.red),0,-1.64,.18,.84);
   front.add(heart);
@@ -101,9 +125,13 @@ export function inside(s: Scene): Activity {
     const hub = at(back,side*1.617,-.56,.34,'work'+i);
     const wheel = part(side ? small : large,plastic([P.sun,0xff4265,0x25baff][i]));
     hub.add(wheel);
-    orb(hub,P.ink,0,0,.22,.212,.212,.109);
-    orb(hub,P.cream,0,0,.303,.144,.144,.071);
-    box(hub,P.ink,0,0,.37,.17,.046,.039);
+    detail(hub, 'worker-axle:'+i, p=>{
+      ring(p,[0xff9b16,0xd53245,0x087ce5][i],0,0,.216,side?.25:.304,.029);
+      orb(p,P.ink,0,0,.218,.223,.223,.122);
+      screw(p,0,0,.316,.172);
+      const r=side?.393:.523;
+      star(p,r*cos(PI*.6),r*sin(PI*.6),.225,side?.111:.162,P.cream);
+    });
     const g = at(back,side*1.47,0,.21,'work'+i);
     if (!side) g.scale.setScalar(1.18);
     return { hub, g, ...helper(g,i), side, bounce:0 };
@@ -112,7 +140,11 @@ export function inside(s: Scene): Activity {
     const x=(i-2)*.435;
     orb(back,[P.red,P.peach,P.sun,P.mint,P.sky][i],x,-1.93+.22*x*x,.11,.119);
   }
-  const lamp = star(back,0,2,.14,.66);
+  studs(s,back,0x4477ae,43,i=>{
+    const a=i*TAU/43;
+    return [2.414*cos(a),2.414*sin(a),.064,.045];
+  });
+  const lamp = star(back,0,2.008,.413,.66);
   let flip=0, open=false, work=0, angle=0, speed=0, play=0;
   let finger: number | undefined, pulled=0;
   function start() {
@@ -161,12 +193,13 @@ export function inside(s: Scene): Activity {
       else angle=play*.43;
       const awake=clamp(work*2,0,1);
       lamp.scale.setScalar(.55+awake*(.22+.1*sin(angle*4)));
-      crew.forEach(({g,head,hub,hat,eyes,mouth,paws,side},i)=>{
+      crew.forEach(({g,head,hub,hat,eyes,mouth,paws,sleeves,side},i)=>{
         crew[i].bounce=max(0,crew[i].bounce-2.3*dt);
         const jump=still?0:sin(PI*crew[i].bounce);
         const phase=angle*3+i*2;
-        hub.rotation.z=side ? PI/9-angle*4/3 : angle;
-        g.position.y=(side?.41:.71)+.36*jump+.12*awake+.068*sin(phase)*awake;
+        // Opposite sides of the nine-tooth wheel are a tooth and a valley.
+        hub.rotation.z=side ? (side<0?PI/9:0)-angle*4/3 : angle;
+        g.position.y=(side?.42:.653)+.168*jump+.094*awake+.068*sin(phase)*awake;
         head.rotation.z=(1-awake)*.36+awake*.08*sin(phase);
         head.position.y=.06*sin(t*2+i)*(1-awake);
         hat.position.y=.35+jump*.19;
@@ -175,6 +208,9 @@ export function inside(s: Scene): Activity {
         for (let j=0; j<2; j++) {
           paws[j].position.y=-.52+awake*.16*sin(phase+j*PI);
           paws[j].position.x=(j?1:-1)*.316+.093*awake*cos(phase+j*PI);
+          sleeves[j].position.y=(paws[j].position.y-.26)*.5;
+          sleeves[j].rotation.x=(paws[j].position.y+.26)*-1.12;
+          sleeves[j].rotation.y=(paws[j].position.x-(j?1:-1)*.33)*1.12;
         }
       });
     }
@@ -204,37 +240,44 @@ function wheelOfCheese(eaten: Set<number>) {
   hole(shape,.18,-.43,.336);
   hole(shape,-.828,-.318,.156);
   hole(shape,.91,-.49,.115);
-  return new T.ExtrudeGeometry(shape,{depth:.63,curveSegments:8,bevelSegments:3,bevelThickness:.06,bevelSize:.046});
+  return new T.ExtrudeGeometry(shape,{depth:.74,curveSegments:13,bevelSegments:4,bevelThickness:.099,bevelSize:.063});
 }
 
 function moonMouse(parent: T.Object3D) {
   const g = at(parent), head=at(g,0,.45), eyes = at(head,0,.04,.673);
   const c=0xb0a2ee, lilac=0xe7d8ff;
-  const tail=part(geo.smile(),plastic(P.pink),.87,-.47,-.05,.52);
-  tail.rotation.z=-1.24;
-  g.add(tail);
+  const tail=at(g,.424,-.716,-.073);
+  cord(tail,P.pink,.072,[new T.Vector3(),new T.Vector3(.367,-.358,.044),
+    new T.Vector3(.993,-.224,.103),new T.Vector3(.966,.073,.088),new T.Vector3(.793,.087,.078)],24);
+  orb(tail,P.pink,.793,.087,.078,.073);
   orb(g,c,0,-.446,0,.65,.781,.58);
   orb(g,lilac,0,-.554,.23,.512,.58,.422);
   orb(head,c,0,0,0,1.02,.833,.719);
+  for(const side of [-1,1]) {
+    orb(head,0xf2e8ff,side*.198,-.308,.673,.267,.19,.081);
+    orb(g,0x3d77e7,side*.168,-.237,.663,.192,.139,.068).rotation.z=side*.33;
+  }
+  orb(g,P.sun,0,-.234,.716,.088);
   for (const side of [-1,1]) {
     orb(head,c,.815*side,.594,0,.55,.55,.236);
     orb(head,0xff93bb,.815*side,.594,.13,.426,.426,.148);
     orb(head,0xffbec7,.842*side,.559,.187,.271,.279,.12);
-    orb(head,P.pink,.614*side,-.19,.53,.208,.147,.098);
+    orb(head,P.pink,.614*side,-.19,.53,.196,.117,.084);
     orb(eyes,P.ink,.39*side,0,-.002,.122,.157,.078);
     orb(eyes,P.cream,.39*side-.02,.044,.051,.042);
-    orb(head,P.ink,.38*side,.245,.693,.209,.062,.058).rotation.z=.44*side;
+    orb(head,P.ink,.386*side,.262,.663,.184,.042,.052).rotation.z=.376*side;
     for(const offset of [-1,1]) {
-      orb(head,P.ink,.898*side,-.29+.113*offset,.617,.323,.022,.025).rotation.z=.17*side*offset;
+      orb(head,0x4c3972,.822*side,-.314+.092*offset,.593,.287,.018,.021).rotation.z=.218*side*offset;
     }
-    orb(g,P.pink,.458*side,-1.035,.242,.292,.19,.366);
+    orb(g,c,.458*side,-1.035,.242,.292,.19,.366);
+    orb(g,P.pink,.458*side,-1.051,.543,.181,.129,.071);
     orb(g,c,.33*side,-.43,.651,.403,.189,.186).rotation.z=.36*side;
     orb(g,lilac,.194*side,-.50,.781,.197,.14,.122);
-    box(head,P.white,.082*side,-.469,.694,.162,.22,.086,.035);
+    box(head,P.white,.09*side,-.493,.719,.166,.216,.109,.046);
   }
   orb(head,0xf6246d,0,-.131,.819,.173,.12,.14);
   orb(head,P.white,-.046,-.092,.941,.033);
-  head.add(part(geo.smile(),plastic(P.ink),0,-.438,.764,.158));
+  head.add(part(geo.smile(),plastic(P.ink),0,-.474,.774,.119));
   return {g,head,eyes,tail};
 }
 
@@ -245,9 +288,25 @@ export function cheese(s: Scene): Activity {
   const cheese = new T.Mesh(wheelOfCheese(eaten),[
     plastic(0xffde43,{glow:.11}),plastic(0xff9d0f,{glow:.04}),
   ]);
-  cheese.position.z=-.31; moon.add(cheese);
+  cheese.position.z=-.37; moon.add(cheese);
+  // One little glint and two dimples on each slice. They disappear with that bite.
+  const rind=Array.from({length:count},(_,i)=>{
+    const wedge=at(moon);
+    wedge.rotation.z=i*sector;
+    detail(wedge, 'rind:'+i%2, g=>{
+      const r=i%2?.244:.176;
+      orb(g,0xffbf2a,1.371,-.288,.462,.102,.106,.025);
+      orb(g,0xffbd31,1.592,-.376,.462,.052,.052,.019);
+      const edge=part(new T.TorusGeometry(r-.015,.034,6,19,1.943),plastic(0xffef9d),
+        1.716,.134,.475);
+      edge.rotation.z=1.65;g.add(edge);
+      const stripe=part(new T.TorusGeometry(2.147,.033,6,15,.523),plastic(0xffed96),0,0,.466);
+      stripe.rotation.z=-.257;g.add(stripe);
+    });
+    return wedge;
+  });
   // A dark toasted layer down in the holes gives the wheel a warm orange core.
-  const core=disc(moon,0xe57417,0,0,-.19,1.17,.08);
+  const core=disc(moon,0xe77917,0,0,-.19,1.122,.08);
   core.rotation.x=PI/2;
   const mouse=moonMouse(s.root);
   const stars = Array.from({length:12},(_,i)=>{
@@ -264,6 +323,7 @@ export function cheese(s: Scene): Activity {
   function rebuild() {
     const old=cheese.geometry;
     cheese.geometry=wheelOfCheese(eaten);
+    rind.forEach((piece,i)=>{piece.visible=!eaten.has(i);});
     old.dispose();
   }
   function bite(p: Touch) {
@@ -316,7 +376,7 @@ export function cheese(s: Scene): Activity {
       const kick=still?0:recoil*sin(10*recoil);
       moon.visible=!empty;
       moon.position.y=3.06+.142*sin(1.64*t);
-      moon.rotation.set(-.17+.066*sin(t),-.23+.112*sin(t*1.33)+.21*kick,.035*sin(t));
+      moon.rotation.set(.031+.066*sin(t),-.337+.112*sin(t*1.33)+.21*kick,.083*sin(t));
       moon.scale.setScalar((still?1:ease.back(1-reset))*(1+.102*kick));
       mouse.g.visible=show>0;
       if (show>0) {
@@ -324,7 +384,7 @@ export function cheese(s: Scene): Activity {
         mouse.g.scale.setScalar(ease.back(show)*(empty?1.4:.91));
         mouse.head.rotation.z=.095*cos(3*t)+kick*.25;
         mouse.eyes.scale.y=.13+.87*min(1,abs((t+.75)%3.52-.17)*12);
-        mouse.tail.rotation.z=-1.22+.31*sin(4*t);
+        mouse.tail.rotation.z=.369+.28*sin(4*t);
       }
       stars.forEach(({m,r},i)=>{
         m.scale.setScalar(r*(1+.25*sin(t*2+i*3)));

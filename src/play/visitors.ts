@@ -1,17 +1,51 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
-import { P, geo, part, plastic, reducedMotion } from '../world/kit';
+import { P, geo, part, plastic, felt, reducedMotion } from '../world/kit';
 import { Scene, TAU, clamp, shade } from './land-kit';
 import { at, box, face, orb, star, ring, disc } from './network-kit';
+import { maple, detail, screw, turned } from './network-finish';
 import type { Activity, Point, Touch } from './types';
 
 const { sin, cos, abs, min, max, hypot, PI } = Math;
-const cherry = 0xff2454, pool = 0x129bff, gold = 0xffb913, leaf = 0x43d274, violet = 0x8951ff;
+const cherry = 0xff2454, pool = 0x129bff, gold = 0xffb913, violet = 0x8951ff;
 const pulse = (v: number) => sin(PI * clamp(v, 0, 1));
 function tube(g: T.Group, c: number, points: T.Vector3[], r: number, segments: number) {
   const path = new T.CatmullRomCurve3(points);
   const m = part(new T.TubeGeometry(path, segments, r, 8), plastic(c));
   g.add(m); return m;
+}
+
+// Two felt pieces stitched to a bent quill, shared by tickles and the toy chest.
+export function plume(parent: T.Group, pink=false) {
+  const blade = new T.Shape();
+  blade.moveTo(-.044,-.519);
+  blade.bezierCurveTo(.17,-.463,.437,-.292,.462,.022);
+  blade.lineTo(.301,-.026);
+  blade.bezierCurveTo(.465,.107,.504,.28,.461,.465);
+  blade.lineTo(.226,.302);
+  blade.bezierCurveTo(.457,.642,.421,.689,.358,.96);
+  blade.lineTo(.243,.818);
+  blade.bezierCurveTo(.337,1.069,.247,1.349,.032,1.605);
+  blade.bezierCurveTo(.025,1.076,-.033,.514,-.044,-.519);
+  const geometry = new T.ExtrudeGeometry(blade,{depth:.084,bevelSize:.036,bevelThickness:.053,bevelSegments:3,curveSegments:6});
+  const pos=geometry.getAttribute('position');
+  for(let i=0;i<pos.count;i++) {
+    const x=pos.getX(i),y=pos.getY(i);
+    pos.setZ(i,pos.getZ(i)-.31*x*x+.049*sin(2*y));
+  }
+  geometry.computeVertexNormals();
+  const left=part(geometry,felt(pink?0xea4993:0x00b294));
+  left.scale.x=-1;
+  parent.add(left,part(geometry,felt(pink?0xff87bb:0x34e5d5)));
+  tube(parent,0xffcc61,[
+    new T.Vector3(-.03,-1.139,.063), new T.Vector3(0,-.49,.111),
+    new T.Vector3(.034,.42,.177), new T.Vector3(.026,1.369,.157),
+  ],.041,19);
+  orb(parent,gold,-.029,-1.13,.064,.064);
+  for(const side of [-1,1])for(let j=0;j<3;j++) {
+    const c=pink?0xffc3df:0x92f2de;
+    orb(parent,c,.174*side,j*.434-.234,.133+.04*sin(j*1.5),.024,.156-j*.016,.029).rotation.z=-side*.804;
+  }
 }
 
 function visitor(root: T.Group, id: number) {
@@ -21,26 +55,37 @@ function visitor(root: T.Group, id: number) {
   const color = [0x374379, 0xffb42a, 0x77e123][id];
   if (id === 0) {
     orb(body, P.ink, 0, .05, 0, .59, .65, .26);
+    detail(body, 'ladybird-feet', g=>{
+      for(const side of [-1,1])for(let i=0;i<3;i++)
+        orb(g,P.ink,side*(i===1?.628:.524),.342*i-.219,.033,.144,.075,.076).rotation.z=side*(i-1)*.7;
+    });
     for (const d of [-1, 1]) {
       const wing = at(body, .04 * d, -.23, .12);
-      orb(wing, cherry, .25 * d, .33, 0, .34, .615, .24);
-      for (const [x, y] of [[.21,.63], [.4,.32], [.2,.09]]) orb(wing,P.ink,x*d,y,.216,.09,.094,.04);
+      detail(wing, 'ladybird:'+d, g=>{
+        orb(g,0xc02044,.25*d,.33,-.04,.36,.627,.222);
+        orb(g,cherry,.25*d,.33,0,.34,.615,.24);
+        for(const [x,y,z] of [[.21,.63,.208],[.431,.291,.201],[.151,.079,.201]])
+          orb(g,P.ink,x*d,y,z,.091,.097,.036);
+        orb(g,0xff9fb5,.376*d,.724,.141,.041,.088,.032).rotation.z=.56*d;
+      });
       pieces.push(wing);
     }
   } else if (id === 1) {
     orb(body, gold, 0, -.395, .09, .81, .235, .28);
     const shell = at(body, -.205, .056, .21);
     orb(shell, violet, 0, 0, 0, .643, .643, .343);
+    ring(shell,0x6528bd,0,0,.122,.592,.048);
     const spiral = Array.from({length:32}, (_,i) => {
       const a = i * .335, r = .031 + i * .017;
       return new T.Vector3(r * cos(a), r * sin(a), .34 * Math.sqrt(1 - (r / .65) ** 2));
     });
     tube(shell, 0xff96ce, spiral, .062, 48);
+    for(const v of [spiral[0],spiral[31]])orb(shell,0xff96ce,v.x,v.y,v.z,.062);
     pieces.push(shell);
   } else {
     for (let i = 3; i >= 0; i--) {
       const node = at(body, .184 - .31 * i, 0, -.02 * i);
-      orb(node, i % 2 ? 0xa3ea35 : leaf, 0, 0, 0, .392 - .037 * i);
+      orb(node, i % 2 ? 0xa3ea35 : 0x0bc991, 0, 0, 0, .392 - .037 * i);
       orb(node, gold, .025, -.274, .06, .139, .107, .132);
       orb(node, 0xedffa4, -.045, .1, .338 - i*.034, .064);
       pieces.push(node);
@@ -50,7 +95,7 @@ function visitor(root: T.Group, id: number) {
   orb(head, color, 0, 0, 0, .439, .424, .32);
   // A pale face gives the dark ladybird the same bright bead eyes as her friends.
   if (id === 0) orb(head, 0xffd696, 0, -.012, .171,.393,.321,.15);
-  face(head, .027, .294, .444);
+  face(head,.027,.291,.499);
   for (const d of [-1,1]) {
     const stalk = at(head, .168*d, .29, .05);
     stalk.rotation.z = -.36*d;
@@ -63,8 +108,20 @@ function visitor(root: T.Group, id: number) {
 export function garden(s: Scene): Activity {
   // A vertical miniature lawn keeps the drawn trail under the fingertip in portrait and landscape.
   const lawn = at(s.root, 0, 2.85, -.72);
-  box(lawn, 0x0aa877, 0, 0, 0, 8.62, 5.6, .7, .34);
-  box(lawn, 0x9be968, 0, 0, .276, 8.41, 5.44, .52, .258);
+  const wood=maple();
+  lawn.add(part(geo.box(8.79,5.74,.764,.347),wood));
+  box(lawn,0x199f66,0,0,.365,8.37,5.34,.193,.095);
+  box(lawn,0x9be968,0,0,.382,8.24,5.21,.328,.163);
+  detail(lawn, 'garden-frame', g=>{
+    for(const d of [-1,1]) {
+      for(const v of [-1,1])screw(g,3.948*d,2.398*v,.55,.092);
+      for(const y of [-1.597,.16,1.263]) {
+        const x=3.832*d;
+        orb(g,0x4bd458,x,y,.547,.181,.085,.048).rotation.z=-.62*d;
+        orb(g,0x6bbd31,x-.243*d,y+.083,.548,.141,.071,.043).rotation.z=.74*d;
+      }
+    }
+  });
   for (const d of [-1,1]) {
     for (let i = 0; i < 3; i++) {
       orb(lawn, i % 2 ? 0x22b983 : 0x56cf52, d*(3.94 - i*.286), -2.22-i*.13,.545,
@@ -84,15 +141,23 @@ export function garden(s: Scene): Activity {
   }
   const obstacles = [at(s.root,-1.93,3.86,-.065,'bump0'), at(s.root,2.11,3.81,-.065,'bump1')];
   const [mushroom, daisy] = obstacles;
-  orb(mushroom, P.cream, 0,-.178,0,.31,.424,.255);
-  orb(mushroom, 0xf43747,0,.223,0,.697,.424,.344);
-  for (const d of [-1,1]) orb(mushroom,P.white,d*.381,.227,.284,.11,.1,.043);
-  orb(mushroom,P.white,-.049,.401,.299,.126,.112,.058);
-  for(let i=0;i<7;i++) {
-    const a=i*TAU/7;
-    orb(daisy,0xff5aa0,.472*sin(a),.472*cos(a),.083,.253,.324,.18).rotation.z=-a;
-  }
-  orb(daisy,gold,0,0,.178,.425,.425,.245);
+  detail(mushroom, 'garden-cap', g=>{
+    orb(g,P.cream,0,-.262,0,.344,.454,.273);
+    orb(g,0xfda572,0,.031,0,.691,.135,.411);
+    orb(g,0xf43747,0,.231,0,.699,.409,.425);
+    for(const d of [-1,1])orb(g,P.white,d*.391,.227,.345,.109,.098,.046);
+    orb(g,P.white,-.049,.401,.379,.126,.112,.058);
+  });
+  face(mushroom,-.337,.257,.322);
+  detail(daisy, 'garden-flower', g=>{
+    for(let i=0;i<7;i++) {
+      const a=i*TAU/7;
+      orb(g,0xff5aa0,.472*sin(a),.472*cos(a),.083,.253,.324,.18).rotation.z=-a;
+      orb(g,0xff94b1,.608*sin(a),.608*cos(a),.237,.091,.113,.028).rotation.z=-a;
+    }
+    orb(g,0xff832a,0,0,.124,.463,.463,.217);
+    orb(g,gold,0,0,.178,.425,.425,.245);
+  });
   face(daisy,.041,.402,.44);
   const bugs = [0,1,2].map(i => visitor(s.root,i));
   const dots = s.batch(144,geo.ball(8),plastic(P.white));
@@ -127,6 +192,7 @@ export function garden(s: Scene): Activity {
     touch.drawing=true;
   }
   return {
+    dispose(){wood.map?.dispose();},
     targets:()=>[...obstacles,...bugs.map(b=>b.bug)],
     down(p) {
       const obstacle=p.key.startsWith('bump')? +p.key.slice(4):-1;
@@ -239,8 +305,9 @@ function trinket(parent: T.Group, i:number) {
       });
       tube(g,0x11a7e9,wire,.062,128);
       for(const d of [-1,1]) {
-        disc(g,cherry,0,d*.56,0,.502,.165);
-        ring(g,gold,0,d*.52,0,.436,.061).rotation.x=PI/2;
+        const cap=turned(cherry,[[0,-.094],[.416,-.094],[.485,-.074],[.501,-.025],[.501,.024],[.485,.074],[.416,.094],[0,.094]]);
+        cap.position.y=d*.56;g.add(cap);
+        ring(g,gold,0,d*.496,0,.459,.057).rotation.x=PI/2;
       }
       break;
     }
@@ -264,13 +331,8 @@ function trinket(parent: T.Group, i:number) {
     }
     case 3: {
       const stem=at(g);
-      stem.rotation.z=-.49;
-      disc(stem,gold,0,-.076,0,.039,1.39);
-      for(let j=0;j<5;j++) for(const d of [-1,1]) {
-        orb(stem,j%2?0xff4e8f:0xff95c8,.128*d,.142*j-.238,.01,
-          .135,.291-j*.012,.069).rotation.z=-d*.54;
-      }
-      orb(stem,0xff79bb,0,.512,.015,.129,.264,.074);
+      stem.rotation.z=-.49;stem.scale.setScalar(.622); stem.position.y=-.065;
+      plume(stem,true);
       break;
     }
     default: {
@@ -298,7 +360,19 @@ export function treasure(s: Scene): Activity {
   const chest=at(s.root,0,0,-1.14,'chest');
   shade(chest,2.56,0,.027,0);
   const red=0xed2853, brass=0xffb70a;
-  box(chest,red,0,.998,0,4.23,1.9,2.12,.26);
+  box(chest,0xb31d44,0,.998,0,4.23,1.9,2.12,.26);
+  detail(chest, 'toy-chest', g=>{
+    for(let i=0;i<3;i++) box(g,i%2?red:0xf33554,0,.615+i*.478,.872,4.109,.474,.437,.111);
+    for(const d of [-1,1]){
+      const x=1.479*d;
+      box(g,0x9d2347,x,1.051,1.087,.424,1.58,.164,.082);
+      box(g,brass,x,1.051,1.145,.343,1.581,.169,.083);
+      for(const y of [.622,1.528])screw(g,x,y,1.224,.092);
+      ring(g,brass,2.108*d,1.16,.024,.351,.078);
+      for(const y of [.383,.55]) box(g,0x1f54c4,1.561*d,y,0,.741,.204,2.128,.098);
+      star(g,.795*d,.716,1.105,.225,0xffd076);
+    }
+  });
   box(chest,0x1b71f5,0,.236,0,4.35,.36,2.26,.146);
   box(chest,brass,0,1.87,0,4.39,.259,2.222,.117);
   box(chest,0x55135d,0,1.993,0,4.006,.133,1.916,.064);
@@ -314,15 +388,17 @@ export function treasure(s: Scene): Activity {
     star(lining,1.72*d,-.38,.08,.33,P.cream);
   }
   for(const d of [-1,1]) {
-    box(chest,brass,1.465*d,1.051,1.053,.33,1.58,.166,.083);
     box(lid,brass,1.465*d,.494,.96,.316,1.057,2.154,.156);
-    for(const y of [.613,1.544])orb(chest,P.cream,1.465*d,y,1.16,.067,.067,.046);
     star(lid,d*.868,.47,2.029,.525,P.cream);
   }
-  const latch=at(chest,0,1.59,1.185);
+  const latch=at(chest,0,1.52,1.211);
   orb(latch,brass,0,0,0,.641,.641,.153);
   orb(latch,0x2265f6,0,0,.09,.498,.498,.164);
   star(latch,0,0,.276,.701);
+  ring(latch,0xffdb4a,0,0,.127,.527,.036);
+  detail(latch, 'toy-chest-lock', g=>{
+    for(let i=0;i<10;i++)orb(g,P.cream,.584*sin(i*TAU/10),.584*cos(i*TAU/10),.067,.029);
+  });
   const toys=Array.from({length:5},(_,i)=>trinket(s.root,i));
   const picks: T.Object3D[]=[chest];
   for(const item of toys) {

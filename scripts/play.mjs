@@ -64,6 +64,15 @@ try {
         await page.click(x,y);
         await page.drag(x-offset,y+offset/2,x+offset,y-offset/2);
       }
+      if(id===13 && mobile) {
+        // Pull the duck cord, then pat the passing ducks along the front of
+        // the stage. Their pick IDs used to be mistaken for cord indices.
+        await touch('touchStart',[236,388]); await touch('touchEnd');
+        await sleep(520);
+        for (const x of [220,240,265,285,309]) {
+          await touch('touchStart',[x,464]); await touch('touchEnd');
+        }
+      }
       if(id===20) {
         for(let n=0;n<3;n++) await page.click(x,y);
         assert.ok(await page.eval('document.body.classList.contains("land-ducks")'));

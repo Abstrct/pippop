@@ -17,7 +17,7 @@ export function plastic(color: number, o: { rough?: number; glow?: number; opaci
   let m = mats.get(key) as THREE.MeshPhysicalMaterial | undefined;
   if (!m) {
     m = new THREE.MeshPhysicalMaterial({
-      color, roughness: o.rough ?? 0.34, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.25,
+      color, roughness: o.rough ?? 0.34, metalness: 0, clearcoat: 0.39, clearcoatRoughness: 0.21,
       emissive: o.glow ? color : 0x000000, emissiveIntensity: o.glow ?? 0,
       transparent: (o.opacity ?? 1) < 1, opacity: o.opacity ?? 1,
     });
@@ -50,6 +50,14 @@ function g<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
   if (!x) { x = make(); geos.set(key, x); }
   return x;
 }
+// Fixed recipes only. Kit resources survive room changes and are owned by disposeTree.
+export const sharedGeometry = g;
+export function sharedMaterial<M extends THREE.Material>(name: string, make: () => M): M {
+  let m = mats.get(name) as M | undefined;
+  if (!m) { m = make(); mats.set(name, m); }
+  return m;
+}
+
 export const geo = {
   ball: (seg = 28) => g(`ball${seg}`, () => new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7))),
   // Keep broad curves smooth. A tiny bevel on a shelf back or toy wheel needs far fewer faces.

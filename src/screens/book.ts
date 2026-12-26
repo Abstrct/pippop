@@ -6,6 +6,7 @@ import { icon, hasIcon } from '../ui/icons';
 import { world, type Stage } from '../world/world';
 import { makeToy, type ToyCtl } from '../world/toys';
 import { P, plastic, geo, part, reducedMotion, starGeo } from '../world/kit';
+import { band, cast, joint, oval, sheet, tau, turned } from '../world/craft';
 import { audio } from '../core/audio';
 import { TOYS, isMatToy } from '../lore';
 import { typeOf } from '../data/catalogue';
@@ -14,42 +15,83 @@ import type { Ctx, Screen } from './types';
 function carousel(tapped: (id: string) => void): Stage & { poke(id: string): void } {
   const group = new THREE.Group();
   const toys: ToyCtl[] = [];
-  const top = new THREE.Group(); top.position.y = 6.4; group.add(top);
-  const wedge = new THREE.CylinderGeometry(0, 5.4, 1.6, 4, 1, true, 0, Math.PI / 6);
-  for (let i = 0; i < 12; i++) {
-    const a = i * Math.PI / 6;
-    top.add(part(wedge, plastic(i % 2 ? P.red : P.cream), 0, 0.8).rotateY(a),
-      part(geo.ball(12), plastic(P.sun, { glow: 0.4 }), Math.cos(a) * 5.32, -0.14, Math.sin(a) * 5.32, 0.21));
-  }
-  top.add(part(geo.cyl(5.4, 5.4, 0.23, 48), plastic(P.red), 0, -0.1));
-  top.add(part(starGeo(), plastic(P.sun, { glow: 0.3 }), 0, 2.0, 0, 1.2));
-  group.add(part(geo.cyl(0.2, 0.2, 6.4, 12), plastic(P.white), 0, 3.2, 0));
-  group.add(part(geo.cyl(5.6, 5.8, 0.4, 48), plastic(P.blue), 0, -0.2, 0));
-  group.add(part(geo.ring(5.59, 0.11, 64), plastic(P.sun)).rotateX(Math.PI / 2));
   const ids = Object.keys(TOYS).map(Number);
-  const ride = new THREE.Group(); group.add(ride);
+  const ride = joint(group);
+  const canopy = cast('canopy', g => {
+    for (let i=0; i<16; i++) {
+      const sector = joint(g);
+      sector.rotation.y = i*tau/16;
+      const paint = i%2 ? P.red : P.cream;
+      sector.add(sheet(paint,8,7,(u,v) => {
+        const a = (u-.5)*tau/16;
+        const r = .386+5.034*(1-v);
+        const rise = .122*Math.sin(u*Math.PI)*Math.sin(v*Math.PI);
+        return [Math.sin(a)*r,5.476+1.77*v-.301*Math.sin(v*Math.PI)+rise,Math.cos(a)*r];
+      }),oval(paint,0,5.306,5.291,1.091,.442,.143,20),
+        oval(P.sun,1.014,5.127,5.243,.13,.15,.13,12));
+    }
+    g.add(part(geo.cyl(5.37,5.37,.267,80),plastic(0xd0344c),0,5.366),
+      band(0xffb204,5.516,5.378,.083,88),band(P.sun,7.217,.382,.102),
+      oval(P.red,0,7.297,0,.371,.186,.371));
+  },'paper');
+  canopy.castShadow = false;
+  ride.add(canopy);
+  const stage = cast('roundabout', g => {
+    // A painted centre drum hides the reverse side of each passing figure.
+    g.add(turned(0x40c9cf,[[0,-.52],[5.342,-.52],[5.56,-.31],[5.56,0],[3.57,0],[3.57,5.387],[0,5.387]],80),
+      band(0x185abf,-.472,5.31,.143,80),band(P.sun,-.034,5.571,.114,80),band(P.red,-.259,5.511,.133,80),
+      band(P.sun,.239,3.594,.192,64),band(0x168ccb,.505,3.581,.113,64),band(P.sun,4.879,3.568,.136,64),band(0x9affed,2.531,3.582,.042,48));
+    for (let i=0; i<ids.length; i++) {
+      const pole = joint(g);
+      pole.rotation.y = Math.PI/2 - i*tau/ids.length;
+      pole.add(part(geo.cyl(.052,.052,5.312,9),plastic(0xffd871),0,2.656,4.309),
+        oval(P.sun,0,.112,4.309,.162,.179,.162,10),
+        oval(0xffeba4,0,-.248,5.632,.084,.084,.072,9));
+      if (i%2) pole.add(part(starGeo(),plastic(P.cream),0,2.531,3.648,.367,.367,.28));
+    }
+  });
+  stage.castShadow = false;
+  ride.add(stage);
+  group.add(part(starGeo(),plastic(P.sun,{glow:.2}),0,7.827,0,1.24));
   const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
   const hits: THREE.Object3D[] = [];
   let held = false, paused = 0, turnBy = 0;
   ids.forEach((id, i) => {
     const t = makeToy(id); const a = (i / ids.length) * Math.PI * 2;
-    t.root.position.set(Math.cos(a) * 4.4, 1.2 + (i % 2) * 0.4, Math.sin(a) * 4.4);
-    t.root.rotation.y = Math.PI / 2 - a; t.root.scale.setScalar(0.95); t.root.userData.pick = String(id);
+    t.root.position.set(Math.cos(a) * 4.82, 1.47, Math.sin(a) * 4.82);
+    t.root.rotation.y = Math.PI / 2 - a; t.root.userData.pick = String(id);
     // a finger-sized ball around each toy (unseen) so a tap on a small, moving toy still lands on it
     const hit = new THREE.Mesh(geo.ball(10), hitMaterial);
     hit.scale.set(0.68, 0.87, 0.68); hit.position.y = 0.62; t.root.add(hit); hits.push(hit);
     ride.add(t.root); toys.push(t);
-    const pole = part(geo.cyl(0.05, 0.05, 6.4, 6), plastic(P.sun), Math.cos(a) * 3.88, 3.2, Math.sin(a) * 3.88); ride.add(pole);
+    const saddle = part(geo.cyl(.551,.482,.131,20),plastic(i%2 ? P.cream : P.sun),0,-.065,0);
+    t.root.add(saddle);
+    // Cabins are small on screen. Keep them brightly lit below the canopy.
+    t.root.traverse(o => { o.castShadow = false; });
   });
   return {
-    group, view: { pos: new THREE.Vector3(0, 6, 19), look: new THREE.Vector3(0, 3.8, 0), fitWidth: 13, fitHeight: 12 }, spin: true,
+    group, view: { pos: new THREE.Vector3(0, 6, 19), look: new THREE.Vector3(0, 3.47, 0), fitWidth: 13, fitHeight: 10.94 }, spin: true,
     tick(t, dt) {
       const step = turnBy * (reducedMotion() ? 1 : 1 - Math.exp(-7 * dt));
       ride.rotation.y += step;
       turnBy -= step;
       paused = Math.max(0, paused - dt);
       if (!held && !paused && !reducedMotion()) ride.rotation.y += dt * 0.16;
-      toys.forEach((x, i) => { x.tick(t, dt); x.root.position.y = 1.4 + Math.sin(t * 1.6 + i * 1.3) * 0.5; });
+      // Alternate the two rows. Leave room for the crown and the folded sails.
+      const heading = group.rotation.y + ride.rotation.y;
+      toys.forEach((x,i) => {
+        // Fold each saddle in towards its pole as it turns out of sight. This
+        // keeps the back row from showing through the sides on small screens.
+        const a = i*tau/ids.length;
+        const k = THREE.MathUtils.smoothstep(Math.sin(a-heading), -.31, .39);
+        hits[i].visible = x.root.visible = k > .001;
+        if (!x.root.visible) return;
+        const r = 4.309 + .51*k;
+        x.root.position.x = Math.cos(a)*r; x.root.position.z = Math.sin(a)*r;
+        x.root.scale.setScalar(k * Math.min(1.17,1.67/x.height));
+        x.tick(t,dt);
+        x.root.position.y = (i%2 ? 2.768 : .636) + Math.sin(t * 1.6 + i * 1.3) * .23;
+      });
     },
     pickables: () => hits,
     onHover: (id) => { held = !!id; },

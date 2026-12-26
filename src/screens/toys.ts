@@ -25,7 +25,7 @@ export function toys(ctx: Ctx): Screen {
   world.use(stage);
   const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Toy', hidden: true });
   const row = h('div', { class: 'toy-row', role: 'listbox', 'aria-label': 'Toys' });
-  const strip = h('div', { class: 'panel center card', style: { padding: '10px 12px 4px', width: 'min(820px, calc(100vw - 24px))' } }, row);
+  const strip = h('div', { class: 'panel center card toy-strip' }, row);
   function cycle(direction: number) {
     if (!sel) return;
     choose(ORDER[(ORDER.indexOf(sel) + direction + ORDER.length) % ORDER.length]);
@@ -39,10 +39,14 @@ export function toys(ctx: Ctx): Screen {
   function choose(t: number | null) {
     const was = sel;
     const fromStrip = row.contains(document.activeElement);
-    sel = t; stage.select(t);
+    sel = t; stage.select(t); card.scrollTop = 0;
     if (t) audio.chime('squeak'); else audio.chime('boop');
     paint();
-    if (!t && was) row.querySelector<HTMLElement>(`[data-key="toy:${was}"]`)?.focus({ preventScroll: true });
+    if (!t && was) {
+      const key = row.querySelector<HTMLElement>(`[data-key="toy:${was}"]`);
+      key?.focus({ preventScroll: true });
+      key?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     // a toy picked from the strip: its card is where the hands go next
     if (t && fromStrip) (['.pill.huge', '.note a', '.x'].map((q) => card.querySelector(q) as HTMLElement | null).find(Boolean))?.focus({ preventScroll: true });
   }
@@ -136,22 +140,35 @@ export function toys(ctx: Ctx): Screen {
     if (!el.isConnected) return;
     const top = (document.querySelector('.top') as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0;
     const phone = matchMedia('(max-width: 760px)').matches;
-    const below = phone && !matchMedia('(min-width: 540px) and (orientation: landscape) and (max-height: 620px)').matches;
+    const short = matchMedia('(min-width: 540px) and (orientation: landscape) and (max-height: 620px)').matches;
+    const below = phone && !short;
     strip.hidden = sel != null && (phone || innerHeight <= 620);
     const shift = sel && !below ? Math.round((innerWidth-card.getBoundingClientRect().left)/2) : 0;
     world.frame0(shift);
-    const covers = [strip, below ? card : null, document.querySelector('.dock') as HTMLElement | null]
+    const covers = [short ? null : strip, below ? card : null, document.querySelector('.dock') as HTMLElement | null]
       .filter((e): e is HTMLElement => !!e && !e.hidden && e.getClientRects().length > 0)
       .map((e) => e.getBoundingClientRect().top);
     const bottom = covers.length ? innerHeight - Math.min(...covers) : 0;
     // Four columns on tall phones make each cubby a much bigger target.
-    if (!sel) stage.layout(innerWidth < (innerHeight - top - bottom) * 1.03);
+    if (!sel) {
+      stage.layout(short ? 8 : innerWidth < (innerHeight - top - bottom) * 1.03 ? 4 : 6);
+      if (short) {
+        const edge = strip.getBoundingClientRect().right + 6;
+        stage.view.fitWidth = stage.view.fitWidth! * innerWidth / Math.max(1, innerWidth - 2 * edge);
+      }
+    }
     else stage.view.fitWidth = 9.5 * innerWidth / Math.max(1, innerWidth - shift * 2);
     turns.style.top = (innerHeight+top-bottom)/2 + 'px';
     turns.style.left = innerWidth/2-shift + 'px';
     turns.style.width = Math.min(innerWidth-shift*2-16, Math.max(280, innerHeight-top-bottom+160)) + 'px';
-    world.frameInset(top + 8, bottom + 8);
+    const margin = short && !sel ? 2 : 8;
+    world.frameInset(top + margin, bottom + margin);
+    overflow();
   }
+  function overflow() {
+    card.classList.toggle('more-facts', card.scrollHeight - card.scrollTop > card.clientHeight + 3);
+  }
+  card.onscroll = overflow;
   const observer = new ResizeObserver(frameShelf);
   for (const part of [strip, card, document.querySelector('.top')!]) observer.observe(part);
   window.addEventListener('resize', frameShelf);

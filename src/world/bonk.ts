@@ -8,6 +8,7 @@ import { P, plastic, felt, glass, geo, part, burstSprite, wordSprite, confetti, 
 import { audio } from '../core/audio';
 import { makeToy, type ToyCtl } from './toys';
 import { ricochet } from '../play/network-track';
+import { arena, detail, screw } from '../play/network-finish';
 import type { Realm } from '../lore';
 
 export interface BonkUnit { id: string; type: number; realm: Realm; mat: boolean; health: number; max: number; sleep: boolean; hidden: boolean }
@@ -43,12 +44,31 @@ function popUps() {
       part(geo.ball(24), paint, 0, 1.62, 0, 1.14),
       part(geo.smile(), eyes, 0, 1.44, 1.14, .22).rotateZ(Math.PI),
       part(starGeo(), plastic(P.cream), 0, 2.46, .81, .56).rotateX(-.78));
-    for (const s of [-1, 1]) {
-      head.add(part(geo.ball(14), paint, s * .85, 2.39, -.07, .38),
-        part(geo.ball(12), eyes, s * .43, 1.78, 1.04, .125, .185, .09),
-        part(geo.ball(8), plastic(P.white), s * .43 - .03, 1.85, 1.12, .042),
-        part(geo.ball(12), plastic(0xff9f95), s * .73, 1.42, .86, .19, .11, .075).rotateY(s * .67));
-    }
+    detail(head, 'popup-ears-' + i, p => {
+      for (const s of [-1, 1]) {
+        const tall = i === 1;
+        if (i === 2) {
+          p.add(part(geo.cone(.436, .812, 12), paint, s * .806, 2.482, 0).rotateZ(-s * .42),
+            part(geo.cone(.224, .47, 10), plastic(P.pink), s * .831, 2.478, .187).rotateZ(-s * .42));
+        } else {
+          const x = s * (tall ? .546 : .85), y = tall ? 2.799 : 2.39;
+          p.add(part(geo.ball(16), paint, x, y, 0, .379, tall ? .849 : .38, .339).rotateZ(-s * .308),
+            part(geo.ball(12), plastic(0xffbdab), x, y, .219, .231, tall ? .592 : .228, .136).rotateZ(-s * .308));
+        }
+        p.add(part(geo.ball(12), eyes, s * .43, 1.78, 1.04, .125, .185, .09),
+          part(geo.ball(8), plastic(P.white), s * .43 - .03, 1.85, 1.12, .042),
+          part(geo.ball(12), plastic(0xff9f95), s * .73, 1.42, .86, .19, .11, .075).rotateY(s * .67),
+          part(geo.ball(14), plastic(P.cream), s * .752, .291, .946, .266, .202, .253));
+        for (let toe = -1; toe <= 1; toe++) {
+          p.add(part(geo.ball(7), plastic(0xf3b698), s * .753 + toe * .106, .336, 1.18 - Math.abs(toe) * .028, .032, .061, .019));
+        }
+      }
+      p.add(part(geo.ball(10), eyes, 0, 1.636, 1.169, .102,.071,.059));
+    });
+    detail(base, 'popup-base', p => {
+      p.add(part(geo.cyl(1.83, 1.862, .092, 36), plastic(P.ink), 0, .106));
+      for (let s = -1; s <= 1; s++) screw(p, s * .676, .326, 1.78 - s * s * .128, .092);
+    });
     const target = new THREE.Mesh(geo.ball(10), hit);
     target.scale.set(1.61, 1.67, 1.55); target.position.y = 1.48; head.add(target);
     group.add(base);
@@ -87,13 +107,11 @@ export function bonkStage(on: { pick: (id: string | null) => void; hover?: (id: 
   // the rug: a big round braided mat, blue on our side and red on theirs
   const rug = new THREE.Group(); group.add(rug);
   rug.add(part(geo.cyl(9.6, 9.8, 0.3, 80), plastic(P.sun), 0, -0.16, 0));
-  const half = (color: number, sign: number) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.2, 0.06, 64, 1, false, sign < 0 ? Math.PI : 0, Math.PI), felt(color));
-    m.position.y = 0.0; m.receiveShadow = true; rug.add(m);
-  };
-  half(0x41B6E6, -1); half(0xFF5A6E, 1);
-  for (let i = 0; i < 3; i++) { const r = part(geo.ring(3 + i * 2.6, 0.06, 96), felt(P.cream), 0, 0.05, 0); r.rotation.x = Math.PI / 2; rug.add(r); }
-  rug.add(part(geo.box(0.12, 0.04, 18, 0.02), felt(P.white), 0, 0.05, 0));
+  const fabric = arena(1024);
+  const cloth = part(geo.disc(9.283, 96), new THREE.MeshStandardMaterial({map: fabric, roughness: .89}), 0, .034);
+  cloth.rotation.x = -Math.PI/2; cloth.castShadow = false;
+  rug.add(cloth, part(geo.ring(9.401,.179,84),plastic(P.sun)).rotateX(Math.PI/2),
+    part(geo.cyl(9.77,9.54,.183,72),plastic(P.ink),0,-.395));
   // levels: puddles, clouds and star rings on both sides
   const levels = new THREE.Group(); rug.add(levels);
   let game: ReturnType<typeof popUps> | undefined;
@@ -300,7 +318,7 @@ export function bonkStage(on: { pick: (id: string | null) => void; hover?: (id: 
       } });
     },
     anchor(id) { const t = toys.get(id); return t ? t.ctl.root.position.clone().add(new THREE.Vector3(0, t.ctl.height + 0.7, 0)).applyMatrix4(group.matrixWorld) : null; },
-    dispose() { for (const { ctl } of toys.values()) ctl.dispose(); },
+    dispose() { fabric.dispose(); for (const { ctl } of toys.values()) ctl.dispose(); },
   };
   return stage;
 }

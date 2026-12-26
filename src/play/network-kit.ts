@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { geo, part, plastic, P, starGeo } from '../world/kit';
+import { detail } from './network-finish';
 
 export const pi = Math.PI;
 export const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -40,20 +41,19 @@ export function star(p: THREE.Object3D, x: number, y: number, z: number, r: numb
   p.add(m); return m;
 }
 export function face(p: THREE.Object3D, y: number, z: number, r: number, smile = true) {
-  for (const s of [-1, 1]) {
-    orb(p, P.ink, s * r * .35, y, z, r * .094, r * .134, r * .088);
-    orb(p, P.white, s * r * .35 - .02 * r, y + .04 * r, z + .069 * r, r * .034);
-    orb(p, 0xff898a, s * r * .55, y - .17 * r, z - .1 * r, r * .145, r * .075, r * .068);
-  }
-  if (smile) {
-    const mouth = part(geo.smile(), plastic(P.ink), 0, y - .14 * r, z + .08 * r, r * .135).rotateZ(pi);
-    mouth.castShadow = false;
-    p.add(mouth);
-  }
+  return detail(p, [y,z,r,smile].join(':'), group => {
+    for (const s of [-1, 1]) {
+      orb(group, P.ink, s * r * .35, y, z, r * .111, r * .149, r * .092);
+      orb(group, P.white, s * r * .35 - .029 * r, y + .054 * r, z + .078 * r, r * .035);
+      orb(group, 0xff898a, s * r * .55, y - .17 * r, z - .1 * r, r * .145, r * .075, r * .068);
+    }
+    if (smile) group.add(part(geo.smile(), plastic(P.ink), 0, y - .14 * r, z + .08 * r, r * .135).rotateZ(pi));
+  });
 }
 export function button(p: THREE.Object3D, x: number, y: number, z: number, key: string) {
   const mount = at(p, x, y, z, key);
   disc(mount, P.ink, 0, .08, 0, .64, .18);
+  disc(mount, P.peach, 0, .068, 0, .659, .048);
   ring(mount, P.cream, 0, .19, 0, .53, .11).rotation.x = pi / 2;
   const cap = at(mount, 0, .18);
   disc(cap, P.red, 0, .13, 0, .45, .26);

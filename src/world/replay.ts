@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { makeToy, type ToyCtl } from './toys';
 import { P, plastic, part, geo, burstSprite, confetti } from './kit';
 import { audio } from '../core/audio';
+import { arena } from '../play/network-finish';
 
 export interface Replay {
   a: number;            // the striker's toy
@@ -22,7 +23,7 @@ export interface Replay {
 
 const HOME = 1.0;
 let r: THREE.WebGLRenderer | null = null, broken = false;
-let wrap: HTMLElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera, ours: THREE.Mesh, theirs: THREE.Mesh;
+let wrap: HTMLElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera, mat: THREE.Mesh;
 const queue: Replay[] = [];
 let busy = false, raf = 0, gen = 0;
 
@@ -48,8 +49,8 @@ function setup(): boolean {
     camera.position.set(0, 1.55, 5.4); camera.lookAt(0, 0.62, 0);
     // a little round rug, split in two: the striker's half and the other half
     scene.add(part(geo.cyl(2.75, 2.85, 0.16, 48), plastic(P.sun), 0, -0.1, 0));
-    const half = (from: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.04, 48, 1, false, from, Math.PI), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 })); scene.add(m); return m; };
-    theirs = half(0); ours = half(Math.PI);
+    mat = part(geo.disc(2.66, 48), new THREE.MeshStandardMaterial({map: arena(384), roughness: .95})).rotateX(-Math.PI/2);
+    scene.add(mat, part(geo.ring(2.692,.048,48),plastic(P.sun)).rotateX(Math.PI/2));
     return true;
   } catch { broken = true; r = null; return false; }
 }
@@ -84,8 +85,7 @@ function next() {
   busy = true;
   const my = ++gen;
   // the striker's half wears its side's colour: blue is ours, red is theirs
-  (ours.material as THREE.MeshStandardMaterial).color.setHex(x.mine ? 0x41B6E6 : 0xFF5A6E);
-  (theirs.material as THREE.MeshStandardMaterial).color.setHex(x.mine ? 0xFF5A6E : 0x41B6E6);
+  mat.rotation.z = x.mine ? 0 : Math.PI;
 
   const fit = (c: ToyCtl) => { const k = Math.min(1, 1.25 / Math.max(0.6, c.height)); c.root.scale.setScalar(k); return k; };
   const A = makeToy(x.a), B = makeToy(x.b), G = x.g ? makeToy(x.g) : null;

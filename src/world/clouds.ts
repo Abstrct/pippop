@@ -7,36 +7,49 @@ function paint(c: HTMLCanvasElement, w: number, h: number) {
   const x = c.getContext('2d', { alpha: false })!;
   const u = Math.min(w, h);
   const sky = x.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#40b8fb');
-  sky.addColorStop(.48, '#78dcff');
-  sky.addColorStop(.83, '#c3f5ff');
+  sky.addColorStop(0, '#408ffc');
+  sky.addColorStop(.48, '#76e0ff');
+  sky.addColorStop(.83, '#aff8f3');
   sky.addColorStop(1, '#ffeccb');
   x.fillStyle = sky; x.fillRect(0, 0, w, h);
   const sun = x.createRadialGradient(.5*w,.55*h,0,.5*w,.55*h,.68*h);
   sun.addColorStop(0, '#fffce99c'); sun.addColorStop(1, '#fffde400');
   x.fillStyle = sun; x.fillRect(0, 0, w, h);
 
-  // Soft flat-bottomed clouds. A translucent lip of light along the top of each one.
+  // Paint a soft underside, a lit edge and a few overlapping tufts into one background.
   function puff(cx: number, cy: number, r: number, alpha: number, flip = false) {
-    x.save(); x.translate(cx*w, cy*h); x.scale((flip ? -1 : 1)*u*r, u*r);
+    x.save(); x.translate(cx*w,cy*h); x.scale((flip ? -1 : 1)*u*r, u*r);
     x.globalAlpha = alpha;
-    const g = x.createLinearGradient(0,-.48,0,.06);
-    g.addColorStop(0,'#fff'); g.addColorStop(.66,'#f2feff'); g.addColorStop(1,'#c9edff');
+    const g = x.createLinearGradient(0,-.68,0,.08);
+    g.addColorStop(0,'#fffef6'); g.addColorStop(.58,'#fbffff');
+    g.addColorStop(.85,'#dcf7ff'); g.addColorStop(1,'#b9e4ff');
     x.fillStyle = g;
-    x.beginPath(); x.moveTo(-.75,0);
-    x.bezierCurveTo(-1.04,0,-1,-.24,-.73,-.23);
-    x.bezierCurveTo(-.72,-.43,-.54,-.51,-.39,-.45);
-    x.bezierCurveTo(-.27,-.81,.28,-.77,.33,-.34);
-    x.bezierCurveTo(.48,-.46,.71,-.36,.74,-.22);
-    x.bezierCurveTo(1.05,-.19,1.05,0,.76,0); x.fill();
+    x.beginPath(); x.moveTo(-.76,.017);
+    x.bezierCurveTo(-1.1,-.005,-.99,-.274,-.73,-.226);
+    x.bezierCurveTo(-.72,-.429,-.537,-.516,-.382,-.439);
+    x.bezierCurveTo(-.264,-.815,.271,-.768,.336,-.367);
+    x.bezierCurveTo(.486,-.49,.715,-.381,.74,-.217);
+    x.bezierCurveTo(.974,-.236,1.026,-.004,.761,.014);
+    x.quadraticCurveTo(.645,.102,.441,.034);
+    x.quadraticCurveTo(.163,.152,-.043,.062);
+    x.quadraticCurveTo(-.278,.135,-.415,.055);
+    x.quadraticCurveTo(-.635,.102,-.76,.017);
+    x.fill();
+    x.clip();
+    const light = (dx:number,dy:number,size:number) => {
+      const halo = x.createRadialGradient(dx,dy,0,dx,dy,size);
+      halo.addColorStop(0,'#ffffffc4'); halo.addColorStop(.69,'#ffffff83'); halo.addColorStop(1,'#efffff00');
+      x.fillStyle = halo; x.fillRect(dx-size,dy-size,size*2,size*2);
+    };
+    light(-.38,-.075,.32); light(.18,.033,.328); light(.72,-.005,.22);
     x.restore();
   }
-  puff(.035,.31,.21,.82);
-  puff(.985,.225,.19,.85,true);
-  puff(.18,.415,.093,.56,true);
-  puff(.84,.36,.083,.57);
-  puff(.93,.57,.21,.72,true);
-  puff(.045,.61,.134,.57);
+  puff(.033,.292,.203,.94);
+  puff(.987,.204,.203,.92,true);
+  puff(.129,.386,.092,.62,true);
+  puff(.86,.327,.078,.68);
+  puff(.985,.516,.225,.75,true);
+  puff(.024,.56,.143,.68);
   // Scalloped drifts frame the stage, in three increasingly bright planes.
   function bank(y: number, radius: number, phase: number, light: string, shade: string) {
     const r = Math.min(.21*h, Math.max(.85*u,.85*h) * radius);
@@ -55,8 +68,9 @@ function paint(c: HTMLCanvasElement, w: number, h: number) {
     }
     x.fill();
   }
-  bank(.92,.14,2,'#e2faff','#b6e7ff');
-  bank(1.02,.16,1,'#fffeff','#d2efff');
+  bank(.858,.098,2,'#ceffffb0','#9ee3ff7a');
+  bank(.932,.143,2,'#e2faff','#b6e7ff');
+  bank(1.014,.16,1,'#fffcff','#c5e5ff');
   bank(1.098,.14,3,'#fff','#ebf9ff');
 }
 
@@ -66,10 +80,41 @@ export function backdrop(scene: THREE.Scene) {
   sky.colorSpace = THREE.SRGBColorSpace;
   sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter;
   scene.background = sky;
+  // Day/night and jelly colours can change every frame. Reuse the painted sky
+  // as a lightness mask, so those changes never need another canvas upload.
+  const wash = new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMaterial({
+    uniforms: { painted: { value: sky }, tint: { value: new THREE.Color() } },
+    depthWrite: false, depthTest: false,
+    vertexShader: `
+      varying vec2 screen;
+      void main(){
+        screen = uv;
+        gl_Position = vec4(position.xy, .99999, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 screen;
+      uniform sampler2D painted;
+      uniform vec3 tint;
+      void main(){
+        vec3 cloud = texture2D(painted,screen).rgb;
+        float y = 1.-screen.y;
+        float focus = 1.-smoothstep(.06,.73,length(screen-vec2(.5,.46)));
+        float brightness = dot(tint, vec3(.22,.68,.1));
+        float opacity = mix(.08,.58,smoothstep(.075,.5,brightness));
+        float light = .06*focus+opacity*smoothstep(.23,.97,cloud.r);
+        vec3 colour = mix(tint*(.61+.44*y+.22*focus),vec3(.955,.971,1.),light);
+        gl_FragColor = vec4(colour,1.);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  wash.visible = false;
+  wash.frustumCulled = false;
+  wash.renderOrder = -1000;
+  scene.add(wash);
   const n = 84, positions = new Float32Array(3*n);
   for (let i = 0; i < n; i++) {
     positions[3*i] = ((i*.618 + .147) % 1)*2-1;
-    positions[3*i+1] = ((i*.437 + .222) % 1)*2-1;
+    positions[3*i+1] = ((i*.376249 + .222) % 1)*2-1;
     positions[3*i+2] = i;
   }
   const geo = new THREE.BufferGeometry();
@@ -100,7 +145,11 @@ export function backdrop(scene: THREE.Scene) {
   spark.frustumCulled = false;
   scene.add(spark);
   return {
-    tick(t: number) { uniforms.time.value = t; },
+    tick(t: number) {
+      uniforms.time.value = t;
+      wash.visible = scene.background instanceof THREE.Color;
+      if (scene.background instanceof THREE.Color) wash.material.uniforms.tint.value.copy(scene.background);
+    },
     resize(width: number, height: number, ratio: number) {
       const scale = Math.min(2, 2048/Math.max(width,height));
       const w = Math.round(width*scale), h = Math.round(height*scale);

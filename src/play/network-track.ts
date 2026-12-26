@@ -2,15 +2,20 @@ import type * as THREE from 'three';
 import { audio } from '../core/audio';
 import { P, reducedMotion } from '../world/kit';
 import { arc, at, box, clamp, disc, orb, paint, pi, ring, V } from './network-kit';
+import { detail } from './network-finish';
 
 /** Pivot each tile at its foot. Progress goes from 0 to 1 in the direction
  * the tiles fall. Playing the same curve backwards stands them up again. */
 export function dominoes(parent: THREE.Group, x: number, y: number, count: number, pitch: number) {
   const tiles = Array.from({ length: count }, (_, i) => {
     const tile = at(parent, x + i * pitch, y);
-    box(tile, paint[i % paint.length], 0, .391, 0, .193, .782, .396, .037);
-    orb(tile, P.white, 0, .58, .195, .05, .05, .018);
-    orb(tile, P.white, 0, .21, .195, .05, .05, .018);
+    // The dots, centre line, and body tumble as a single piece.
+    detail(tile, 'domino-' + i % paint.length, p => {
+      box(p, paint[i % paint.length], 0, .391, 0, .193, .782, .396, .037);
+      orb(p, P.white, 0, .58, .195, .05, .05, .018);
+      orb(p, P.white, 0, .21, .195, .05, .05, .018);
+      orb(p, P.cream, 0, .391, .196, .076, .011, .011);
+    }).castShadow = true;
     return tile;
   });
   return (progress: number) => {

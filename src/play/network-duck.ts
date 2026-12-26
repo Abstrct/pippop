@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { P, reducedMotion, wordSprite, confetti } from '../world/kit';
+import { P, reducedMotion, wordSprite, confetti, geo, part, plastic } from '../world/kit';
 import { audio } from '../core/audio';
 import { clubColor } from '../lore';
 import { live } from '../chain/live';
 import { arc, at, clamp, disc, face, orb, pi, ring, star, V } from './network-kit';
 import { duckTrip, listen } from './network-pulse';
+import { detail, printMap, turned } from './network-finish';
 import type { Activity, PlayContext } from './types';
 
 /** A little sailor hat distinguishes the visitor from a player's own Duck. */
@@ -17,6 +18,11 @@ export function sailor(parent: THREE.Group) {
   const wings = [-1, 1].map(s => {
     const wing = at(body, .84 * s, .82, -.04);
     orb(wing, 0xffaa09, 0, -.16, -.09, .25, .34, .63).rotation.x = .23;
+    detail(wing, 'feathers' + s, p => {
+      for (let i = 0; i < 3; i++) {
+        orb(p, yellow, s * (.171 - .047 * Math.abs(i-1)), -.338 + i * .173, -.216, .13,.115,.399).rotation.x = .21;
+      }
+    });
     return wing;
   });
   const head = at(body, 0, 1.44, .34);
@@ -25,13 +31,24 @@ export function sailor(parent: THREE.Group) {
   orb(head, 0xff7416, 0, -.18, .77, .43, .12, .36);
   const jaw = orb(head, 0xed4b12, 0, -.264, .78, .378, .079, .32);
   for (const s of [-1, 1]) orb(head, 0xba4804, .102 * s, -.071, .862, .025, .017, .037);
-  const hat = at(head, -.13, .67, -.11);
-  hat.rotation.z = .21;
-  disc(hat, P.blue, 0, 0, 0, .39, .17, .35);
-  disc(hat, P.white, 0, .135, 0, .485, .16, .412);
-  orb(hat, P.white, 0, .197, 0, .48, .11, .48);
-  orb(hat, P.red, 0, .32, 0, .094);
-  star(hat, 0, .05, .43, .198);
+  const hat = at(head, -.115, .684, .025);
+  hat.rotation.z = .145;
+  hat.add(turned(P.white, [[0,.05],[.447,.05],[.548,.16],[.569,.249],[.54,.314],[.447,.356],[.27,.378],[0,.393]]));
+  detail(hat, 'hat', p => {
+    disc(p, P.ink, 0, .039, 0, .478, .174, .452);
+    disc(p, P.sun, 0, .086, 0, .489, .027);
+    orb(p, P.ink, 0, -.002, .381, .412,.048,.297).rotation.x = .116;
+    orb(p, P.red, 0, .396, 0, .084,.045,.084);
+    orb(p, P.ink, 0, .202, .529, .153,.153,.063);
+    star(p, 0, .205, .589, .226);
+  });
+  detail(body, 'tie', p => {
+    for (const s of [-1,1]) {
+      orb(p,P.blue,.148*s,.788,.928,.189,.096,.063).rotation.z = s * .39;
+      orb(p,P.cream,.237*s,.83,.965,.022,.084,.015).rotation.z = s * .39;
+    }
+    orb(p,P.red,0,.758,.993,.096,.094,.07);
+  });
   let chirp = 0;
   return {
     root, body,
@@ -50,8 +67,30 @@ export function sailor(parent: THREE.Group) {
 
 export function duckBath(ctx: PlayContext): Activity {
   const { root } = ctx;
-  disc(root, 0x2ac8ef, 0, .03, 0, 4.35, .14);
-  ring(root, P.cream, 0, .12, 0, 4.31, .075).rotation.x = pi / 2;
+  const water = printMap(512,512,x => {
+    const blue = x.createRadialGradient(256,256,58,256,256,256);
+    blue.addColorStop(0,'#047bc8'); blue.addColorStop(.79,'#45dcee'); blue.addColorStop(1,'#25bcdb');
+    x.fillStyle = blue; x.fillRect(0,0,512,512);
+    x.strokeStyle = '#ffffff92'; x.lineCap = 'round';
+    for (let i = 0; i < 49; i++) {
+      x.lineWidth = i%3 + 2;
+      x.beginPath(); x.arc(256,256,95+i*73%149,i*2.4,i*2.4+.04+.03*(i%5)); x.stroke();
+    }
+  });
+  const pool = part(geo.disc(4.35),new THREE.MeshStandardMaterial({map:water, roughness:.18}),0,.119);
+  pool.rotation.x = -pi/2; pool.castShadow = false; root.add(pool);
+  ring(root, P.cream, 0, .142, 0, 4.245, .151).rotation.x = pi / 2;
+  detail(root, 'buoy', p => {
+    for (let i = 0; i < 8; i++) {
+      const a = (i+.5) * pi/4;
+      const band = part(new THREE.TorusGeometry(4.245,.157,10,8,.221),plastic(P.red));
+      band.position.y = .142; band.rotation.x = pi/2; band.rotateZ(a - .11); p.add(band);
+      for (let j = 0; j < 3; j++) {
+        const b = a + .082*j;
+        orb(p,0xd5ffff, Math.cos(b) * 3.835,.144,Math.sin(b)*3.835,.078+(j%2)*.106);
+      }
+    }
+  });
   const duck = sailor(root);
   duck.root.scale.setScalar(1.76);
   const wake = [1.73, 2.12].map(r => {
@@ -145,7 +184,7 @@ export function duckBath(ctx: PlayContext): Activity {
         p.g.rotation.y = (i ? -.37 : .37) + Math.sin(t + i) * .11;
       });
     },
-    dispose() { stopTrip(); off(); },
+    dispose() { water.dispose(); stopTrip(); off(); },
   };
 }
 

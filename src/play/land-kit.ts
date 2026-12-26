@@ -1,5 +1,6 @@
 /* Small pieces shared by the transforming rooms. All coordinates belong to the stage. */
 import * as T from 'three';
+import { film } from '../world/film';
 import { P, blob, geo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { makeToy, type ToyCtl } from '../world/toys';
 import type { Activity, PlayContext, Point, Touch } from './types';
@@ -19,13 +20,38 @@ export function group(parent: T.Object3D, x = 0, y = 0, z = 0, key = '') {
 export const bead = (color: number, x: number, y: number, z: number, r: number, h = r, d = r) =>
   part(geo.ball(r > .55 ? 28 : 16), plastic(color), x, y, z, r, h, d);
 export const rim = (color: number, r: number, tube: number, y: number) =>
-  part(geo.ring(r, tube, 72), plastic(color), 0, y).rotateX(Math.PI / 2);
+  part(geo.ring(r, tube, r>.9?72:r>.35?36:20), plastic(color), 0, y).rotateX(Math.PI / 2);
 export const plate = (color: number, r: number, h: number, y: number) =>
-  part(geo.cyl(r, r, h, 72), plastic(color), 0, y);
+  part(geo.cyl(r, r, h, r>.9?72:r>.35?36:20), plastic(color), 0, y);
 export const star = (x: number, y: number, z: number, size: number, color: number = P.sun) =>
   part(starGeo(), plastic(color, { glow: .32 }), x, y, z, size);
 export function shade(parent: T.Object3D, r: number, x: number, y: number, z: number) {
   const s = blob(r); s.position.set(x, y, z); parent.add(s); return s;
+}
+
+/** One draw for a row of stitches, beads or rivets. Coordinates are local to the fixture. */
+type Stud = [x:number,y:number,z:number,r:number,h?:number,d?:number,angle?:number];
+export function studs(s:Scene, parent:T.Object3D, color:number, n:number, place:(i:number)=>Stud) {
+  const mesh=s.batch(n,geo.ball(8),plastic(color),parent);
+  const pin=new T.Object3D();
+  for(let i=0;i<n;i++){
+    const [x,y,z,r,h=r,d=r,angle=0]=place(i);
+    pin.position.set(x,y,z);
+    pin.scale.set(r,h,d);
+    pin.rotation.z=angle;
+    pin.updateMatrix();
+    mesh.setMatrixAt(i,pin.matrix);
+  }
+  mesh.instanceMatrix.setUsage(T.StaticDrawUsage);
+  return mesh;
+}
+
+export function cord(parent:T.Object3D, color:number, r:number, points:T.Vector3[], segments=16){
+  const path=new T.CatmullRomCurve3(points);
+  const cable=part(new T.TubeGeometry(path,segments,r,8),plastic(color));
+  cable.castShadow=false;
+  parent.add(cable);
+  return cable;
 }
 
 // Dragging across the toy works anywhere on the canvas, even if the first touch missed.
@@ -43,33 +69,6 @@ export function swipes(step: number, act: (p: Touch, dx: number, dy: number) => 
     },
     up(p: Touch) { last.delete(p.id); },
   };
-}
-
-// A thin film. Interference bands follow the view angle, not a painted circle.
-function film() {
-  return new T.ShaderMaterial({
-    transparent: true, depthWrite: false,
-    vertexShader: `
-      varying vec3 n, toward;
-      void main() {
-        vec4 p = modelViewMatrix * vec4(position, 1.);
-        toward = -p.xyz;
-        n = normalMatrix * normal;
-        gl_Position = projectionMatrix*p;
-      }`,
-    fragmentShader: `
-      varying vec3 n, toward;
-      void main() {
-        vec3 v = normalize(n);
-        float f = 1.-clamp(dot(v,normalize(toward)),0.,1.);
-        vec3 rainbow = .56+.44*cos(vec3(5.1,3.0,1.1)+13.*f+v.y*3.2);
-        float glint = smoothstep(.96,.99,dot(v,normalize(vec3(-.53,.62,.59))));
-        float rim = smoothstep(.58,.98,f);
-        vec3 tint = mix(rainbow,vec3(1.),min(1.,glint+rim*.92));
-        gl_FragColor = vec4(tint, min(.97,.07+f*f*.76+glint*.91+rim*.27));
-        #include <colorspace_fragment>
-      }`,
-  });
 }
 
 export class Scene {
@@ -95,7 +94,7 @@ export class Scene {
     return mesh;
   }
   bubble(parent: T.Object3D, r: number) {
-    const m = new T.Mesh(geo.ball(40), this.coat ??= film());
+    const m = new T.Mesh(geo.ball(r>1?40:r>.75?28:16), this.coat ??= film());
     m.scale.setScalar(r); m.renderOrder = 3; parent.add(m); return m;
   }
   style(name: string, on = true) {

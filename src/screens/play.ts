@@ -3,7 +3,8 @@ import { h } from '../core/dom';
 import { audio } from '../core/audio';
 import { wallet } from '../wallet/wallet';
 import { world } from '../world/world';
-import { P, geo, part, plastic, felt, reducedMotion } from '../world/kit';
+import { reducedMotion } from '../world/kit';
+import { drumStage } from '../world/drum';
 import { icon } from '../ui/icons';
 import logo from '../ui/wordmark.svg';
 import { soundBox } from '../play/sound';
@@ -16,7 +17,7 @@ const toys = [
   ['Follow me','eye','bear'], ['Achoo','butterfly'], ['Best friends','truck','duck'], ['Pocket','pocket'],
   ['Squish','hug','duck'], ['Wind up','key','bear'], ['Finger paint','star','flower'], ['Shake','shake','mat'],
   ['Cloud strings','cloud','duck'], ['Two hands','hug','heart'], ['Unzip','zip'], ['Bubbles','bubble'],
-  ['Red button','button'], ['Little gifts','gift','gift'], ['Underneath','cog'], ['Duck world','duck','duck'],
+  ['Red button','button'], ['Little gifts','gift','gift'], ['Underneath','bear','cog'], ['Duck world','duck','duck'],
   ['Garden friends','bug'], ['Hats','hat'], ['Toy chest','wagon','star'], ['Moon cheese','moon','cheese'],
   ['Band','digger','music'], ['Up and down','rings'], ['Copy me','bear','music'], ['Piano','piano'],
   ['Animal noises','duck','sound'], ['Music box','music','cog'], ['Bath','tub'], ['Snow globe','snow'],
@@ -42,29 +43,6 @@ function picture(n: number) {
   const [,main, corner] = toys[n-1];
   return h('span', { class: 'play-art' }, icon(main, 64), corner && icon(corner, 32));
 }
-function platform() {
-  const drum = new T.Group();
-  drum.add(part(geo.cyl(4.58,4.48,.7,80), plastic(0xe62956),0,-.48),
-    part(geo.cyl(4.58,4.58,.18,80), felt(0x56dbb6),0,-.09),
-    part(geo.ring(4.46,.17,80),plastic(P.sun),0,-.14).rotateX(Math.PI/2),
-    part(geo.ring(4.35,.17,80),plastic(0x1956bc),0,-.77).rotateX(Math.PI/2));
-  const studs = new T.InstancedMesh(geo.ball(10),plastic(P.cream),36+80);
-  const m = new T.Matrix4();
-  for (let i=0;i<36;i++) {
-    const a = Math.PI*i/18;
-    studs.setMatrixAt(i,m.makeScale(.103,.103,.103).setPosition(4.506*Math.cos(a),-.468,4.506*Math.sin(a)));
-  }
-  // Same draw as the dots on the rim. The stitched circle marks the edge of the felt.
-  for (let i=0;i<80;i++) {
-    const a = Math.PI*i/40;
-    studs.setMatrixAt(i+36,m.makeRotationY(-a).scale(new T.Vector3(.031,.023,.106))
-      .setPosition(4.12*Math.cos(a),.002,4.12*Math.sin(a)));
-  }
-  studs.raycast = () => {};
-  drum.add(studs);
-  return { drum, studs };
-}
-
 export function play(ctx: Ctx): Screen {
   const button = (label: string, cls: string, run: () => void, ...parts: Node[]) =>
     h('button',{ type: 'button', class: 'play-round '+cls, 'aria-label':label, onclick: run }, ...parts);
@@ -84,7 +62,7 @@ export function play(ctx: Ctx): Screen {
     h('div',{class:'play-tray'},pages,keys));
   drawer.onclick = e => { if (e.target === drawer) close(); };
   const el = h('div',{class:'play-room'},surface,head,drawer,nav);
-  const normal = world.scene.background;
+  const normal = world.scene.background, tint = new T.Color();
   let id = 0, version = 0, active: Activity | undefined, demo: HTMLElement | undefined;
   const fingers = new Map<number,{start:Point; point:Touch; time:number; moved:boolean}>();
   let last = 0, delay = 2.5, time = 0, hints = 0, played = false;
@@ -99,6 +77,9 @@ export function play(ctx: Ctx): Screen {
     // In short landscape layouts the controls move to the side. The rim comes
     // towards the lens, so allow for perspective below the front of the drum.
     view.fitHeight = wide ? 10.93 : 9.98;
+    // Stationary scenes can use more of the narrow dimension. Leave a gutter
+    // for characters arriving from the sides and for the widest instruments.
+    view.fitWidth = [1,2,3,4,5,6,7,8,9,14,16,17,18,19,22,23,24,26,27,31,32,33].includes(id) ? 9.78 : 10.42;
     world.frameInset(wide ? 4 : head.getBoundingClientRect().bottom + 6, wide ? 4 : innerHeight-nav.getBoundingClientRect().top + 11);
     wake(); delay = 2.5;
   }
@@ -173,7 +154,7 @@ export function play(ctx: Ctx): Screen {
       const sounds = soundBox();
       sounds.prime(num);
       const group = new T.Group(), root = new T.Group();
-      const {drum,studs} = platform();
+      const drum = drumStage();
       group.add(drum,root);
       time = last = hints = 0; played = false; delay = 2.5;
       let activity: Activity | undefined;
@@ -186,11 +167,11 @@ export function play(ctx: Ctx): Screen {
           guide();
         },
         pickables:() => activity?.targets?.() ?? [root,drum],
-        dispose() { activity?.dispose?.(); studs.dispose(); sounds.dispose(); },
+        dispose() { activity?.dispose?.(); sounds.dispose(); },
       },{instant:true});
       activity = active = make({
         root,drum,id:num,gone:()=>version!==ticket,
-        sky: color => { if (ticket === version) world.scene.background = color == null ? normal : new T.Color(color); },
+        sky: color => { if (ticket === version) world.scene.background = color == null ? normal : tint.setHex(color); },
         sound: sounds.sound,
       });
       voice = sounds;

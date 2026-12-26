@@ -3,65 +3,48 @@
 import * as THREE from 'three';
 import { audio } from '../core/audio';
 import { P, blob, heartGeo, confetti, ease, felt, geo, part, plastic, reducedMotion, starGeo, tween } from './kit';
+import { drumStage } from './drum';
+import { band, cast, cord, oval, sheet, sides, turned } from './craft';
 import { makeToy } from './toys';
 import type { Stage } from './world';
-
-function plinth() {
-  const table = new THREE.Group();
-  table.userData.pick = 'drum';
-  const rim = (r: number, tube: number, y: number, color: number) =>
-    part(geo.ring(r, tube, 96), plastic(color), 0, y).rotateX(Math.PI / 2);
-  table.add(
-    part(geo.cyl(3.69,3.6,.5,96), plastic(0xff244f), 0,-.34),
-    rim(3.45,.16,-.55,0xe61b44),
-    rim(3.57,.17,-.11,0xffb118),
-    part(geo.cyl(3.53,3.55,.12,96), felt(0x4ae1ac), 0,-.04),
-    rim(3.44,.052,.008,0x94ffd6),
-  );
-  const stamp = new THREE.Object3D();
-  const row = (shape: THREE.BufferGeometry, n: number, r: number, y: number, size: THREE.Vector3) => {
-    const batch = new THREE.InstancedMesh(shape, felt(P.cream), n);
-    for (let i = 0; i < n; i++) {
-      const a = i*2*Math.PI/n;
-      stamp.position.set(Math.sin(a)*r,y,Math.cos(a)*r);
-      stamp.rotation.y = a; stamp.scale.copy(size);
-      stamp.updateMatrix(); batch.setMatrixAt(i,stamp.matrix);
-    }
-    table.add(batch);
-    return batch;
-  };
-  const seam = row(geo.ball(8), 72, 3.26, .022, new THREE.Vector3(.084,.012,.019));
-  const studs = row(geo.ball(10), 36, 3.645, -.36, new THREE.Vector3(.067,.067,.025));
-  return { table, dispose() { seam.dispose(); studs.dispose(); } };
-}
 
 function gift() {
   const box = new THREE.Group();
   box.userData.pick = 'box';
   box.rotation.y = -.23;
   const gold = plastic(0xffbd09, { rough: .27, glow: .09 });
-  const blue = plastic(0x095ef1, { rough: .3 });
+  const blue = plastic(0x0953e4, { rough: .3 });
   const lid = new THREE.Group();
   lid.position.y = 1.87;
   box.add(part(geo.box(2.52,1.97,2.52,.19),blue,0,1),
     part(geo.box(.54,1.99,2.56,.08),gold,0,1),
     part(geo.box(2.56,1.99,.54,.08),gold,0,1), lid);
-  lid.add(part(geo.box(2.75,.57,2.75,.17), plastic(0x1a83ff),0,.285),
+  lid.add(part(geo.box(2.75,.57,2.75,.17), plastic(0x117cff),0,.285),
     part(geo.box(.56,.607,2.79,.08),gold,0,.285),
     part(geo.box(2.79,.607,.56,.08),gold,0,.285));
-  // A pair of folded ribbon loops, with real holes and rounded fabric edges.
-  const band = new THREE.Shape();
-  band.moveTo(-.2,-.058); band.lineTo(.2,-.058);
-  band.bezierCurveTo(.275,-.058,.275,.058,.2,.058); band.lineTo(-.2,.058);
-  band.bezierCurveTo(-.275,.058,-.275,-.058,-.2,-.058);
-  for (const sign of [-1, 1]) {
-    const path = new THREE.CatmullRomCurve3([[0,.73],[.46,1.15],[.93,1.3],[1.16,1.09],[1.1,.79],[.76,.67],[.04,.69]].map(([x,y]) => new THREE.Vector3(sign*x,y,0)));
-    const loop = new THREE.ExtrudeGeometry(band, { extrudePath: path, steps: 44, curveSegments: 4, bevelEnabled: false });
-    lid.add(part(loop,gold));
-  }
-  lid.add(part(geo.box(.55,.55,.7,.21),gold,0,.84,0));
+  lid.add(cast('parcel-bow', g => {
+    for (const s of sides) {
+      const loop = new THREE.CatmullRomCurve3([[.04,.751,.024],[.49,1.21,-.051],[1.03,1.343,.053],[1.196,1.012,.183],
+        [.955,.783,.233],[.546,.787,.231],[.091,.81,.051]].map(([x,y,z]) => new THREE.Vector3(s*x,y,z)));
+      const ribbon = (u: number, v: number): [number,number,number] => {
+        const p = loop.getPoint(u), t = loop.getTangent(u), w = (v-.5)*(.27 + .275*Math.sin(u*Math.PI));
+        const curl = w*(.39+.42*Math.sin(Math.PI*u)) + .026*Math.cos((v-.5)*Math.PI);
+        return [p.x+s*t.y*curl, p.y-s*t.x*curl, p.z+w];
+      };
+      g.add(sheet(0xffb611,42,9,ribbon));
+      for (const v of [0,1]) g.add(cord(0xffd955,.022,Array.from({length:29},(_,i) => ribbon(i/28,v)),42));
+      const tail = new THREE.CatmullRomCurve3([[.102,.754,.195],[.429,.673,.791],[.689,.623,1.158],[.785,.536,1.357],
+        [.818,.323,1.437],[.843,.154,1.43]].map(([x,y,z]) => new THREE.Vector3(s*x,y,z)));
+      g.add(sheet(0xffbd13,26,12,(u,v) => {
+        const notch = .126*(1-Math.abs(v*2-1))*Math.pow(u,8);
+        const p = tail.getPoint(u-notch);
+        return [p.x+s*.374*(v-.5),p.y+.017*Math.cos(11*v),p.z-.136*(v-.5)*(1-u)+.022*Math.sin(9*v)];
+      }));
+    }
+    g.add(part(geo.box(.516,.498,.697,.162),plastic(0xffbf16),0,.853,.068));
+  },'silk'));
   // Stars printed on all four panels.
-  const print = new THREE.InstancedMesh(starGeo(), plastic(0x6ddfff), 24);
+  const print = new THREE.InstancedMesh(starGeo(), plastic(0x6bddff), 24);
   const stamp = new THREE.Object3D();
   for (let side = 0; side < 4; side++) {
     const a = side*Math.PI/2;
@@ -90,13 +73,16 @@ function gift() {
 function balloon(color: number, side: number) {
   const g = new THREE.Group();
   g.userData.pick = side < 0 ? 'left' : 'right';
-  const rubber = plastic(color, { rough: .23, glow: .08 });
-  const bulb = part(geo.ball(32),rubber,0,0,0,.51,.62,.51);
-  const string = new THREE.CatmullRomCurve3([[0,-.6],[.08,-.99],[-.05,-1.35],[.06,-1.72]].map(([x,y]) => new THREE.Vector3(x,y,0)));
-  g.add(bulb, part(geo.cone(.076,.16),rubber,0,-.63),
-    part(new THREE.TubeGeometry(string,18,.014,5),felt(P.white)),
-    part(geo.ball(14),plastic(P.white,{glow:.75}),-.235,.295,.389,.06,.12,.04).rotateZ(-.6),
-    part(geo.ball(10),plastic(P.white,{glow:.75}),-.334,.138,.383,.035));
+  const rubber = plastic(color, { rough: .23, glow: .05 });
+  const bulb = cast('balloon:'+side, b => {
+    b.add(turned(color,[[0,-.581],[.091,-.56],[.195,-.49],[.311,-.387],[.418,-.241],[.488,-.064],[.51,.099],
+      [.493,.267],[.442,.397],[.365,.502],[.246,.588],[.12,.633],[0,.643]],40),band(color,-.566,.056,.026),
+      oval(P.white,-.286,.32,.345,.049,.11,.039).rotateZ(-.52),oval(P.white,-.371,.177,.344,.034));
+  });
+  const string = new THREE.CatmullRomCurve3([[0,-.59,0],[.072,-.87,0],[-.036,-1.12,0],[-.096,-1.25,-.03],[.034,-1.31,-.055],
+    [.083,-1.234,-.016],[-.019,-1.253,.054],[-.056,-1.442,.08],[.048,-1.722,.092]].map(([x,y,z]) => new THREE.Vector3(x,y,z)));
+  g.add(bulb, part(geo.cone(.076,.143),rubber,0,-.613),
+    part(new THREE.TubeGeometry(string,40,.017,6),felt(P.white)));
   let growing = false;
   return {
     g,
@@ -113,16 +99,16 @@ function balloon(color: number, side: number) {
 
 export interface HelloStage extends Stage { open(): void; wiggle(): void }
 export function helloStage(on: { pick: () => void }): HelloStage {
-  const group = new THREE.Group(), base = plinth(), parcel = gift();
+  const group = new THREE.Group(), base = drumStage(true), parcel = gift();
   const { box, lid } = parcel;
   const bear = makeToy(1), duck = makeToy(11);
   bear.root.userData.pick = 'bear'; bear.root.position.set(-2.22,.04,.8);
-  bear.root.rotation.y = .36; bear.root.scale.setScalar(1.33);
+  bear.root.rotation.y = .36; bear.root.scale.setScalar(1.408);
   duck.root.userData.pick = 'duck'; duck.root.position.set(2.21,.04,.93);
-  duck.root.rotation.y = -.53; duck.root.scale.setScalar(1.46);
+  duck.root.rotation.y = -.53; duck.root.scale.setScalar(1.534);
   const left = balloon(0xff315e,-1), right = balloon(0xffb600,1);
-  group.add(base.table,box,bear.root,duck.root,left.g,right.g);
-  for (const [x,z,r] of [[0,0,2.44],[-2.22,.8,1.01],[2.21,.93,.97]]) {
+  group.add(base,box,bear.root,duck.root,left.g,right.g);
+  for (const [x,z,r] of [[0,0,2.44],[-2.22,.8,1.16],[2.21,.93,1.06]]) {
     const shade = blob(r); shade.position.set(x,.03,z); group.add(shade);
   }
   // Three little inlaid keys. A tap sinks the key, strikes a bell and lifts a matching shape.
@@ -156,7 +142,7 @@ export function helloStage(on: { pick: () => void }): HelloStage {
   let opened = false, wig = 0, bounce = 0, hover = false;
   const stage: HelloStage = {
     group, spin: true,
-    view: { pos: new THREE.Vector3(0,4.39,10.7), look: new THREE.Vector3(0,.84,0), fitWidth: 8.55, fitHeight: 6.45 },
+    view: { pos: new THREE.Vector3(0,4.39,10.7), look: new THREE.Vector3(0,.84,0), fitWidth: 8.16, fitHeight: 6.26 },
     tick(t,dt) {
       wig = Math.max(0,wig-dt); bounce = Math.max(0,bounce-dt);
       if (!opened) {
@@ -199,11 +185,11 @@ export function helloStage(on: { pick: () => void }): HelloStage {
       tween(1,k => {
         bear.root.position.set(-2.22*(1-k),.04+1.55*k+Math.sin(k*Math.PI)*1.75,.8*(1-k));
         bear.root.rotation.y = .36*(1-k)+k*Math.PI*2;
-        bear.root.scale.setScalar(1.33+k*.39);
+        bear.root.scale.setScalar(1.408+k*.39);
       }, { ease: ease.inOut, delay:.3, done: () => bear.squash(.62) });
     },
     wiggle() { if (!reducedMotion()) wig = .55; },
-    dispose() { parcel.dispose(); base.dispose(); bear.dispose(); duck.dispose(); },
+    dispose() { parcel.dispose(); bear.dispose(); duck.dispose(); },
   };
   return stage;
 }

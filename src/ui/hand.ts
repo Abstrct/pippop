@@ -71,7 +71,7 @@ export function mountGuide() {
     }
     switch (room) {
       case 'hi':
-        return first('.hello .pill.huge:not([disabled])', '.hello .pill.big.leaf:not([disabled])');
+        return first('.hello .play-mark', '.hello .pill.huge:not([disabled])', '.hello .pill.big.leaf:not([disabled])');
       case 'mat': {
         // a toy that is napping, on an open card: wake it
         const wake = first('.toy-card .acts .pill.sun');

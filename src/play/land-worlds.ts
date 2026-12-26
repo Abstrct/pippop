@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { P, felt, geo, glass, part, plastic, reducedMotion } from '../world/kit';
-import { Scene, TAU, at, bead, clamp, colors, group, plate, rim, star, swipes } from './land-kit';
+import { Scene, TAU, at, bead, clamp, group, plate, rim, star, swipes, studs, shade } from './land-kit';
 import type { Activity, Touch } from './types';
 
 export function bath(s: Scene): Activity {
@@ -17,14 +17,20 @@ export function bath(s: Scene): Activity {
   const foam = rim(0x9bf2ff,4.09,.093,1);
   tub.add(foam);
   const tap = group(root,-3.1,0,-.67,'tap');
-  const pipe = new T.CatmullRomCurve3([at(0,0),at(0,2.9),at(.1,3.45),at(.7,3.72),at(1.18,3.43),at(1.18,3.01)]);
-  tap.add(part(new T.TubeGeometry(pipe,28,.21,16),plastic(0xdeebff)),bead(P.blue,0,2.81,0,.34));
+  const pipe = new T.CatmullRomCurve3([at(0,.322),at(0,2.9),at(.1,3.45),at(.57,3.72),at(1.09,3.43),at(1.18,3.01)]);
+  tap.add(part(new T.TubeGeometry(pipe,64,.199,16),plastic(0xdeebff)),bead(P.blue,0,2.81,0,.34),
+    plate(0x0987da,.418,.248,.396),rim(P.sun,.319,.082,.541),rim(P.blue,.213,.059,2.374));
+  const spout=group(tap,1.18,3.01);
+  spout.add(plate(P.blue,.278,.234,0),rim(P.sun,.252,.065,-.084));
+  const drop=bead(0x2eccff,0,-.197,0,.106,.152,.106);
+  spout.add(drop);
   const knob=group(tap,0,2.81,.39);
   for(let i=0;i<3;i++)knob.add(part(geo.capsule(.133,1),plastic(P.sun)).rotateZ(i*Math.PI/3));
-  knob.add(bead(P.peach,0,0,.11,.25));
+  knob.add(bead(P.peach,0,0,.11,.277),star(0,0,.369,.289,P.white));
   const water = part(geo.cyl(.15,.19,1),plastic(0x3faeff),-1.92,2,-.67);root.add(water);
   const drain=group(root,2.7,.45,1.19,'plug');
   drain.add(plate(P.ink,.56,.14,0),rim(P.white,.53,.095,.05));
+  studs(s,drain,0x9ccadc,6,i=>[.3*Math.cos(i*TAU/6),.074,.3*Math.sin(i*TAU/6),.071,.024]);
   const eddy=new T.CatmullRomCurve3(Array.from({length:48},(_,i)=>{
     const f=i/47, a=f*TAU*2.16, r=.52+f*1.03;
     return at(r*Math.cos(a),f*.23,r*Math.sin(a));
@@ -32,10 +38,17 @@ export function bath(s: Scene): Activity {
   const foamTrail=part(new T.TubeGeometry(eddy,74,.055,6),plastic(P.white));
   drain.add(foamTrail);
   const plug=group(drain);
-  plug.add(plate(P.red,.56,.19,.14),part(geo.ring(.37,.114),plastic(P.red),0,.64),star(0,.67,.04,.31));
+  plug.add(plate(P.red,.56,.19,.14),part(geo.ring(.37,.114),plastic(P.red),0,.64),
+    rim(P.ink,.491,.073,.05),rim(P.sun,.518,.042,.219));
+  // Tether the stopper while the level changes. Slack falls into the basin.
+  const chain=s.batch(18,geo.ball(8),plastic(0xdbeaff));
+  root.add(bead(P.blue,3.94,.487,1.722,.176));
+  const rings=[0,1].map(()=>rim(0xc8faff,.508,.024,0));
+  root.add(...rings);
   for(const dir of [-1,1]) {
     const band=group(bear.root,dir*.387,.48,.05);
-    band.add(rim(0xff7422,.139,.093,0),rim(P.sun,.189,.046,.039));
+    band.add(rim(0xff7422,.139,.093,0),rim(P.sun,.189,.046,.039),
+      bead(P.cream,0,.026,.205,.067,.054,.041));
   }
   const dots = s.batch(42, geo.ball(12), plastic(0xedffff),root);
   const dot = new T.Object3D();
@@ -60,6 +73,15 @@ export function bath(s: Scene): Activity {
       puddle=T.MathUtils.damp(puddle,full?0:1,7,dt);
       tub.scale.y=depth;
       water.visible=flow;water.scale.y=2.8-depth; water.position.y=(3.01+.21+depth)/2;
+      drop.visible=!flow;
+      drop.scale.y=.126+Math.sin(t*3)*.048;
+      drop.position.y=-.133-drop.scale.y*.61;
+      rings.forEach((ring,i)=>{
+        const u=(t*1.8+.5*i)%1;
+        ring.visible=flow;
+        ring.position.set(-1.92,.236+depth,-.67);
+        ring.scale.set(.543+u,.543+u,1-u);
+      });
       if(flow&&!still)knob.rotation.z+=dt*3;
       bear.root.position.y=.23+.8*depth+.055*Math.sin(3*t);
       bear.root.rotation.z=Math.sin(2.7*t)*.09;
@@ -68,8 +90,17 @@ export function bath(s: Scene): Activity {
       drain.position.y=.27+depth;
       foamTrail.rotation.y=-swirl*1.6;
       foamTrail.scale.setScalar(drainSpeed);foamTrail.visible=drainSpeed>.02;
-      plug.position.y=puddle*.93;
+      plug.position.y=puddle*.47;
+      plug.position.x=puddle*.42;
       plug.rotation.z=-puddle*.28;
+      for(let i=0;i<18;i++){
+        const u=i/17;
+        const a=drain.position.y+plug.position.y+.157;
+        dot.position.set(2.78+plug.position.x+u*(1.16-plug.position.x)+.216*Math.sin(Math.PI*u),
+          a+(.493-a)*u-.415*Math.sin(Math.PI*u),1.19+.53*u+.221*Math.sin(Math.PI*u));
+        dot.scale.setScalar(.064);dot.updateMatrix();chain.setMatrixAt(i,dot.matrix);
+      }
+      chain.instanceMatrix.needsUpdate=true;
       for(let i=0;i<42;i++){
         const u=(i*.618+t*.46)%1, a=i*2.4+swirl;
         const r=i<25 ? 3.97 : .67+u*.92;
@@ -87,7 +118,12 @@ export function snow(s: Scene): Activity {
   const {root,ctx}=s;
   ctx.sky(0x78c8fa);
   const globe=group(root,0,0,0,'globe');
-  globe.add(plate(P.red,2.74,.78,.41),rim(P.sun,2.68,.12,.15),rim(P.sun,2.64,.13,.72),plate(P.white,2.45,.28,.86));
+  globe.add(plate(P.red,2.74,.78,.41),rim(P.sun,2.68,.12,.15),rim(P.sun,2.64,.13,.72),
+    rim(0x8f1441,2.734,.059,.039),plate(P.white,2.45,.28,.86));
+  studs(s,globe,P.cream,39,i=>{
+    const a=(i+1)*TAU/39;
+    return [2.742*Math.sin(a),.44,2.742*Math.cos(a),i%3===2?.001:.046];
+  });
   for(let i=0;i<13;i++) {
     const a=TAU*i/13;
     globe.add(star(2.742*Math.sin(a),.44,2.742*Math.cos(a),.38).rotateY(a));
@@ -96,7 +132,13 @@ export function snow(s: Scene): Activity {
   const bear=s.toy(1,1.98,-.05,.94,.51,globe);
   const rig=bear.bear!;
   const scarf=rim(0xef264b,.295,.087,.62);
-  bear.root.add(scarf,part(geo.box(.16,.42,.12,.059),plastic(P.red),-.15,.433,.32).rotateZ(-.21));
+  const scarfEnd=group(bear.body,-.15,.433,.32);
+  scarfEnd.rotation.z=-.21;
+  bear.body.add(scarf);
+  rig.tie.visible=false;
+  scarfEnd.add(part(geo.box(.16,.42,.12,.059),felt(P.red)));
+  for(const y of [-.151,-.071])scarfEnd.add(part(geo.box(.164,.036,.128,.017),felt(P.cream),0,y));
+  studs(s,scarfEnd,P.red,5,i=>[(i-2)*.034,-.216,0,.016,.052,.018]);
   const tongue=bead(0xff6485,0,-.177,.436,.055,.084,.05);
   rig.head.add(tongue);
   for(const d of [-1,1]) {
@@ -108,6 +150,13 @@ export function snow(s: Scene): Activity {
       tree.add(part(geo.cone(r,1.21,16),felt(0x018a74),0,y),part(geo.cone(r*.9,1.13,16),felt(P.white),0,y+.135));
     }
     tree.add(star(0,2.62,0,.42));
+    for(let level=0;level<3;level++) {
+      const y=.568+level*.51, r=.62-level*.144;
+      studs(s,tree,level%2?P.sun:0xff3f50,9,i=>{
+        const a=i*TAU/9+level;
+        return [r*Math.sin(a),y,r*Math.cos(a),.087];
+      });
+    }
     for(let j=0;j<4;j++) globe.add(bead(P.white,d*(.83+j*.4),1,.38*Math.sin(j*2),.48,.3,.57));
   }
   // Every flake has its own orbit inside the glass. A single draw animates all 2,400.
@@ -166,7 +215,7 @@ export function night(s: Scene): Activity {
   const {root,ctx}=s;
   const sun=s.toy(22,2.18,2.42,2.31,-1.19);
   // Lift the smiling disk off its tabletop stand.
-  for(const child of sun.body.children) if(child.position.y<.35)child.visible=false;
+  sun.body.getObjectByName('stand')!.visible = false;
   const moon=group(root,-2.65,1,-1.52,'moon');
   const shape=new T.Shape();
   shape.moveTo(.31,1.03);
@@ -181,18 +230,33 @@ export function night(s: Scene): Activity {
   });
   const bear=s.toy(1,2.01,-.62,.09,.04);
   const duck=s.toy(11,1.73,1.53,.17,.7);
-  const mat=group(root,0,.07,0);
-  mat.add(bead(0x9675ff,0,.01,0,3.27,.21,1.72));
+  // A cloud-shaped sleigh bed with a piped cushion and turned finials.
+  const mat=group(root);
+  mat.add(part(geo.box(6.66,.58,2.95,.284),plastic(0x633da3),0,.395),
+    part(geo.box(6.49,.433,2.857,.215),felt(0xb59dff),0,.711),
+    part(geo.box(6.766,.128,2.974,.061),plastic(P.sun),0,.311));
+  shade(root,3.803,0,.023,0).scale.y=4.3;
+  for(const d of [-1,1]) {
+    const post=group(mat,d*3.06,0,-1.127);
+    post.add(plate(0x7443be,.181,1.595,.851),bead(P.sun,0,1.728,0,.258));
+    mat.add(bead(P.cream,1.79*d,1.142,-.94,1.324,.841,.593));
+    for(const z of [-1,1]) mat.add(bead(P.ink,2.832*d,.136,z,.231,.163,.231));
+  }
+  mat.add(bead(P.cream,0,1.39,-1.001,1.542,1.054,.613));
+  studs(s,mat,P.cream,32,i=>[(i-15.5)*.19,.714,1.427,.056,.028,.027]);
+  for (let i=-3;i<=3;i++)mat.add(star(i*.759,.48,1.491,.247,i%2?P.white:P.sun));
+  bear.root.position.set(-.582,.914,.036);
+  duck.root.position.set(1.603,.913,.364);
   const pj=group(bear.body);
   pj.add(bead(0x7151bf,0,.38,.026,.378,.367,.366));
   for (const x of [-.16,.16]) for(const y of [.26,.44]) pj.add(star(x,y,.357,.099));
   const cap=group(bear.bear!.head,0,.32,0);
   cap.add(part(geo.cone(.35,.45),plastic(0x7151bf),.08,.16).rotateZ(-.5),rim(P.white,.33,.067,0),bead(P.white,.21,.34,.03,.097));
   const duckCap=cap.clone();duckCap.scale.setScalar(.69);duckCap.position.set(0,.91,.12);duck.body.add(duckCap);
-  const lamp=group(root,2.85,.06,-.49,'lamp');
+  const lamp=group(root,-2.422,.935,.204,'lamp');
   lamp.add(plate(0x6846ab,.58,.24,.12),part(geo.cyl(.34,.57,.63),plastic(0xffc174,{glow:.77}),0,.54),star(0,1.05,0,.7));
   s.bubble(lamp,.79).position.y=.68;
-  const light=new T.PointLight(0xffc854,0,6);light.position.set(2.35,1.46,.07);root.add(light);
+  const light=new T.PointLight(0xffc854,0,6);light.position.set(-2.01,1.74,1.26);root.add(light);
   let amount=0, target=0, dim=false;
   const tint=new T.Color(), day=new T.Color(0x72dbff), nightColor=new T.Color(0x171656);
   let previous=-1;
@@ -210,11 +274,11 @@ export function night(s: Scene): Activity {
       const color=tint.copy(day).lerp(nightColor,amount).getHex();
       if(color!==previous){ctx.sky(color);previous=color;}
       const k=amount;
-      sun.root.position.y=2.31-3*k;
+      sun.root.position.y=2.73-3*k;
       sun.root.scale.setScalar(2.18*(1-k));sun.root.visible=k<.99;
       moon.position.y=.64+3.24*k; moon.scale.setScalar(k);moon.visible=k>.01;
       lamp.visible=pj.visible=cap.visible=duckCap.visible=k>.46;
-      lamp.scale.setScalar(dim?.69:1);
+      lamp.scale.setScalar(dim?.576:.812);
       bear.bear!.crown.visible=k<=.46;
       bear.bear!.right.rotation.z=.6*(1-k);
       light.intensity=dim?.64*k:8*k;
@@ -232,7 +296,10 @@ export function jelly(s: Scene): Activity {
   ctx.sky(0xffb5ec); ctx.drum.visible=false;
   s.style('land-jelly');
   const slab=group(root,0,0,0,'jelly');
-  const geoJelly=new T.LatheGeometry([new T.Vector2(0,-.44),new T.Vector2(4.07,-.44),new T.Vector2(4.28,-.35),new T.Vector2(4.36,-.04),new T.Vector2(4.18,.98),new T.Vector2(4.04,1.11),new T.Vector2(3.74,1.19),new T.Vector2(0,1.19)],96);
+  // Concentric loops keep a ripple local. A single fan would crease across the centre.
+  const profile=[[0,-.44],[4.07,-.44],[4.28,-.35],[4.36,-.04],[4.18,.98],[4.04,1.11],[3.74,1.19]];
+  for(let i=10;i>=0;i--)profile.push([.34*i,1.19]);
+  const geoJelly=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),80);
   const points=geoJelly.getAttribute('position');
   for(let i=0;i<points.count;i++){
     const f=1+.036*Math.cos(12*Math.atan2(points.getX(i),points.getZ(i)));
@@ -240,7 +307,7 @@ export function jelly(s: Scene): Activity {
   }
   geoJelly.computeVertexNormals();
   const rest=points.array.slice();
-  slab.add(part(geoJelly,glass(0xff3e95,.76)),plate(0xf43e7b,3.83,.24,.67),rim(0xff84cd,3.78,.14,1.04));
+  slab.add(part(geoJelly,glass(0xff3e95,.76)),plate(0xf43e7b,3.83,.24,.54),rim(0xff84cd,3.78,.14,.866));
   const toys=[1,11,18].map((id,i)=>{
     const x=[0,-2.54,2.48][i], size=[1.92,1.57,1.64][i];
     const podium=group(root,x,1.19,.14);
@@ -253,18 +320,24 @@ export function jelly(s: Scene): Activity {
       let m=glazes.get(o.material);
       if(!m){
         m=o.material.clone() as T.MeshPhysicalMaterial;
-        m.transparent=true;m.opacity=.77;m.clearcoat=1;m.roughness=.16;
+        // Casts combine many overlapping pieces. Keep the plush opaque to avoid
+        // seeing the inside through the muzzle when Bear stretches.
+        m.transparent=!m.vertexColors;m.opacity=m.vertexColors?1:.8;m.clearcoat=1;m.roughness=.16;
         glazes.set(o.material,m);
       }
       o.material=m;
     });
-    const shell=part(geo.ball(32),glass(colors[2+i],.34),0,toy.height*size*.49,0,size*.63,size*toy.height*.57,size*.61);
-    shell.castShadow=false;podium.add(shell);
+    const shell=s.bubble(podium,1);
+    shell.position.y=toy.height*size*.466;
+    shell.scale.set(size*.595,size*toy.height*.569,size*.57);
     return {toy,podium,x};
   });
+  slab.add(plate(0xffffdf,4.52,.199,-.501),rim(P.sun,4.471,.115,-.427));
   for(let i=0;i<20;i++){
     const a=i/20*TAU;
-    slab.add(bead(colors[i%6],Math.sin(a)*3.55,1.23,Math.cos(a)*3.55,.16,.19,.16));
+    const fruit=group(slab,Math.sin(a)*3.54,1.198,Math.cos(a)*3.54);
+    fruit.add(bead([0xff3153,0xffedd3,0x6f25d6,0xffedd3][i%4],0,.032,0,.19,.197,.19));
+    if(i%2===0)fruit.add(bead(0x16ac67,.093,.225,0,.115,.046,.068).rotateZ(.34));
   }
   let age=10,origin=0;
   const tint=new T.Color(), strawberry=new T.Color(0xffb5ec), grape=new T.Color(0xaf94ff);

@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
+import { cast } from '../world/craft';
 import { P, confetti, geo, part, plastic, reducedMotion } from '../world/kit';
-import { Scene, TAU, at, bead, clamp, colors, group, plate, rim, shade, star } from './land-kit';
+import { Scene, TAU, at, bead, clamp, colors, group, plate, rim, shade, star, studs, cord } from './land-kit';
 import type { Activity, Touch } from './types';
 
 export function train(s: Scene): Activity {
@@ -9,7 +10,7 @@ export function train(s: Scene): Activity {
   const rx=3.43, rz=2.79;
   const track=group(root);
   // Custom rail geometry has an independent draw range as the track unfurls.
-  const rails=[-.31,.31].map(offset=>{
+  const rails=[-.347,.347].map(offset=>{
     const rail=part(new T.TorusGeometry(1,.019,10,96),plastic(P.ink),0,.19,0,rx+offset,rz+offset,3.61);
     rail.rotation.x=Math.PI/2;
     // Order triangles by sleeper, rather than by the rows around a tube's cross-section.
@@ -22,7 +23,7 @@ export function train(s: Scene): Activity {
     rail.geometry.setDrawRange(0,0);
     track.add(rail); return rail;
   });
-  const sleepers=s.batch(42,geo.box(.21,.126,.95,.04),plastic(0xd17f3c),track);
+  const sleepers=s.batch(42,new T.BoxGeometry(.21,.126,.95),plastic(0xd17f3c),track);
   const stamp=new T.Object3D();
   for(let i=0;i<42;i++){
     const a=i/42*TAU;
@@ -32,32 +33,57 @@ export function train(s: Scene): Activity {
     sleepers.setMatrixAt(i,stamp.matrix);
   }
   const station=group(root,0,.025,-.36);
-  station.add(part(geo.box(4.32,.33,1.69,.145),plastic(P.sun),0,.16));
-  for(const x of [-1.89,1.89]) station.add(part(geo.cyl(.112,.112,2.72),plastic(P.white),x,1.64,-.62));
-  station.add(part(geo.box(4.75,.35,1.55,.12),plastic(0xe92548),0,3.03,-.51));
-  for(let j=0;j<11;j++)station.add(bead(j%2?P.white:P.red,(j-5)*.41,2.885,.21,.212,.22,.145));
-  const whistle=group(station,0,3.57,-.49,'whistle');
-  whistle.add(part(geo.ring(.45,.122,32),plastic(P.sun)),star(0,0,0,.51));
+  station.add(part(geo.box(4.32,.74,1.69,.139),plastic(0x0873c9),0,.36),
+    part(geo.box(4.43,.184,1.79,.091),plastic(P.sun),0,.751));
+  for(const x of [-1.89,1.89]){
+    const pillar=group(station,x,.837,-.62);
+    pillar.add(part(geo.cyl(.097,.114,2.41),plastic(P.cream),0,1.177),plate(0x1786d5,.181,.401,.174),
+      rim(P.sun,.152,.043,.386),plate(0x1786d5,.168,.276,2.131));
+  }
+  station.add(part(geo.box(4.76,.225,1.641,.111),plastic(0xde163a),0,3.261,-.519));
+  station.add(cast('station-awning',g=>{
+    for(let j=0;j<11;j++){
+      const material=plastic(j%2?P.white:P.red);
+      g.add(part(geo.cyl(.212,.212,1.637,12),material,(j-5)*.41,3.366,-.506).rotateX(Math.PI/2),
+        part(geo.ball(12),material,(j-5)*.41,3.211,.278,.212,.252,.116));
+    }
+  }));
+  const whistle=group(station,0,3.765,.41,'whistle');
+  whistle.add(part(geo.cyl(.57,.57,.194),plastic(P.cream)).rotateX(Math.PI/2),
+    part(geo.ring(.54,.085,32),plastic(P.sun),0,0,.098),
+    bead(P.red,0,0,.176,.083));
+  studs(s,whistle,P.blue,12,i=>[.394*Math.sin(i*TAU/12),.394*Math.cos(i*TAU/12),.113,.039]);
+  const hands=[.143,.177].map((r,i)=>{
+    const pivot=group(whistle,0,0,.128+i*.035);
+    pivot.add(part(geo.box(.067,r*2,.046,.022),plastic(P.ink),0,r));
+    return pivot;
+  });
   const loco=group(root,0,0,0,'choo');
   const engine=s.toy(8,1.68,0,.01,0,loco);
   const cars=[1,11,18].map((id,i)=>{
     const color=[P.blue,P.red,0x1daa6e][i];
     const cart=group(root,0,0,0,'wagon');
-    cart.add(part(geo.box(.82,.37,1.12,.1),plastic(color),0,.36));
-    for(const d of [-1,1]) {
-      cart.add(part(geo.box(.115,.4,1.13,.05),plastic(color),d*.381,.58));
-      cart.add(star(.44*d,.47,0,.39).rotateY(Math.PI/2*d));
-      for(const z of [-.33,.33]){
-        cart.add(part(geo.cyl(.17,.17,.09,16),plastic(P.ink),.4*d,.156,z).rotateZ(Math.PI/2),
-          bead(P.sun,.45*d,.156,z,.04,.083,.083));
+    cart.add(part(geo.box(.81,.296,1.113,.091),plastic(color),0,.356),
+      part(geo.box(.84,.092,1.12,.043),plastic(P.sun),0,.238));
+    cart.add(cast('station-bogie',g=>{
+      for(const d of [-1,1]) {
+        g.add(star(.44*d,.535,0,.345).rotateY(Math.PI/2*d));
+        for(const z of [-.33,.33]){
+          g.add(part(geo.cyl(.175,.175,.133,16),plastic(P.ink),.351*d,.179,z).rotateZ(Math.PI/2),
+            part(geo.ball(10),plastic(P.sun),.426*d,.179,z,.04,.083,.083));
+        }
       }
-    }
+    }));
+    for(const d of [-1,1])cart.add(part(geo.box(.115,.4,1.13,.05),plastic(color),d*.381,.58));
     const x=(i-1)*1.21;
-    const rider=s.toy(id,i===0?1.06:1.27,x,.37,-.26);
-    return {cart,rider,x};
+    const rider=s.toy(id,i===0?1.06:1.27,x,.869,-.26);
+    const joint=part(geo.cyl(.067,.067,1,10),plastic(P.ink));
+    root.add(joint);
+    return {cart,rider,x,joint};
   });
+  const axis=at(0,1), segment=at(0,0);
   const steam=s.batch(5,geo.ball(12),plastic(P.white));
-  let time=0, angle=1.12, boost=0, board=-1, toots=0;
+  let time=0, angle=.793, boost=0, board=-1, toots=0;
   function toot() {
     if(toots<=0){
       ctx.sound('train');
@@ -80,16 +106,24 @@ export function train(s: Scene): Activity {
       if(board>=0 && unfold>=1)board+=dt;
       if(board>=1.85)angle-=(.52+boost*1.01)*(still?.26:1)*dt;
       const place=(object:T.Object3D,a:number)=>{
-        object.position.set(rx*Math.cos(a),.224,rz*Math.sin(a));
+        object.position.set(rx*Math.cos(a),.252,rz*Math.sin(a));
         object.rotation.y=Math.atan2(rx*Math.sin(a), -rz*Math.cos(a));
       };
       place(loco,angle);
-      whistle.rotation.z=still?0:Math.sin(t*9)*boost*.47;
-      cars.forEach(({cart,rider,x},i)=>{
-        place(cart,angle+.485+i*.419);
+      whistle.rotation.z=still?0:Math.sin(t*9)*boost*.184;
+      hands[0].rotation.z=.901-t*.04;
+      hands[1].rotation.z=-.65-t*.48;
+      cars.forEach(({cart,rider,x,joint},i)=>{
+        place(cart,angle+.535+i*.453);
+        const prev=i?cars[i-1].cart:loco;
+        segment.subVectors(prev.position,cart.position);
+        joint.scale.y=segment.length();
+        joint.position.lerpVectors(prev.position,cart.position,.5);
+        joint.position.y+=.27;
+        joint.quaternion.setFromUnitVectors(axis,segment.normalize());
         const progress=clamp((board-i*.49)/.72,0,1);
         const k=T.MathUtils.smoothstep(progress,0,1);
-        rider.root.position.set(x,.37,-.26).lerp(cart.position,k);
+        rider.root.position.set(x,.869,-.26).lerp(cart.position,k);
         rider.root.position.y+=.48*k+(still?0:Math.sin(progress*Math.PI)*1.48);
         rider.root.rotation.y=k*Math.sin(cart.rotation.y)*.47;
       });
@@ -109,30 +143,45 @@ export function parade(s:Scene): Activity {
   const flag=group(root,2.03,3.72,.3,'flag');
   flag.add(part(geo.capsule(.062,2.26),plastic(P.white),0,-.52),bead(P.sun,0,.71,0,.157));
   const cloth=part(new T.PlaneGeometry(1.54,1.04,20,4),plastic(0xee2454),-.76,0,0);
-  flag.add(cloth,star(-.8,.01,.18,.64));
+  const badge=star(-.8,.01,.064,.64);
+  flag.add(cloth,badge,part(geo.capsule(.108,.398),plastic(P.red),0,-1.516),bead(P.sun,0,-1.749,0,.113));
   const position=cloth.geometry.getAttribute('position');
   for(const dir of [-1,1]){
     const mast=group(root,3.48*dir,0,-1.27);
-    mast.add(part(geo.capsule(.07,3.78),plastic(P.white),0,1.88),star(0,3.93,0,.59));
+    mast.add(part(geo.capsule(.07,4.097),plastic(P.white),0,2.082),star(0,4.13,0,.59),
+      plate(P.red,.255,.297,.149),rim(P.sun,.193,.058,.285));
   }
-  for(let i=0;i<15;i++){
-    const x=(i-7)*.44;
-    root.add(part(geo.cone(.235,.54,3),plastic(colors[i%6]),x,3.03+x*x*.068,-1.29).rotateZ(Math.PI));
-  }
+  cord(root,0x935124,.035,Array.from({length:11},(_,i)=>{
+    const x=(i-5)*.698;
+    return at(x,3.298+x*x*.068,-1.29);
+  }),32);
+  root.add(cast('parade-bunting',g=>{
+    for(let i=0;i<15;i++){
+      const x=(i-7)*.44;
+      g.add(part(geo.cone(.234,.54,3),plastic(colors[i%6]),x,3.03+x*x*.068,-1.29).rotateZ(Math.PI+x*.13));
+    }
+  }));
   const walkers=[9,11,1,18,2].map((type,i)=>{
     const size=[1.23,1.46,1.61,1.31,1.13][i];
     const toy=s.toy(type,size,0,0,0);
     if(toy.bear)toy.bear.crown.visible=false;
-    const hat=group(toy.root,0,type===1?1.36:toy.height,0);
-    hat.add(plate(P.red,.22,.29,.08),rim(P.sun,.225,.034,.035),
-      bead(P.ink,0,-.07,.172,.222,.038,.138),star(0,.13,.213,.147),
-      bead(P.white,.079,.351,0,.083,.187,.09).rotateZ(-.42));
+    const hat=group(type===1?toy.bear!.head:toy.body,0,[.723,.986,.357,.844,1.351][i],type===11?.102:0);
+    hat.add(cast('parade-shako',g=>{
+      g.add(part(geo.cyl(.24,.22,.29,24),plastic(P.red),0,.08),
+        part(geo.ring(.225,.034,24),plastic(P.sun),0,.035).rotateX(Math.PI/2),
+        bead(P.ink,0,-.07,.172,.222,.038,.138),star(0,.13,.213,.147),
+        bead(P.white,.079,.351,0,.083,.187,.09).rotateZ(-.42));
+    }));
     const shadow=shade(root,.84,0,.022,0);
     return {toy,hat,shadow};
   });
   // A drum with crossed sticks for Bear and a brass horn for Duck.
   const drum=group(walkers[2].toy.root,0,.29,.55);
   drum.add(plate(P.red,.302,.34,0),plate(P.white,.298,.042,.179),rim(P.sun,.298,.03,.17),rim(P.sun,.298,.032,-.164));
+  for(const d of [-1,1]){
+    cord(drum,P.blue,.037,[at(.258*d,.128,-.11),at(.273*d,.216,-.249),at(.179*d,.37,-.396)]);
+  }
+  studs(s,drum,P.cream,12,i=>[.308*Math.sin(i*TAU/12),0,.308*Math.cos(i*TAU/12),.018,.164,.018]);
   const sticks=[-1,1].map(d=>{
     const club=group(drum,.34*d,.38,-.14);
     club.add(part(geo.capsule(.019,.37),plastic(P.tan),-.122*d,0,.087).rotateZ(d*1.07),
@@ -166,6 +215,7 @@ export function parade(s:Scene): Activity {
         position.setZ(i,.12*Math.sin(u*5+t*6)*u);
       }
       position.needsUpdate=true; cloth.geometry.computeVertexNormals();
+      badge.position.z=.064-.096*Math.sin(t*6-4);
       walkers.forEach(({toy,hat,shadow},i)=>{
         const a=still?0:phase*(1+.05*i)+i*3.3;
         const hop=still?0:Math.abs(Math.sin(a))*(parade?.49:.135);

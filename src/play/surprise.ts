@@ -1,8 +1,9 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
+import { cast } from '../world/craft';
 import { P, geo, part, plastic, felt, confetti, reducedMotion, starGeo, ease } from '../world/kit';
-import { Scene, clamp, TAU, mix, swipes } from './land-kit';
-import { at, orb, disc, ring, star, box, face, button } from './network-kit';
+import { Scene, clamp, TAU, mix, swipes, shade, studs, cord, at as v } from './land-kit';
+import { at, orb, disc, ring, star, box, face } from './network-kit';
 import type { Activity, PlayContext, Point, Touch } from './types';
 import { cheese, inside } from './secret';
 import { garden, treasure } from './visitors';
@@ -16,19 +17,40 @@ export function surprise(ctx:PlayContext):Activity {
   return s.finish(make(s));
 }
 
+function buzzer(s: Scene, p:T.Group, key:string) {
+  const g=at(p,0,0,0,key);
+  disc(g,0x152158,0,.075,0,.674,.14,.64);
+  ring(g,0x1677cf,0,.094,0,.658,.039).rotation.x=PI/2;
+  ring(g,P.sun,0,.164,0,.605,.061).rotation.x=PI/2;
+  ring(g,P.cream,0,.184,0,.541,.072).rotation.x=PI/2;
+  disc(g,P.ink,0,.177,0,.53,.094);
+  studs(s,g,P.cream,24,i=>[.667*sin(i*TAU/24),.058,.667*cos(i*TAU/24),.018]);
+  const cap=at(g,0,.18);
+  disc(cap,0xc81738,0,.121,0,.45,.25);
+  ring(cap,0xff3654,0,.224,0,.437,.037).rotation.x=PI/2;
+  orb(cap,P.red,0,.248,0,.456,.165,.456);
+  const mark=star(cap,0,.407,0,.319,P.white);
+  mark.scale.z=.045;
+  mark.rotation.x=-PI/2;
+  return cap;
+}
+
 // Squash along the contact normal. The plush, rubber, balloon and hard button have
 // separate dampers. A quick poke also leaves an impulse after the finger lifts.
 function squish(s:Scene):Activity {
   const root=s.root;
-  const items=[at(root,-2.7,.14,.05),at(root,0,.14,-.52),at(root,2.84,.72,.1),at(root,0,0,2.51)];
+  const items=[at(root,-2.7,.024,.05),at(root,0,.024,-.52),at(root,2.84,.72,.1),at(root,0,0,2.51)];
   s.toy(11,2.25,0,0,0,items[0]).root.userData.pick='0';
   s.toy(1,2.56,0,0,0,items[1]).root.userData.pick='1';
   orb(items[2],0xee2860,0,1.65,0,1.18,1.41,1.14);
   face(items[2],1.69,1.08,1.21);
   orb(items[2],P.white,-.56,2.42,.784,.16,.3,.094).rotation.z=-.46;
   items[2].add(part(geo.cone(.27,.43),plastic(P.red),0,.1));
-  disc(root,P.white,2.84,.35,.1,.045,.73);
-  const cap=button(items[3],0,0,0,'3');
+  cord(root,P.cream,.033,[v(2.84,.75,.1),v(2.68,.43,.1),v(2.87,.19,.1)]);
+  orb(root,P.sky,2.87,.137,.1,.45,.147,.45);
+  ring(root,P.cream,2.87,.14,.1,.39,.049).rotation.x=PI/2;
+  for(const item of items) shade(root,1.29,item.position.x,.018,item.position.z);
+  const cap=buzzer(s,items[3],'3');
   items[3].scale.setScalar(1.62);
   const springs=items.map((g,i)=>{
     g.userData.pick=String(i);
@@ -67,9 +89,11 @@ function squish(s:Scene):Activity {
   };
 }
 
-function flower(g:T.Group,c:number) {
-  for(let j=0;j<5;j++) orb(g,c,.41*sin(j*TAU/5),.41*cos(j*TAU/5),0,.31,.32,.14);
-  orb(g,P.sun,0,0,.14,.32,.32,.16);
+function flower(c:number) {
+  return cast('paint-flower-'+c,g=>{
+    for(let j=0;j<5;j++)g.add(part(geo.ball(10),plastic(c),.41*sin(j*TAU/5),.41*cos(j*TAU/5),0,.31,.32,.14));
+    orb(g,P.sun,0,0,.14,.32,.32,.16);
+  });
 }
 function cloud(g:T.Group,x:number,y:number,z:number,r:number) {
   const p=at(g,x,y,z); p.scale.setScalar(r);
@@ -83,15 +107,33 @@ function paint(s:Scene):Activity {
   const panel=at(g,0,2.78,-.88);
   box(panel,0xffca29,0,0,0,8.46,5.48,.58,.3);
   box(panel,0x4cbeff,0,0,.31,8.14,5.19,.37,.18);
+  for(const d of [-1,1]){
+    box(panel,0xff9217,d*3.72,-2.55,.228,.678,.46,1.75,.194);
+    box(panel,0xf57826,d*4.07,0,0,.405,5.42,.648,.196);
+    for(const sign of [-1,1]){
+      orb(panel,P.sun,d*4.06,sign*2.38,.344,.142,.142,.09);
+      box(panel,0xab5618,d*4.06,sign*2.38,.428,.154,.045,.03).rotation.z=d*.71;
+    }
+  }
+  // Embossed wavelets, grasses and a tray give the easel three distinct drawing areas.
+  studs(s,panel,P.cream,22,i=>[(i-10.5)*.35,2.609,.478,.105,.025,.026]);
+  for(const x of [-3.59,-.82,.89,3.58]) {
+    const tile=at(panel,x,-.998,.915);
+    for(const d of [-1,0,1]) orb(tile,0x078564,.159*d,.133,0,.091,.254+.064*(d===0?1:0),.077).rotation.z=-d*.51;
+  }
   cloud(panel,-2.37,1.67,.48,.58); cloud(panel,2.5,1.45,.49,.65);
   for(const d of [-1,1]) orb(panel,d>0?0x26bf72:0x70d742,1.16*d,-.82+.164*d,.58-.093*d,2.9,1.27,.42);
   box(panel,0x1596f4,0,-1.85,1,8.08,1.53,.49,.24);
   for(let i=0;i<11;i++) orb(panel,0x1596f4,i*.716-3.58,-1.04,1,.48,.21,.24);
-  s.toy(11,1,-2.98,.48,1.15);
+  studs(s,panel,0x9ff9ff,22,i=>[(i%11-5)*.699,-1.49-.42*Math.floor(i/11)+.064*sin(i),1.253,.193,.031,.035]);
+  box(panel,0xffa10f,0,-2.578,1,8.13,.191,1.039,.089);
+  box(panel,0xffba1f,-2.98,-2.578,1.532,1.394,.201,1.184,.097);
+  s.toy(11,1,-2.98,.321,.825);
+  shade(g,.691,-2.98,.328,.825);
   const pool=Array.from({length:42},(_,i)=>{
     const type=i%3, obj=at(g);
     if(!type) obj.add(part(starGeo(),plastic(i%2 ? P.sun:P.cream,{glow:.27})));
-    if(type===1) flower(obj,candy[Math.floor(i/3)%candy.length]);
+    if(type===1) obj.add(flower(candy[Math.floor(i/3)%candy.length]));
     if(type===2) { s.bubble(obj,.63); orb(obj,P.cream,-.25,.22,.53,.094); }
     obj.visible=false;
     return {obj,age:10};
@@ -100,7 +142,7 @@ function paint(s:Scene):Activity {
   const stroke=(p:Point)=>{
     const j=p.y>3.18?0:p.y>1.4?1:2;
     const item=pool[(cursor++%14)*3+j];
-    item.obj.position.set(clamp(p.x,-4.2,4.2),clamp(p.y,.28,5.9),1.2);
+    item.obj.position.set(clamp(p.x,-3.72,3.72),clamp(p.y,.62,5.22),.54);
     item.obj.visible=true; item.age=0;
     if(elapsed-last>.09) {audio.bell([880,659,392][j]*(cursor%2?1:1.5),.09,.5);last=elapsed;}
   };
@@ -108,7 +150,7 @@ function paint(s:Scene):Activity {
   // A few planted marks show what each layer makes before the first tap.
   for (const [x,y,j] of [[-1.23,4.76,0],[.19,4.64,0],[-2.21,2.58,1],[1.97,2.31,1],[2.65,.88,2],[1.7,1.11,2]]) {
     const item=pool[(cursor++%14)*3+j];
-    item.obj.visible=true; item.obj.position.set(x,y,1.2);
+    item.obj.visible=true; item.obj.position.set(x,y,.54);
     item.obj.scale.setScalar(.61);item.age=-1;
   }
   return {
@@ -135,11 +177,30 @@ function clouds(s:Scene):Activity {
   const g=s.root;
   const cords=candy.slice(0,4).map((c,i)=>{
     const x=(i-1.5)*2.14;
-    const top=cloud(g,x,5.06+.27*(i%2),0,.81); top.userData.pick=String(i);
+    const top=cloud(g,x,5.06+.27*(i%2),0,.735); top.userData.pick=String(i);
     const handle=at(g,x,2.41,.14,String(i));
-    ring(handle,c,0,0,0,.53,.16);
-    star(handle,0,.01,0,.53,c);
-    const line=disc(g,c,x,4,0,.073,1);
+    ring(handle,c,0,0,0,.53,.143);
+    disc(handle,P.cream,0,0,0,.421,.092).rotation.x=PI/2;
+    ring(handle,P.sun,0,0,.052,.383,.036);
+    if(i===0) {
+      orb(handle,P.blue,0,-.068,.107,.184,.178,.075);
+      handle.add(part(geo.cone(.18,.345),plastic(P.blue),0,.079,.109));
+    }else if(i===1){
+      for(const [j,col] of [P.red,P.sun,P.leaf].entries()) {
+        handle.add(part(new T.TorusGeometry(.291-j*.078,.045,6,16,PI),plastic(col),0,-.121,.087));
+      }
+    }else if(i===2){
+      orb(handle,0xffb300,0,-.067,.114,.259,.147,.093);
+      orb(handle,P.sun,-.119,.091,.145,.146);
+      orb(handle,P.ink,-.15,.124,.276,.033);
+      orb(handle,P.peach,-.263,.062,.159,.091,.042,.091);
+    }else{
+      orb(handle,c,0,-.054,.103,.135,.19,.072);
+      for(let j=0;j<4;j++)orb(handle,c,j*.092-.132,.17-.012*j,.099,.056);
+    }
+    disc(handle,P.sun,0,.677,0,.16,.211,.19);
+    ring(handle,P.cream,0,.694,0,.159,.037).rotation.x=PI/2;
+    const line=disc(g,c,x,4,.152,.058,1);
     return {top,handle,line,x,dy:0};
   });
   const drops=s.batch(68,geo.ball(10),plastic(0x0874ee));
@@ -162,7 +223,11 @@ function clouds(s:Scene):Activity {
     if(i===2)s.ctx.sound('duck'); else audio.chime((['shake','open','yay','bonk'] as const)[i]);
   }
   return {
-    down(p){const i=p.key===''?clamp(Math.floor(p.x/2.14+2),0,3):+p.key;held.set(p.id,i);cords[i].dy=.53;},
+    down(p){
+      // Passing ducks have their own pick IDs. Let a pat replay their parade.
+      const i = p.key.startsWith('toy') ? 2 : /^[0-3]$/.test(p.key) ? +p.key : clamp(Math.floor(p.x/2.14+2),0,3);
+      held.set(p.id,i); cords[i].dy=.53;
+    },
     move(p){const i=held.get(p.id);if(i!=null)cords[i].dy=clamp(-p.dy,0,1.6);},
     up(p,cancel){const i=held.get(p.id);held.delete(p.id);if(i!=null&&!cancel)release(i);},
     tick(t,dt){
@@ -174,8 +239,9 @@ function clouds(s:Scene):Activity {
         const rest=2.61+.17*sin(t*2.44+i);
         handle.position.set(x+.12*sin(2*t+i),rest-c.dy,.2);
         top.position.y=5.06+.27*(i%2)-c.dy*.18;
-        line.scale.y=top.position.y-handle.position.y-.52;
-        line.position.y=top.position.y-line.scale.y/2-.23;
+        line.scale.y=top.position.y-handle.position.y-.747;
+        line.position.y=top.position.y-line.scale.y/2;
+        line.position.x=(x+handle.position.x)/2;
         line.rotation.z=(handle.position.x-x)/line.scale.y;
       });
       drops.visible=active===0&&k>0;
@@ -199,15 +265,24 @@ function clouds(s:Scene):Activity {
 }
 
 function hands(s:Scene):Activity {
-  const g=s.root,bear=s.toy(1,3.04,0,.23,-.48);
+  const g=s.root,bear=s.toy(1,3.04,0,.041,-.48);
+  shade(g,2,0,.022,-.48);
   const handles=[-1,1].map(d=>{
     const h=at(g,d*2.53,1.11,1.29,d<0?'left':'right');
     ring(h,d<0?P.red:P.blue,0,0,0,.54,.16);
-    star(h,0,0,0,.61);return h;
+    disc(h,P.cream,0,0,0,.416,.112).rotation.x=PI/2;
+    star(h,0,0,.095,.546);
+    studs(s,h,P.cream,12,j=>[.54*sin(j*TAU/12),.54*cos(j*TAU/12),.15,.045]);
+    box(h,P.sun,-d*.73,0,0,.241,.392,.323,.094);
+    return h;
   });
   const band=at(g,0,0,1.26);
   box(band,0xff5278,0,0,0,1,.23,.24,.11);
   box(band,P.cream,0,.02,.116,1,.057,.06);
+  for(let i=-2;i<=2;i++){
+    const bead=at(band,i*.094);
+    orb(bead,candy[i+2],0,0,0,.038,.191,.186);
+  }
   const touches=new Map<number,{hand:number;p:Point}>();
   let bounce=0,pats=0,boost=0,last=-1,timer=0;
   function react(p:Touch) {
@@ -235,7 +310,7 @@ function hands(s:Scene):Activity {
       timer+=dt; bounce=max(0,bounce-dt*.83);boost=max(0,boost-dt*1.88);
       const v=reducedMotion()?0:abs(sin(bounce*TAU))*bounce;
       s.ctx.drum.position.y=g.position.y=v*.92;
-      bear.root.position.y=.23+.69*v;
+      bear.root.position.y=.041+.69*v;
       bear.bear!.head.rotation.z=.12*sin(t*20)*boost;
       handles.forEach((h,i)=>{
         const touch=[...touches.values()].find(a=>a.hand===i);
@@ -246,7 +321,7 @@ function hands(s:Scene):Activity {
       const a=handles[0].position,b=handles[1].position;
       band.position.x=(a.x+b.x)/2;band.position.y=(a.y+b.y)/2;
       band.rotation.z=Math.atan2(b.y-a.y,b.x-a.x);
-      band.scale.x=max(.02,a.distanceTo(b)-1);
+      band.scale.x=max(.02,a.distanceTo(b)-1.36);
     },
     hint:()=>[{x:-2.53,y:1.1},{x:-3.6,y:3.8}],
   };
@@ -258,14 +333,24 @@ function zip(s:Scene):Activity {
   const g=s.root, width=7.35;
   box(g,0x3034af,0,2.53,-1.17,7.96,5.02,.78,.38);
   box(g,0x232975,0,2.53,-.74,7.45,4.56,.34,.16);
-  const troupe=[s.toy(11,1.68,-2.3,1.47),s.toy(1,2.15,0,.99,-.21),s.toy(11,1.68,2.3,1.47)];
+  cord(g,0xffb214,.142,[v(-1.25,4.76),v(-1.04,5.56),v(0,5.749),v(1.04,5.56),v(1.25,4.76)],28);
+  for(const d of [-1,1])box(g,P.ink,1.208*d,5.039,0,.46,.236,.43,.115);
+  studs(s,g,P.cream,58,i=>[(i%29-14)*.241,2.51+(i<29?-2.319:2.319),1.347,.072,.021,.022]);
+  const troupe=[s.toy(11,1.68,-2.3,1.41),s.toy(1,2.01,0,1,-.21),s.toy(11,1.68,2.3,1.41)];
+  for(const toy of troupe){
+    const {x,y}=toy.root.position;
+    box(g,0x087bc7,x,y-.39,0,1.85,.769,1.38,.18);
+    box(g,P.sun,x,y-.111,0,1.91,.211,1.44,.1);
+    shade(g,.967,x,y,0);
+  }
   const tab=at(g,-3.55,2.51,1.52,'pull');
   box(tab,0xffb015,0,0,0,.87,.89,.39,.17);
-  orb(tab,P.cream,0,-.04,.26,.29);
+  ring(tab,0xbf6400,0,-.04,.217,.271,.054);
+  orb(tab,P.cream,0,-.04,.235,.231);
   const pull=at(tab,0,0,.34);
   box(pull,P.sun,0,-.48,0,.36,.99,.19,.09);
   ring(pull,P.sun,0,-1.1,0,.5,.193);
-  star(pull,0,-1.1,0,.48,P.white);
+  studs(s,pull,P.cream,12,i=>[.5*cos(TAU*i/12),-1.1+.5*sin(TAU*i/12),.174,.044]);
   const cloth=[-1,1].map(dir=>{
     const sheet = new T.PlaneGeometry(width,2.21,32,4);
     const mesh=part(sheet,felt(dir===1?0x127ff0:0x00c9b1),0,2.51,1.04);
@@ -276,7 +361,9 @@ function zip(s:Scene):Activity {
       return box(g,P.cream,x,2.5,1.1,.166,.278,.15,.065);
     });
     const badges=Array.from({length:7},(_,i)=>star(g,i-3,2.51+dir*1.42,1.08,.49,i%2?P.cream:P.sun));
-    return {dir,pos,teeth,sheet,badges};
+    const stitches=s.batch(39,geo.ball(8),plastic(P.cream));
+    const tape=s.batch(32,new T.BoxGeometry(1,1,1),felt(0x172c69));
+    return {dir,pos,teeth,sheet,badges,stitches,tape};
   });
   for(const d of [-1,1]){
     box(g,P.red,d*3.75,2.5,.49,.44,4.76,1.62,.21);
@@ -285,16 +372,31 @@ function zip(s:Scene):Activity {
   }
   let fraction=0,target=0,start=0,ticks=-1,prev=-1;
   const gap=(x:number)=>1.79*ease.inOut(clamp((fraction*8.98-3.63-x)*.48,0,1));
+  const pin=new T.Object3D();
   function sew() {
     tab.position.x=mix(-3.48,3.48,fraction);
-    for(const {dir,pos,teeth,sheet,badges} of cloth) {
+    for(const {dir,pos,teeth,sheet,badges,stitches,tape} of cloth) {
       for (let i=0;i<pos.count;i++) {
         const x=pos.getX(i), v=1-Math.floor(i/33)/4, edge=dir===1?v:1-v;
         pos.setY(i,dir*mix(.059+gap(x),2.28,edge));
         pos.setZ(i,.08*sin(edge*PI)*gap(x));
       }
       pos.needsUpdate=true; sheet.computeVertexNormals();
-      for(const m of teeth) m.position.y=2.51+dir*(gap(m.position.x)+.06);
+      for(const row of [stitches,tape]){
+        const dx=width/row.count, line=row===stitches;
+        for(let i=0;i<row.count;i++){
+          const x=dx*(i+.5)-width/2, left=gap(x-dx/2), right=gap(x+dx/2);
+          pin.position.set(x,2.51+dir*((left+right)/2+(line?.283:.121)),line?1.163:1.092);
+          pin.rotation.z=Math.atan2(dir*(right-left),dx);
+          pin.scale.set(Math.hypot(right-left,dx)*(line?.35:1.35),line?.024:.257,line?.026:.038);
+          pin.updateMatrix();row.setMatrixAt(i,pin.matrix);
+        }
+        row.instanceMatrix.needsUpdate=true;
+      }
+      for(const m of teeth) {
+        m.position.y=2.51+dir*(gap(m.position.x)+.06);
+        m.position.z=1.158;
+      }
       for(const m of badges) {
         const k=gap(m.position.x);
         m.position.y=2.51+dir*(1.4+k*.38);m.scale.setScalar(.48-k*.155);
@@ -321,10 +423,10 @@ function zip(s:Scene):Activity {
 
 function red(s:Scene):Activity {
   const {root:g,ctx}=s;
-  const bear=s.toy(1,2.84,0,.19,-1.12);
+  const bear=s.toy(1,2.84,0,.029,-1.12);
   const rig=bear.bear!;
-  const big=at(g,0,.05,1.61,'press');big.scale.setScalar(3.24);
-  const cap=button(big,0,0,0,'press');
+  const big=at(g,0,.012,1.63,'press');big.scale.setScalar(3.03);
+  const cap=buzzer(s,big,'press');
   const glasses=at(rig.head,0,.01,.39);
   for(const d of [-1,1]) {
     ring(glasses,P.red,d*.19,0,0,.166,.042);
@@ -374,17 +476,26 @@ function red(s:Scene):Activity {
 
 function gifts(s:Scene):Activity {
   const g=s.root;
+  const shadow=shade(g,2.66,0,.02,0);
   const boxes=candy.slice(0,5).map((color,i)=>{
     const gift=at(g),top=at(gift,0,2.81);
     box(gift,color,0,1.36,0,3.75,2.69,2.72,.25);
     box(gift,P.sun,0,1.36,0,.59,2.7,2.8,.08);
+    box(gift,P.sun,0,1.36,0,3.81,2.7,.56,.053);
+    studs(s,gift,0xffddd9,24,j=>[(j%6-2.5)*.531,.38+Math.floor(j/6)*.611,1.36,.069,.069,.032]);
+    box(top,0xa51646,0,-.331,0,3.876,.132,2.909,.062);
     box(top,color,0,0,0,4.04,.68,3.04,.19);
     box(top,P.sun,0,0,0,.62,.735,3.15,.088);
+    box(top,P.sun,0,.025,0,4.103,.731,.594,.069);
     for(const d of [-1,1]) {
-      const bow=ring(top,P.sun,.55*d,.73,0,.47,.119); bow.scale.x=1.32; bow.rotation.z=.44*d;
+      const bow=ring(top,P.sun,.613*d,.888,0,.426,.105);
+      bow.scale.set(1.53,.874,2.78); bow.rotation.z=.44*d;
+      box(top,P.sun,d*.442,.422,.661,.361,.094,1.442,.041).rotation.y=.642*d;
+      box(top,P.cream,d*.198,-.01,1.589,.042,.665,.018,.008);
+      box(gift,P.cream,d*.198,1.25,1.411,.042,2.406,.018,.008);
       star(gift,d*1.013,1.3,1.39,.64);
     }
-    orb(top,P.sun,0,.56,.07,.32);
+    box(top,0xffaf12,0,.652,.063,.59,.622,.755,.216);
     return {gift,top,size:1.17-i*.222};
   });
   const bird=at(g);
@@ -419,12 +530,14 @@ function gifts(s:Scene):Activity {
         gift.visible=i===index||(opening&&k<1);
         if(!gift.visible)return;
         gift.scale.setScalar(max(.001,size*(opening?1-k: ease.back(k))));
-        gift.position.y=opening?0:.14+1.28*sin(k*PI);
+        gift.position.y=opening?0:.026+1.28*sin(k*PI);
+        if(!opening) shadow.scale.set(6.33*size,4.11*size,1);
         gift.rotation.y=sin(t*1.98)*.19;
         top.position.y=2.81+(opening?6*k:.084*abs(sin(t*4)));
         top.rotation.z=opening?k*.95:0;
       });
       bird.visible=index===5; bird.rotation.z=.114*sin(t*6);
+      if(bird.visible)shadow.scale.set(3.8,2.92,1);
       bird.scale.setScalar(max(.001,ease.back(k)));bird.scale.y*=1+.063*sin(t*9);
     },
     targets:()=>[],hint:()=>[{x:0,y:index===5?3.74:1.85*boxes[index].size+.14}],

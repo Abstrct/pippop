@@ -8,6 +8,7 @@ import { world } from './world';
 import { P, plastic, felt, glass, geo, part, wordSprite, confetti, tween, ease, starGeo, heartGeo, reducedMotion } from './kit';
 import { makeToy, rockPile, type ToyCtl } from './toys';
 import { bathVisitor } from '../play/network-duck';
+import { detail, screw } from '../play/network-finish';
 import type { MatUnit } from '../realm';
 import type { Realm } from '../lore';
 
@@ -40,6 +41,14 @@ function print(surface: 'water' | 'felt') {
     gradient.addColorStop(0.65, '#159bcf'); gradient.addColorStop(0.78, '#36d6ee');
     gradient.addColorStop(0.93, '#71edf4'); gradient.addColorStop(1, '#39beeb');
     x.fillStyle = gradient; x.fillRect(-256, -256, 512, 512);
+    for (let i = 0; i < 14; i++) {
+      x.save(); x.rotate(TURN * i / 14); x.translate(0, i % 2 ? 229 : 186);
+      x.fillStyle = '#018cca70';
+      x.beginPath(); x.ellipse(0, 0, 9, 5.4, .1, 0, TURN); x.fill();
+      x.beginPath(); x.moveTo(5,0); x.lineTo(15,-5); x.lineTo(15,6); x.fill();
+      x.fillStyle = '#edfffb'; x.beginPath(); x.arc(-3,-1.3,1.8,0,TURN); x.fill();
+      x.restore();
+    }
     for (let i = 0; i < 34; i++) {
       const a = i * 2.4;
       x.lineWidth = 2 + (i % 3); x.strokeStyle = i % 3 ? '#fff9' : '#129bcb55';
@@ -53,8 +62,14 @@ function print(surface: 'water' | 'felt') {
     x.restore();
     x.strokeStyle = '#fff9d4'; x.lineWidth = 4; x.setLineDash([12, 12]);
     x.beginPath(); x.arc(0, 0, 233, 0, TURN); x.stroke(); x.setLineDash([]);
+    x.strokeStyle = '#23765d55'; x.lineWidth = 3; x.setLineDash([4, 7]);
+    x.beginPath(); x.arc(0, 0, 188, 0, TURN); x.stroke(); x.setLineDash([]);
     for (let i = 0; i < 8; i++) {
       x.save(); x.rotate(i * TURN / 8); x.translate(0, 211);
+      x.fillStyle = '#178752';
+      for (const side of [-1,1]) {
+        x.beginPath(); x.ellipse(side * 24, 3, 9, 4.8, side * -.46, 0, TURN); x.fill();
+      }
       x.fillStyle = i % 2 ? '#ff94ab' : '#fff7e2';
       for (let j = 0; j < 5; j++) {
         x.rotate(TURN / 5); x.beginPath(); x.arc(0, 9, 6.5, 0, TURN); x.fill();
@@ -85,6 +100,26 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
   const tubRim = part(geo.ring(6.4, 0.28, 96), plastic(P.white), 0, -0.36, 0); tubRim.rotation.x = Math.PI / 2; base.add(tubRim);
   base.add(part(geo.cyl(6.6, 6.0, 0.7, 72), plastic(0x42c0fc), 0, -0.75, 0));
   base.add(part(geo.ring(6.04, 0.13, 80), plastic(0x157dec), 0, -1.04, 0).rotateX(Math.PI / 2));
+  detail(base, 'mat-base', p => {
+    for (let i = 0; i < 36; i++) {
+      const a = i * TURN / 36;
+      const bead = part(geo.ball(10), plastic(i % 2 ? 0xff705f : 0xffbf39),
+        Math.sin(a) * 6.48, -.735, Math.cos(a) * 6.48, .148, .116, .078);
+      bead.rotation.y = a;
+      bead.rotateX(.688);
+      p.add(bead);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i * TURN / 6 + .18;
+      for (let j = 0; j < 3; j++) {
+        const angle = a + j * .027;
+        const stripe = part(geo.cyl(.29, .29, .14, 16), plastic(j === 1 ? P.cream : 0xff5364),
+          Math.sin(angle) * 6.4, -.36, Math.cos(angle) * 6.4);
+        stripe.rotation.y = angle;
+        stripe.rotateZ(Math.PI / 2); p.add(stripe);
+      }
+    }
+  });
   const suds = new THREE.Group(); base.add(suds);
   const glints = new THREE.InstancedMesh(geo.ball(8), plastic(P.white, { glow: 0.9 }), 16);
   glints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -100,6 +135,14 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
   const pole = new THREE.Group(); group.add(pole);
   const rings = new THREE.Group(); rings.userData.pick = 'deco:rings'; pole.add(rings);
   pole.add(part(geo.cyl(0.16, 0.22, 5.86, 20), plastic(P.white), 0, 2.93, 0));
+  detail(pole, 'mat-pole', p => {
+    for (const [y, color] of [[2.93, P.blue], [5.672, P.plum]]) {
+      p.add(part(geo.cyl(.291,.287,.357,20), plastic(color), 0,y));
+      for (const s of [-1,1]) p.add(part(geo.cyl(.316,.316,.074,20), plastic(P.sun),0,y+.15*s));
+      screw(p, 0, y, .294, .083);
+    }
+    for (const y of [1.857, 3.386, 5.231]) p.add(part(geo.cyl(.213,.215,.092,16),plastic(P.peach),0,y));
+  });
   const ringCols = [P.red, P.peach, P.sun, P.leaf, P.blue];
   ringCols.forEach((c, i) => { const r = part(geo.ring(0.62 - i * 0.08, 0.2 - i * 0.015, 32), plastic(c), 0, 0.2 + i * 0.36, 0); r.rotation.x = Math.PI / 2; rings.add(r); });
   // the sky level: a hoop of cloud puffs
@@ -129,9 +172,21 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
   }), plastic(P.sun, { glow: 0.25 }), 0, 0.49, 0.2);
   crescent.userData.pick = 'deco:moon'; moon.add(crescent);
   crescent.add(part(starGeo(), plastic(P.cream, { glow: 0.4 }), 0.227, 0.178, 0.12, 0.31));
+  detail(crescent, 'mat-crescent', p => {
+    p.add(part(geo.smile(), plastic(P.ink), -.356, .034, .179, .082).rotateZ(Math.PI),
+      part(geo.ball(12), plastic(0xff8162), -.386,-.112,.164,.076,.046,.031));
+  });
   const starHoop = new THREE.Group(); moon.add(starHoop);
   const hoop = part(geo.ring(LEVEL.moon.r, 0.05, 80), plastic(P.plum), 0, -0.08, 0); hoop.rotation.x = Math.PI / 2; starHoop.add(hoop);
   const stars = new THREE.InstancedMesh(starGeo(), plastic(P.sun, { glow: 0.3 }), 10);
+  detail(starHoop, 'mat-starHoop', p => {
+    for (let i = 0; i < 5; i++) {
+      const a = i * TURN / 5 + .31;
+      const sp = part(geo.cyl(.023,.023,LEVEL.moon.r,8), plastic(0xa782d0),
+        Math.cos(a) * LEVEL.moon.r/2,-.08, Math.sin(a) * LEVEL.moon.r/2);
+      sp.rotation.y = -a; sp.rotateZ(Math.PI/2); p.add(sp);
+    }
+  });
   for (let i = 0; i < 10; i++) {
     const a = i * TURN / 10 + 0.31;
     stamp.position.set(Math.cos(a) * LEVEL.moon.r, -0.08, Math.sin(a) * LEVEL.moon.r);
@@ -174,8 +229,18 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
   wagon.add(part(geo.box(1.0, 0.36, 0.62, 0.06), plastic(P.red), 0, 0.38, 0));
   wagon.add(part(geo.box(0.9, 0.06, 0.52, 0.02), plastic(0x9E001E), 0, 0.57, 0));
   for (const [x, z] of [[-0.36, 0.34], [0.36, 0.34], [-0.36, -0.34], [0.36, -0.34]]) { const w = part(geo.cyl(0.16, 0.16, 0.08, 20), plastic(P.ink), x, 0.16, z); w.rotation.x = Math.PI / 2; wagon.add(w); wagon.add(part(geo.cyl(0.08, 0.08, 0.1, 12), plastic(P.sun), x, 0.16, z).rotateX(Math.PI / 2)); }
-  const handle = part(geo.cyl(0.025, 0.025, 0.9, 8), plastic(P.ink), 0.82, 0.55, 0); handle.rotation.z = 1.0; wagon.add(handle);
-  wagon.add(part(geo.ring(0.08, 0.025, 12), plastic(P.ink), 1.2, 0.82, 0));
+  const handle = part(geo.cyl(0.035, 0.035, .847, 10), plastic(P.ink), .837, .551, 0);
+  handle.rotation.z = -.948; wagon.add(handle);
+  wagon.add(part(geo.ring(.105,.037,14),plastic(P.ink),1.246,.854,0));
+  detail(wagon, 'mat-wagon', p => {
+    p.add(part(geo.ball(10),plastic(P.sun),.493,.308,0,.087),
+      part(geo.box(1.072,.07,.657,.032), plastic(0xff4262),0,.533,0),
+      part(starGeo(),plastic(P.cream),0,.382,.316,.193));
+    for (const side of [-1,1]) {
+      screw(p, .36 * side, .16, .404, .057);
+      screw(p, .392 * side, .393, .316, .038);
+    }
+  });
 
   /* the toys */
   const toys = new Map<string, { ctl: ToyCtl; u: MatUnit; slot: THREE.Vector3; tag?: THREE.Sprite; busy?: boolean; stopHop?: () => boolean }>();
