@@ -268,7 +268,31 @@ try {
   await page.waitFor('!!document.querySelector(".start-btn")');
   assert.deepEqual(server.outside,[]);
   assert.deepEqual(page.requests.filter(r=>r.method==='POST' && /\/txs(?:$|\?)/.test(r.url)),[]);
-  console.log('Passed drawer, gesture, keyboard, reduced-motion layout, mute, guest and base-path checks');
+  // Hold a cold Mac audio output open. The first tap must still start
+  // Play, and a mute before the device wakes must cancel any first note.
+  const cold = await browser.newPage({isolated:true});
+  await cold.send('Emulation.setUserAgentOverride',{platform:'MacIntel',userAgent:'Chrome/140'});
+  await cold.send('Network.setBlockedURLs',{urls:['https://*','wss://*']});
+  await cold.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    window.WebSocket=class {};
+    window.contexts=0; window.probes=0;
+    window.AudioContext=class {constructor(){contexts++;throw Error('no device')}};
+    HTMLMediaElement.prototype.play=function(){
+      probes++; return new Promise(resolve=>{window.ready=resolve});
+    };
+  `});
+  await cold.goto(server.origin+site.BASE+'#/hi');
+  await cold.waitFor('!document.querySelector("#boot") && !!document.querySelector(".start-btn")');
+  await cold.clickSel('.start-btn');
+  await cold.waitFor('!!document.querySelector(".play-surface:not([aria-busy])")');
+  await cold.clickSel('.play-next');
+  await cold.waitFor('location.hash==="#/play/5"');
+  await cold.clickSel('button[aria-label=Sound]');
+  assert.deepEqual(await cold.eval(`ready(); await new Promise(requestAnimationFrame); return [probes,contexts]`),[1,0]);
+  await cold.clickSel('button[aria-label=Sound]');
+  assert.ok(await cold.eval('contexts>0'));
+  assert.deepEqual(cold.exceptions,[]);
+  console.log('Passed drawer, gesture, keyboard, reduced-motion layout, sound startup, mute, guest and base-path checks');
   status=0;
 } catch(e) { console.error(e); }
 finally { await browser.close(); server.close(); process.exit(status); }

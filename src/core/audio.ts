@@ -11,6 +11,9 @@ let activated = false;
 const gestures = ['pointerdown', 'keydown', 'click'];
 function activate(event: Event) {
   if (!event.isTrusted) return;
+  // Let the click actually change the switch before opening an output.
+  if (event.type==='pointerdown' && event.target instanceof Element &&
+      event.target.closest('button[aria-label=Sound]')) return;
   activated = true;
   for (const type of gestures) document.removeEventListener(type, activate, true);
   // Open before the toy starts timing a tap. A slow audio device can
@@ -25,9 +28,46 @@ function activate(event: Event) {
 }
 for (const type of gestures) globalThis.document?.addEventListener(type, activate, true);
 
+// In Mac Chrome the first AudioContext can wait synchronously for the
+// output device for seconds. Let a media element warm it asynchronously
+// on the gesture with four silent 8-bit WAV samples, entirely in memory.
+let tried = false, waiting = false;
+let attack: (() => void) | undefined;
+function warmOutput() {
+  if (tried) return waiting;
+  tried = true;
+  if (!navigator.platform.startsWith('Mac') || !navigator.userAgent.includes('Chrome/')) return false;
+  const tone = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA');
+  waiting = true;
+  const start = performance.now();
+  const finish = () => {
+    clearTimeout(timer);
+    waiting = false;
+    attack = undefined;
+    tone.pause();
+  };
+  const timer = setTimeout(finish,10000);
+  // A blocked or stalled media element falls back to normal Web Audio on
+  // the next input. Avoid replaying old taps when a slow device wakes up.
+  void tone.play().then(() => {
+    if (!waiting) return;
+    waiting = false;
+    try {
+      if (!document.hidden && ac() && performance.now()-start < 160) attack?.();
+    } finally { finish(); }
+  },finish);
+  return true;
+}
+
+// Keyboard activation may request a note without a preceding pointerdown.
+function pending() {
+  return waiting || (!tried && activated && !quiet() && warmOutput());
+}
+
 function ac(): AudioContext | null {
   if (!activated || quiet()) return null;
   if (!ctx) {
+    if (warmOutput()) return null;
     try { ctx = new AudioContext(); } catch { return null; }
     out = ctx.createGain(); out.gain.value = 0.55; out.connect(ctx.destination);
     // a little room: a soft echo makes the music box shimmer
@@ -95,9 +135,20 @@ class Toys {
     const context = ac();
     return context && out ? { context, out } : null;
   }
-  percussion() { slide(265, 56, 0, .21, .27, 'sine'); puff(0, .05, .19, 750); }
-  hum(freq: number) { note(freq, 0, .11, 1.3, 'triangle', false); }
+  percussion() {
+    if (pending()) { attack = () => this.percussion(); return; }
+    slide(265, 56, 0, .21, .27, 'sine'); puff(0, .05, .19, 750);
+  }
+  hum(freq: number) {
+    if (pending()) { attack = () => this.hum(freq); return; }
+    note(freq, 0, .11, 1.3, 'triangle', false);
+  }
   chime(name: Chime) {
+    if (pending()) {
+      // Keep one prompt response. The general tap mustn't replace a piano key.
+      if (!attack || name !== 'tap') attack = () => this.chime(name);
+      return;
+    }
     switch (name) {
       case 'tap': note(P[2 + Math.floor(Math.random() * 4)], 0, 0.16, 0.5); break;
       case 'yay': [0, 2, 4, 7].forEach((k, i) => note(P[k], i * 0.08, 0.2, 0.9)); break;
@@ -119,7 +170,10 @@ class Toys {
     }
   }
   /** Engine compatibility: a struck bell, and the old stingers. */
-  bell(freq = 523.25, gain = 0.2, decay = 1.6) { note(freq, 0, Math.min(0.3, gain * 1.2), Math.min(2.4, decay)); }
+  bell(freq = 523.25, gain = 0.2, decay = 1.6) {
+    if (pending()) { attack = () => this.bell(freq,gain,decay); return; }
+    note(freq, 0, Math.min(0.3, gain * 1.2), Math.min(2.4, decay));
+  }
   stinger(name: string, _gain = 0.6) {
     if (name === 'alpha' || name === 'secure') this.chime('yay');
     else if (name === 'vulnerable' || name === 'youExploded') this.chime('grab');
@@ -133,6 +187,7 @@ class Toys {
       localOverride = false;
     } catch { localOverride = true; }
     if (q) {
+      attack = undefined;
       window.dispatchEvent(new Event('pippop:mute'));
       ambience.stop(); void ctx?.suspend();
       try { window.speechSynthesis?.cancel(); } catch { /* no speech service */ }
