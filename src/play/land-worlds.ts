@@ -135,7 +135,7 @@ export function bath(s: Scene): Activity {
   }
   function change(fill: boolean) {
     full=fill; knob.rotation.z+=Math.PI/2;
-    ctx.sound(fill?'giggle':'pop'); if(!fill)audio.chime('whoosh');
+    if(fill)ctx.sound('giggle'); else audio.material('water',.94);
     bear.squash(.7);duck.squash();
     if(fill)spray.splash(-1.92,-.67,.75);
     else {spray.splash(2.52,1.19,.61);suds=0;}
@@ -144,16 +144,16 @@ export function bath(s: Scene): Activity {
   return {
     hint:()=>full?[mark(plug,0,.64),mark(plug,0,1.92)]:[mark(knob,0,0,.369)],
     down(p) {
-      if(!full){choose(p);return;}
+      if(!full){choose(p);audio.material('metal',.46);return;}
       const index=swimmers.findIndex(b=>b.toy.root.userData.pick===p.key);
-      if(index>=0){wait.set(p.id,index);return;}
+      if(index>=0){wait.set(p.id,index);audio.material('water',.48);return;}
       if(p.key===fish.root.userData.pick){
         leap=0;lead=2;fishX=fish.root.position.x;
-        fish.squash(.62);audio.chime('boop');
+        fish.squash(.62);audio.material('water',.81);
         spray.splash(fishX,fish.root.position.z,.91);
         return;
       }
-      choose(p);
+      choose(p);audio.material(p.key==='plug'?'rubber':'metal',.48);
     },
     move(p) {
       if(wait.has(p.id)){
@@ -204,10 +204,12 @@ export function bath(s: Scene): Activity {
       swimmers.forEach((b,i)=>{
         const target=held[i]&&full?-Math.min(.72,depth*.54):0;
         if(still){b.dip=0;b.speed=0;return;}
+        const above=b.dip>0;
         for(let n=0;n<3;n++){
           b.speed+=((target-b.dip)*84-b.speed*6.8)*dt/3;
           b.dip+=b.speed*dt/3;
         }
+        if(above && b.dip<=0 && b.speed< -1.1 && full)audio.material('water',-b.speed*.29);
       });
       suds=Math.max(0,suds-dt);
       cap.visible=suds>0;bear.bear!.crown.visible=!cap.visible;
@@ -371,6 +373,7 @@ export function snow(s: Scene): Activity {
   let speed=0,spin=0,clock=0,packed=0,fresh=0,tip=1;
   function gust(dir:number) {
     if(Math.abs(speed)<2)ctx.sound('giggle');
+    else if(Math.sign(speed)!==dir)audio.material('glass',.52);
     speed=dir*7;bear.squash(.53);
     if(packed===3 && tip>.57)tip=0;
     packed=Math.min(3,packed+1);fresh=7;
@@ -434,14 +437,14 @@ function blanket(s:Scene){
     drag(p:Touch){
       if(held===p.id)goal=clamp(start+p.dy,.05,1);
     },
-    hold(p:Touch){held=p.id;start=fold;},
+    hold(p:Touch){held=p.id;start=fold;audio.material('brush',.51);},
     release(p:Touch,cancelled:boolean){
       if(held!==p.id)return;
       held=undefined;
       if(cancelled)goal=start;
       else {
         goal=Math.abs(p.dy)<.23?Number(start<.72):Number(goal>.51);
-        audio.chime('hug');
+        audio.material(goal?'breath':'brush',.76);
       }
     },
     tick(visible:boolean,dt:number){
@@ -526,7 +529,7 @@ export function night(s: Scene): Activity {
     const star=stars.find(m=>m.userData.pick===p.key);
     if(!star)return;
     source.copy(star.position);shoot=0;
-    audio.chime('tap');
+    audio.material('glass',.41+star.position.y*.064);
   }
   const light=new T.PointLight(0xffc854,0,6);light.position.set(-2.01,1.74,1.26);root.add(light);
   // A point light changes the shader for every lit material, even at zero
@@ -553,7 +556,7 @@ export function night(s: Scene): Activity {
     down(p){
       if(target && p.key==='quilt')cover.hold(p);
       else if(target && p.key.startsWith('star'))twinkle(p);
-      else if(target && p.key==='lamp'){dim=!dim;audio.chime('tap');}
+      else if(target && p.key==='lamp'){dim=!dim;audio.material('metal',dim?.36:.58);}
       else pats.set(p.id,1-target);
     },
     move(p){

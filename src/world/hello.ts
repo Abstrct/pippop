@@ -6,6 +6,9 @@ import { P, blob, heartGeo, confetti, ease, felt, geo, part, plastic, reducedMot
 import { drumStage } from './drum';
 import { band, cast, cord, joint, oval, sheet, sides, turned } from './craft';
 import { jack } from './jack';
+import { catchStar, parcelFriends, starClasp } from './parcel-life';
+import { rocking } from '../core/rock';
+import { favouriteColour, remember } from '../play/memory';
 import { makeToy } from './toys';
 import { world, type Stage } from './world';
 
@@ -83,32 +86,77 @@ function gift() {
   }
   box.add(print);
   // A smiling star clasp, slightly proud of the wrapping.
-  const badge = new THREE.Group(); badge.position.set(0,1.05,1.34); box.add(badge);
-  badge.add(part(starGeo(),plastic(0xffdb19,{ glow: .25 }),0,0,0,1.02,1.02,.77));
-  for (const s of [-1,1]) {
-    badge.add(part(geo.ball(12),plastic(P.ink),s*.133,.032,.107,.038,.056,.035),
-      part(geo.ball(12),plastic(0xff7573),s*.202,-.059,.108,.051,.032,.017));
-  }
-  badge.add(part(new THREE.TorusGeometry(.067,.016,8,16,Math.PI),plastic(P.ink),0,-.049,.12).rotateZ(Math.PI));
-  return { box, lid, hinge, dispose: () => print.dispose() };
+  const badge = starClasp();
+  badge.position.set(0,1.05,1.36); box.add(badge);
+  return { box, lid, badge, hinge, dispose: () => print.dispose() };
 }
 
 function balloon(color: number, side: number) {
   const g = new THREE.Group();
   g.userData.pick = side < 0 ? 'left' : 'right';
   const rubber = plastic(color, { rough: .23, glow: .05 });
-  const bulb = cast('balloon:'+side, b => {
+  const bulb = cast('balloon:'+color, b => {
     b.add(turned(color,[[0,-.581],[.091,-.56],[.195,-.49],[.311,-.387],[.418,-.241],[.488,-.064],[.51,.099],
       [.493,.267],[.442,.397],[.365,.502],[.246,.588],[.12,.633],[0,.643]],40),band(color,-.566,.056,.026),
       oval(P.white,-.286,.32,.345,.049,.11,.039).rotateZ(-.52),oval(P.white,-.371,.177,.344,.034));
   });
   const string = new THREE.CatmullRomCurve3([[0,-.59,0],[.072,-.87,0],[-.036,-1.12,0],[-.096,-1.25,-.03],[.034,-1.31,-.055],
     [.083,-1.234,-.016],[-.019,-1.253,.054],[-.056,-1.442,.08],[.048,-1.722,.092]].map(([x,y,z]) => new THREE.Vector3(x,y,z)));
-  g.add(bulb, part(geo.cone(.076,.143),rubber,0,-.613),
-    part(new THREE.TubeGeometry(string,40,.017,6),felt(P.white)));
-  let growing = false;
+  const knot=joint(g,0,-.613,0);
+  knot.add(part(geo.cone(.076,.143),rubber),
+    part(new THREE.TubeGeometry(string,40,.017,6),felt(P.white),0,.613,0));
+  g.add(bulb);
+  let growing = false, held=false;
+  const offset=new THREE.Vector3(), speed=offset.clone(), target=offset.clone();
+  let squeeze=0, flick=0;
   return {
     g,
+    grab() {
+      if (growing) return;
+      held=true;
+      const from=offset.clone();
+      const centre=g.getWorldPosition(new THREE.Vector3());
+      const pixel=2*centre.distanceTo(world.camera.position)/(innerHeight*world.camera.projectionMatrix.elements[5]);
+      const turn=g.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world.camera.quaternion);
+      return {
+        move(dx:number, dy:number) {
+          target.set(dx*pixel,-dy*pixel,0).applyQuaternion(turn).add(from).clampLength(0,2.8);
+        },
+        release(cancelled:boolean) {
+          held=false;
+          if (!cancelled && target.lengthSq()>.12) {
+            audio.material('rubber',Math.min(1,.36+target.length()*.25));
+            flick=1;
+          }
+          target.setScalar(0);
+        },
+      };
+    },
+    tick(dt:number) {
+      if (!held && !squeeze && !flick && !offset.lengthSq() && !speed.lengthSq()) return;
+      if (reducedMotion()) {
+        offset.copy(target); speed.setScalar(0); flick=0; squeeze=held?1:0;
+      } else {
+        const steps=Math.max(1,Math.ceil(dt*120)), h=dt/steps;
+        for(let i=0;i<steps;i++) {
+          const k=held?940:58;
+          speed.addScaledVector(target,h*k).addScaledVector(offset,-h*k).multiplyScalar(1-h*(held?43:6));
+          offset.addScaledVector(speed,h);
+        }
+        flick=Math.max(0,flick-dt*1.8);
+        squeeze+=((held?1:0)-squeeze)*(1-Math.exp(-dt*14));
+        if (!held && squeeze<.001 && speed.lengthSq()<.0001 && offset.lengthSq()<.00001) {
+          offset.setScalar(0); speed.setScalar(0); squeeze=0;
+        }
+      }
+      g.position.add(offset);
+      g.rotation.z+=.099*offset.x;
+      // The ribbon trails behind the bulb and keeps swinging after release.
+      knot.rotation.z=Math.tanh(-.054*speed.x)*.86;
+      const pressure=.13*squeeze+.072*Math.sin(flick*4*Math.PI)*flick;
+      bulb.scale.set(1+pressure,1-pressure,1);
+      knot.position.y=-.613*(1-pressure);
+    },
     pop() {
       if (growing) return;
       growing = true;
@@ -126,12 +174,14 @@ export function helloStage() {
   const { box, hinge } = parcel;
   let pinwheel: ReturnType<typeof makeToy> | undefined;
   let space=innerWidth;
-  const bear = makeToy(1), duck = makeToy(11);
+  const bear = makeToy(1,{poseable:true}), duck = makeToy(11);
+  const arrival = catchStar(parcel.badge);
+  const friends = parcelFriends(bear,duck,box,hinge);
   bear.root.userData.pick = 'bear'; bear.root.position.set(-2.22,.04,.8);
   bear.root.rotation.y = .36; bear.root.scale.setScalar(1.408);
   duck.root.userData.pick = 'duck'; duck.root.position.set(2.21,.04,.93);
   duck.root.rotation.y = -.53; duck.root.scale.setScalar(1.534);
-  const left = balloon(0xff315e,-1), right = balloon(0xffb600,1);
+  const left = balloon(favouriteColour(0xff315e),-1), right = balloon(0xffb600,1);
   group.add(base,box,bear.root,duck.root,left.g,right.g);
   for (const [x,z,r] of [[0,0,2.44],[-2.22,.8,1.16],[2.21,.93,1.06],[-2.22,.96,.82],[2.21,.93,.764]]) {
     const shade = blob(r); shade.position.set(x,.037,z); group.add(shade);
@@ -173,8 +223,16 @@ export function helloStage() {
   }
   const surprise=jack(box,hinge,reframe);
   let opened = false, wig = 0, bounce = 0, hover = false;
+  const roll = rocking(.34, () => {
+    if (opened || !stage.idlePacing) return;
+    audio.material('rattle');
+    friends.greet('drum');
+    surprise.press();
+  });
   const stage: HelloStage = {
     group, spin: true,
+    onFit: arrival?.fit,
+    onTurn: roll.push,
     view: { pos: new THREE.Vector3(0,4.39,10.7), look: new THREE.Vector3(0,.84,0), fitWidth: 8.16, fitHeight: 6.26 },
     tick(t,dt) {
       wig = Math.max(0,wig-dt); bounce = Math.max(0,bounce-dt);
@@ -193,12 +251,17 @@ export function helloStage() {
       left.g.rotation.z = .19+Math.sin(t)*.055;
       right.g.position.set(spread+.13*Math.sin(t*.84),2.58+.11*Math.cos(t*1.33),-.41);
       right.g.rotation.z = -.21+.07*Math.cos(t*.95);
+      left.tick(dt); right.tick(dt);
       bear.tick(t,dt); duck.tick(t,dt); pinwheel?.tick(t,dt);
+      friends.tick(dt,!!stage.idlePacing && surprise.closed,opened);
+      arrival?.step(dt);
     },
     guide: () => box.localToWorld(new THREE.Vector3(0,1.2,0)),
+    grab: id => id==='left'?left.grab():id==='right'?right.grab():undefined,
     pickables: () => [group],
-    onHover: id => { hover = id === 'box'; },
+    onHover: id => { hover = id === 'box'; friends.look(id); },
     onPick(id) {
+      if (!opened) friends.greet(id);
       if (id === 'left') left.pop();
       if (id === 'right') right.pop();
       if (id === 'box' || id === 'guest') {
@@ -208,7 +271,11 @@ export function helloStage() {
       if (id?.startsWith('key')) play(Number(id.slice(-1)));
       if (id === 'duck' || id === 'bear' || id === 'wind') {
         const toy = id === 'bear' ? bear : id==='wind' && pinwheel ? pinwheel : duck;
-        toy.squash(.95); audio.chime(id === 'bear' ? 'hug' : 'squeak');
+        toy.squash(.95);
+        if (id==='duck') {
+          remember('traveller',true);
+          audio.chime('squeak');
+        } else audio.material(id === 'bear' ? 'plush' : 'rattle',.94);
       }
       if (id === 'drum') { audio.chime('boing'); if (!reducedMotion() && !opened) bounce = .46; }
     },
@@ -216,6 +283,10 @@ export function helloStage() {
       if (opened) return;
       surprise.reset();
       reframe(true);
+      box.scale.setScalar(1);
+      bear.bear!.left.rotation.z=-.6;
+      duck.root.position.y=.04;
+      duck.root.rotation.set(0,-.53,0);
       opened = true; box.rotation.z = 0;
       tween(.688,k => {
         hinge.rotation.x=-2.462*k;

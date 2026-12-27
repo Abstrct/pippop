@@ -2,27 +2,21 @@
  * out the surprise growing underneath. Everything runs on the playroom clock. */
 import * as T from 'three';
 import { audio } from '../core/audio';
-import { blob, ease, geo, part, plastic, reducedMotion, P } from '../world/kit';
+import { blob, ease, geo, part, plastic, reducedMotion } from '../world/kit';
 import { band, cast, cord, joint, oval, sheet, sides, tau, turned } from '../world/craft';
+import { recall, remember } from './memory';
+import { cropShape, smile } from './harvest';
+import { handle } from './land-kit';
 import type { Activity, PlayContext, Touch } from './types';
 
 const { sin, cos, PI, abs, min, max } = Math;
 const { clamp, lerp } = T.MathUtils;
 const pulse = (n: number) => sin(PI * clamp(n,0,1));
 const v = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
-const gold = 0xffc51a, green = 0x1eb459, mint = 0x8cdd39, ink = 0x34203a;
+const gold = 0xffc51a, green = 0x1eb459, mint = 0x8cdd39;
 const blue = 0x117be8, rose = 0xff3657, lilac = 0x9854ff, cream = 0xfff9df;
 const colours = [0x04adad, 0xff5b42, 0x316de9];
 const soil = 1.045;
-
-function smile(g: T.Object3D, r: number, y: number, z: number) {
-  for (const s of sides) {
-    g.add(oval(ink,s*.419*r,y,z,.117*r,.159*r,.076*r,14),
-      oval(P.white,(s*.419-.036)*r,y+.05*r,z+.07*r,.037*r,.044*r,.018*r,8),
-      oval(0xff8173,s*.66*r,y-.17*r,z-.061*r,.139*r,.078*r,.051*r,12));
-  }
-  g.add(part(geo.smile(),plastic(ink),0,y-.082*r,z+.035*r,.207*r,.171*r,.196*r).rotateZ(PI));
-}
 
 // Taper the leaves at each end and fold them either side of a pale vein.
 function leaf(g: T.Group, x: number, y: number, z: number, angle: number, length: number, colour: number) {
@@ -123,31 +117,6 @@ function blossom(parent: T.Group, i: number) {
   return { head, petals, middle };
 }
 
-function vegetable(kind: number) {
-  // The same little toy comes out of the soil and lands at the front of the pot.
-  const body = cast('garden-root-'+kind, g => {
-    if (!kind) {
-      g.add(turned(0xff7314, [[0,-.765],[.109,-.693],[.255,-.295],[.447,.154],[.451,.374],[.347,.532],[.214,.566],[0,.555]],28),
-        oval(0xffa936,0,.413,.215,.261,.079,.147));
-      for (const s of sides) for (let i=0;i<2;i++) {
-        g.add(oval(0xe54911,s*(.235-.093*i),-.136-.244*i,.18-.084*i,.113,.025,.042,10).rotateY(s*.54));
-      }
-      smile(g,.429,.192,.435);
-    } else if (kind===1) {
-      g.add(oval(0xe71862,0,.057,0,.599,.553,.588,24),
-        oval(0xff507f,-.116,.324,.293,.318,.176,.18),
-        cord(0xffddcd,.065,[[0,-.391,0],[-.054,-.523,0],[.016,-.651,0],[.129,-.706,0]],11));
-      smile(g,.571,.117,.554);
-    } else {
-      g.add(turned(cream,[[0,-.682],[.097,-.614],[.248,-.416],[.449,-.251],[.544,-.095],[.53,.133],[.311,.31],[0,.367]],28),
-        oval(0xaa55eb,0,.267,0,.556,.269,.536,22),
-        cord(cream,.049,[[0,-.536,0],[.023,-.727,0],[-.074,-.775,0]],10));
-      smile(g,.483,-.029,.557);
-    }
-  });
-  return body;
-}
-
 function plant(root: T.Group, i: number) {
   const pot = planter(root,i);
   const top = joint(pot,0,soil,0);
@@ -174,8 +143,11 @@ function plant(root: T.Group, i: number) {
   top.add(leaves);
   const crop = joint(pot,0,.688,0), picked = joint(root);
   picked.userData.pick = 'picked'+i;
+  // Even the narrow end of a carrot is a good place to begin a drag.
+  handle(picked,0,.04,0,.855,.963,.472);
   const bodies = [0,1,2].map(kind => {
-    const fresh = vegetable(kind), saved = fresh.clone();
+    const fresh = cast('garden-root-'+kind, g => cropShape(g,kind));
+    const saved = fresh.clone();
     crop.add(fresh); picked.add(saved);
     return { fresh, saved };
   });
@@ -223,22 +195,39 @@ export function make(ctx: PlayContext): Activity {
   const { kettle, nozzle } = can(root);
   const stream = rain(root);
   const aim = v(), source = v(), hit = v();
-  let time = 0, water = -1, tipped = -10, together = -10;
-  let hand: { id: number; action: 'pour'|'pull'|'picked'; index: number; moved: boolean; x: number } | null = null;
+  let time = 0, water = -1, tipped = -10, together = -10, hints = 0;
+  let hand: { id: number; action: 'pour'|'pull'|'picked'; index: number; moved: boolean; x: number; y: number } | null = null;
+  // A pulled vegetable belongs in front of its pot even if the child
+  // switched toys during the little hop. Nothing grows or wilts offline.
+  const garden=recall('garden');
+  if(Array.isArray(garden) && garden.length===pots.length && garden.every(row=>
+    Array.isArray(row) && row.length===3 && row.every(Number.isInteger) &&
+    row[0]>=0 && row[0]<=1000 && row[1]>=0 && row[1]<3 && row[2]>=-1 && row[2]<3)){
+    pots.forEach((p,i)=>{
+      p.growth=garden[i][0]/1000; p.kind=garden[i][1]; p.saved=garden[i][2];
+      if(p.saved>=0)p.bounce=0;
+    });
+  }
+  function save(){
+    remember('garden',pots.map(p=>p.lift>=0 ? [0,(p.kind+1)%3,p.kind] :
+      [Math.round(p.growth*1000),p.kind,p.saved]));
+  }
   const isBusy = (i: number) => time - pots[i].lift < 1.86;
   const ready = (i: number) => !isBusy(i) && pots[i].growth === 1;
   const dry = () => pots.findIndex((p,i) => !isBusy(i) && p.growth < 1);
   const nearest = (x: number) => x < -1.34 ? 0 : x > 1.34 ? 2 : 1;
   function pour(i: number) {
     if (water===i || isBusy(i)) return;
-    water=i; tipped=time; audio.chime('boop');
+    if(water>=0)save();
+    water=i; tipped=time; audio.material('water',.73);
   }
   function grab(p: Touch) {
     if (hand) return;
     let i = nearest(p.x);
     if (p.key.startsWith('pot')) i = Number(p.key.slice(3));
     if (p.key.startsWith('picked')) {
-      hand = { id:p.id, action:'picked', index:Number(p.key.slice(6)), moved:false, x:p.x };
+      i=Number(p.key.slice(6));
+      if(!isBusy(i))hand = { id:p.id, action:'picked', index:i, moved:false, x:p.x, y:p.y };
       return;
     }
     if (p.key==='can' || isBusy(i)) {
@@ -247,7 +236,7 @@ export function make(ctx: PlayContext): Activity {
       if (i<0) return;
     }
     const action = ready(i) && p.key!=='can' ? 'pull' : 'pour';
-    hand = { id:p.id, action, index:i, moved:false, x:p.x };
+    hand = { id:p.id, action, index:i, moved:false, x:p.x, y:p.y };
     if (action==='pour') pour(i);
   }
   return {
@@ -259,7 +248,10 @@ export function make(ctx: PlayContext): Activity {
       if (hand.action==='pull') {
         plant.pull=clamp(p.dy/1.39,0,1);
         plant.horizontal=clamp(p.dx*.31,-.559,.559);
-      } else if (hand.action==='pour') {
+      } else if (hand.action==='picked') {
+        hand.x=clamp(p.x,-3.54,3.54);
+        hand.y=clamp(p.y+.68,.54,4.58);
+      } else {
         hand.x=p.x;
         const i = nearest(p.x);
         if (i!==hand.index && !isBusy(i)) { hand.index=i; pour(i); }
@@ -268,14 +260,23 @@ export function make(ctx: PlayContext): Activity {
     up(p,cancel) {
       if (!hand || hand.id!==p.id) return;
       const { index, action }=hand; hand=null;
-      if (cancel) { if (action==='pour') water=-1; return; }
+      if (cancel) { if (action==='pour') { water=-1; save(); } return; }
       const plant=pots[index];
       if (action==='pull') {
         plant.from=plant.pull; plant.lift=time;
         if (water===index) water=-1;
+        remember('harvest',plant.kind);
+        save();
         ctx.sound('pop');
       } else if (action==='picked') {
-        plant.bounce=time; audio.chime('boing');
+        // Carry a favourite back to the soil and it grows there again.
+        const i=nearest(p.x);
+        if(p.dy>.77 && p.y>.83 && plant.saved>=0 && !isBusy(i) && pots[i].growth<1){
+          pots[i].kind=plant.saved; plant.saved=-1;
+          pots[i].growth=.08; save(); pour(i);
+        }else{
+          plant.bounce=time; audio.chime('boing');
+        }
       }
     },
     tick(t,dt) {
@@ -303,6 +304,7 @@ export function make(ctx: PlayContext): Activity {
         if (target.growth<1) {
           target.growth=min(1,target.growth+dt*1.24);
           if (target.growth===1) {
+            save();
             target.bloom=t;
             if (pots.every(p=>p.growth===1)) { together=t; ctx.sound('giggle'); }
             else audio.chime('hug');
@@ -312,7 +314,7 @@ export function make(ctx: PlayContext): Activity {
       }
       stream.draw(clock,source,hit,wet);
       pots.forEach((p,i) => {
-        const age=t-p.lift, picking=age<1.86;
+        const age=t-p.lift, picking=age<1.86 && !still;
         if (!picking && p.lift>=0) {
           p.saved=p.kind; p.kind=(p.kind+1)%3;
           p.growth=p.pull=0; p.lift=-10; p.bounce=t;
@@ -361,14 +363,22 @@ export function make(ctx: PlayContext): Activity {
         const hop = still ? 0 : pulse((t-p.bounce)/.51);
         p.picked.visible=p.shade.visible=p.saved>=0;
         p.picked.position.set(x0*.667,.577+.611*hop,z);
+        if(hand?.action==='picked' && hand.index===i && hand.moved) {
+          p.picked.position.set(hand.x*.88,hand.y,2.57);
+        }
         p.picked.scale.setScalar(.74*(picking ? max(.001,1-take) : 1));
         p.picked.rotation.z=sway+.19*hop;
-        p.shade.position.set(p.picked.position.x,.026,z);
+        p.shade.position.set(p.picked.position.x,.026,p.picked.position.z);
       });
     },
     hint() {
       const i=dry();
       if (i>=0) {
+        const picked=pots.find((p,j)=>p.saved>=0 && !isBusy(j));
+        if (picked && hints++%3===0) {
+          const where=pots[i].pot.position.clone().add(v(0,soil+.48,0));
+          return [picked.picked.position.clone(),where];
+        }
         const grip = root.worldToLocal(kettle.localToWorld(v(.18,.833,0)));
         return [grip, pots[i].pot.position.clone().add(v(0,soil,0))];
       }
@@ -377,6 +387,9 @@ export function make(ctx: PlayContext): Activity {
       const tip=root.worldToLocal(plant.head.localToWorld(v(0,0,.29)));
       return [tip,tip.clone().add(v(0,1.43,0))];
     },
-    dispose() { stream.dispose(); },
+    dispose() {
+      if(water>=0 && pots[water].growth<1)save();
+      stream.dispose();
+    },
   };
 }

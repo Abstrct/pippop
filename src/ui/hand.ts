@@ -113,6 +113,29 @@ export function mountGuide() {
     }
   }
 
+  // Give Play the first turn. If the child stays to watch, show the
+  // back-and-forth motion across the wrapping without opening it for them.
+  let suggestedPlay=false, suggestedShake=false;
+  function parcelDemo() {
+    if (!suggestedPlay || suggestedShake || !world.ok || !world.current?.idlePacing ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    const anchor=world.current.guide?.();
+    const centre=anchor && onScreen(world.toScreen(anchor));
+    if (!centre || world.hit(centre.x,centre.y,true)!=='box') return false;
+    const span=Math.min(76,innerWidth*.16,centre.x-24,innerWidth-centre.x-24);
+    if (span<35 || ![-1,1].every(s=>onScreen({x:centre.x+s*span,y:centre.y}))) return false;
+    const start={x:centre.x-span,y:centre.y};
+    place(start);
+    suggestedShake=demoing=true;
+    hand.classList.add('on','drag','tap');
+    const travel=hand.animate([0,0,2,0,2,0,0].map(k=>({
+      transform:'translate('+(start.x-TIP.x+span*k)+'px,'+(start.y-TIP.y)+'px)', easing:'ease-in-out'
+    })),{duration:2040});
+    travel.onfinish=wake;
+    endDemo=()=>{travel.cancel();hand.classList.remove('drag');};
+    return true;
+  }
+
   /** First time on a mat: drag across it (it spins), then pat the Bear (it wiggles). */
   function matDemo(): boolean {
     if (!world.ok || matchMedia('(prefers-reduced-motion: reduce)').matches || store.get(DEMO) || document.body.dataset.room !== 'mat' ||
@@ -188,6 +211,10 @@ export function mountGuide() {
     if (idle < wait) { if (showing) hide(); return; }
     if (!showing && !seen.has('demo') && matDemo()) { seen.add('demo'); return; }
     if (!t) { if (showing) hide(); return; }
+    if (!showing && room==='hi') {
+      if (parcelDemo()) return;
+      suggestedPlay=true;
+    }
     if (!seen.has(key)) { seen.add(key); store.set(SEEN, [...seen].slice(-80).join(',')); }
     shownKey = key;
     show(t);

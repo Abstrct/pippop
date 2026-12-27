@@ -15,6 +15,7 @@ function instrument(mode) {
   window.WebSocket = class {};
   if (mode === 'muted') localStorage.setItem('pippop.quiet','1');
   const log = window.log = { devices: [], notes: 0, requests: 0, voices: [], decoded: 0 };
+  const sources = window.sources = [];
   let phase = '', pressed = 0;
   for (const name of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(name, e => {
     if (!e.isTrusted) return;
@@ -44,7 +45,7 @@ function instrument(mode) {
   };
   window.AudioContext = class extends OfflineAudioContext {
     constructor(options) {
-      super(1, 1, 44100);
+      super(1, mode === 'direct' ? 14 * 44100 : 1, 44100);
       log.devices.push(options);
       window.device = this;
       this.status = mode === 'release' || mode === 'desktop' ? 'suspended' : 'running';
@@ -61,9 +62,13 @@ function instrument(mode) {
       await new Promise(resolve => { window.connect = resolve; });
       this.sinkId = id;
     }
-    createOscillator() { log.notes++; return super.createOscillator(); }
+    createOscillator() {
+      const note = super.createOscillator();
+      sources.push(note); log.notes++; return note;
+    }
     createBufferSource() {
       const source = super.createBufferSource();
+      sources.push(source);
       source.start = (_, at) => {
         const b = source.buffer, rate = b.sampleRate;
         const head = b.getChannelData(0).subarray(at * rate, (at + .2) * rate);
@@ -74,6 +79,45 @@ function instrument(mode) {
       return source;
     }
   };
+}
+
+// Schedule isolated impacts through the real sound bus. The clock can
+// advance between taps without ever opening a physical output device.
+async function renderContacts() {
+  const controls = await import(document.querySelector('link[href*="/controls-"]').href);
+  const audio = Object.values(controls).find(value => value?.material && value.firstTap);
+  const kinds = ['plush','brush','wood','glass','metal','water','rubber','paper','rattle','breath'];
+  const ctx = window.device, rate = ctx.sampleRate, buffers = new Set();
+  let time = 0, count = 0;
+  Object.defineProperty(ctx, 'currentTime', { get: () => time });
+  ctx.createBufferSource = () => {
+    const voice = BaseAudioContext.prototype.createBufferSource.call(ctx);
+    const play = voice.start.bind(voice);
+    voice.start = () => { buffers.add(voice.buffer); count++; play(time); };
+    return voice;
+  };
+  for (const kind of kinds) for (const force of [.38,1]) {
+    time += .6;
+    audio.material(kind, force);
+  }
+  const solo = count;
+  time += .6;
+  for (let i=0; i<100; i++) audio.material('wood', 2);
+  const repeated = count - solo;
+  // Stay within 126 ms, before even the quickest wood tail has ended.
+  for (const kind of kinds.slice(0,6)) { time += .021; audio.material(kind, 1); }
+  const wave = (await ctx.startRendering()).getChannelData(0);
+  const rows = kinds.map((kind,i) => {
+    const pair = [1,2].map(j => {
+      const first = Math.round((i*2+j)*.6*rate);
+      const section = wave.subarray(first, first + .55*rate);
+      const onset = section.findIndex(v => Math.abs(v) >= .003) * 1000 / rate;
+      return { onset, energy: section.reduce((sum,v) => sum + v*v, 0) };
+    });
+    return { kind, soft: pair[0], hard: pair[1] };
+  });
+  const peak = wave.reduce((a,b) => Math.max(a,Math.abs(b)),0);
+  return { rows, solo, repeated, rush:count-solo, buffers:buffers.size, peak };
 }
 
 try {
@@ -129,11 +173,30 @@ try {
     assert.equal(log.requests, 1);
     assert.equal(log.devices.length, 1);
     if (mode === 'direct') assert.deepEqual(log.firstFrame, {notes:0, voices:1});
-    if (mode === 'slow') assert.ok(log.firstFrame.notes > 0 && !log.firstFrame.voices, 'fallback missed the first frame');
+    if (mode === 'slow') assert.deepEqual(log.firstFrame, {notes:1, voices:0}, 'expected one immediate local response');
     if (mode === 'desktop') assert.ok(log.paintedFirst, 'cold resume ran before click feedback');
     for (const voice of log.voices) {
       assert.equal(voice.state, 'running');
       assert.ok(voice.pad >= 0 && voice.pad <= 12, 'too much leading silence');
+    }
+    // The output device holds its nodes. A finished or interrupted
+    // voice must still drop its reference to the previous toy.
+    assert.ok(await p.eval('sources.some(v=>v.onended)'));
+    await p.eval('const v=sources.find(v=>v.onended); v.dispatchEvent(new Event("ended")); if(v.onended) throw Error("finished voice retained")');
+    await p.clickSel('.play-choose');
+    assert.ok(await p.eval('sources.every(v=>!v.onended)'), 'stopped voice retained');
+    if (mode === 'direct') {
+      const test = await p.eval('(' + renderContacts + ')()');
+      assert.equal(test.solo, 20);
+      assert.equal(test.buffers, 20, 'a repeat impact baked another buffer');
+      assert.equal(test.repeated, 1, 'simultaneous duplicate contacts');
+      assert.equal(test.rush, 4, 'overlapping impact budget');
+      assert.ok(test.peak > .05 && test.peak < .4);
+      for (const {kind,soft,hard} of test.rows) {
+        assert.ok(hard.energy > soft.energy && soft.energy > .001, kind + ' ignores force');
+        for (const hit of [soft,hard]) assert.ok(hit.onset >= 0 && hit.onset < 30, kind + ' slow attack');
+      }
+      console.log('Rendered', test.solo, 'soft and firm contacts · peak', test.peak.toFixed(3));
     }
     assert.deepEqual(p.exceptions, []);
     console.log(mode, '· ms to schedule + leading padding', log.voices.map(v => v.scheduled + '+' + Math.round(v.pad)));

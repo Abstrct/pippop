@@ -6,7 +6,7 @@ const samples = {
 } as const;
 type Voice = keyof typeof samples;
 const banks: Record<'friends' | 'parade', {
-  rate: number; buffer?: AudioBuffer; loading?: Promise<AudioBuffer | undefined>;
+  rate: number; buffer?: AudioBuffer; loading?: Promise<AudioBuffer | undefined>; retryAt?: number;
 }> = { friends: {rate: 32000}, parade: {rate: 44100} };
 const skips = new Map<Voice, number>();
 
@@ -28,8 +28,12 @@ function trim(buffer: AudioBuffer) {
 function load(file: keyof typeof banks) {
   if (audio.quiet) return;
   const bank = banks[file];
+  if (bank.retryAt && performance.now()<bank.retryAt) return;
   return bank.loading ??= fetch(import.meta.env.BASE_URL + 'play/' + file + '.mp3', { priority: 'low' })
-    .then(r => r.arrayBuffer()).then(bytes => {
+    .then(r => {
+      if (!r.ok) throw new Error('Recording unavailable');
+      return r.arrayBuffer();
+    }).then(bytes => {
       let decoder: BaseAudioContext;
       try { decoder = new OfflineAudioContext(1, 1, bank.rate); }
       catch {
@@ -42,7 +46,13 @@ function load(file: keyof typeof banks) {
       if (file === 'friends') trim(buffer);
       bank.buffer = buffer;
       return buffer;
-    }).catch(() => { bank.loading = undefined; return undefined; });
+    }).catch(() => {
+      bank.loading = undefined;
+      // A busy hand on an offline toy shouldn't keep retrying the same
+      // file. Allow an immediate retry once a real decoder is available.
+      if (audio.output()) bank.retryAt = performance.now()+2600;
+      return undefined;
+    });
 }
 
 /** Start the selected toy's recording alongside its code. No speaker is
@@ -54,15 +64,54 @@ export function primeSound(id: number) {
   return voices;
 }
 
-// One active room owns all sampled voices. A slow download cannot follow a child to another toy.
+// Even before the recording arrives each picture has a distinct voice.
+// A single curved pitch gesture imitates the shape of the sound.
+const calls: Record<Voice, [seconds: number, contour: number[]]> = {
+  giggle: [.208, [532,1018,711,493,982,1091,702,541]],
+  duck:   [.122, [631,782,699,517,429,364]],
+  cat:    [.304, [448,626,926,914,832,567,417,319]],
+  sneeze: [.165, [728,1512,879,430,284]],
+  train:  [.348, [389,736,749,723,738,719,650,528]],
+  roar:   [.293, [202,282,215,259,189,223,138,183,106]],
+  moo:    [.406, [184,245,309,320,302,321,297,218,166]],
+};
+function imitate(key: Voice, bus: NonNullable<ReturnType<typeof audio.output>>) {
+  const [duration,contour] = calls[key];
+  if (key==='sneeze') audio.material('brush',.94);
+  if (key==='train') audio.material('breath',.78);
+  if (key==='roar') audio.material('plush',.81);
+  const c = bus.context, t = c.currentTime;
+  const voice = c.createOscillator(), g = c.createGain();
+  voice.type = key==='giggle' || key==='train' ? 'sine' : 'triangle';
+  voice.frequency.setValueCurveAtTime(Float32Array.from(contour),t,duration);
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(.14,t+.006);
+  if (key==='giggle') {
+    g.gain.linearRampToValueAtTime(.002,t+.078);
+    g.gain.linearRampToValueAtTime(.114,t+.108);
+  }
+  g.gain.linearRampToValueAtTime(.084,t+duration*.63);
+  g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  voice.connect(g); g.connect(bus.out);
+  voice.start(); voice.stop(t+duration);
+  return voice;
+}
+
+// One active room owns all voices. A slow download cannot follow a child to another toy.
 export function soundBox() {
   let generation = 0, marching = false;
-  const voices = new Set<AudioBufferSourceNode>();
+  const voices = new Set<AudioScheduledSourceNode>();
   const last = new Map<string, number>();
+  function release(v: AudioScheduledSourceNode) {
+    // WebKit and Chromium can hold a stopped audio node for a while.
+    // Its callback mustn't keep the old room and other voices alive.
+    v.onended = null;
+    v.disconnect();
+    voices.delete(v);
+  }
   function stop() {
     generation++; marching = false;
-    for (const v of voices) v.stop();
-    voices.clear();
+    for (const v of voices) { release(v); v.stop(); }
   }
   const hide = () => { if (document.hidden) stop(); };
   window.addEventListener('pippop:mute', stop);
@@ -78,15 +127,17 @@ export function soundBox() {
     // local response while the sample loads for the next tap.
     if (!parade && voices.size >= 4) return;
     if (!parade && !banks.friends.buffer) {
+      const voice = imitate(key,bus);
+      voices.add(voice);
+      voice.onended = () => release(voice);
       void load('friends');
-      audio.chime(key === 'giggle' ? 'yay' : 'squeak');
       return;
     }
     const buffer = parade ? banks.parade.buffer ?? await load('parade') : banks.friends.buffer;
     if (start !== generation || audio.quiet || document.hidden) return;
     if (!buffer || bus.context.state !== 'running') {
       if (parade) marching = false;
-      audio.chime(key === 'giggle' ? 'yay' : 'squeak'); return;
+      return;
     }
     const v = bus.context.createBufferSource();
     const gain = bus.context.createGain();
@@ -99,7 +150,7 @@ export function soundBox() {
     gain.gain.setValueAtTime(gain.gain.value, end - .055);
     gain.gain.linearRampToValueAtTime(0, end);
     voices.add(v);
-    v.onended = () => { voices.delete(v); if (parade && start === generation) marching = false; };
+    v.onended = () => { release(v); if (parade && start === generation) marching = false; };
     v.start(0, at + skip, duration);
   }
   return {

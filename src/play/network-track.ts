@@ -85,7 +85,7 @@ export function ricochet(parent: THREE.Group) {
       ball.rotation.z = -k * 13;
       if (!reducedMotion()) {
         if (previous < .22 && k >= .22) audio.bell(859, .135, .41);
-        if (previous < .37 && k >= .37) audio.chime('tap');
+        if (previous < .37 && k >= .37) audio.material('wood',.73);
         if (previous < .7 && k >= .7) audio.chime('boing');
       }
       previous = k;

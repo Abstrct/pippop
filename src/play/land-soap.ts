@@ -171,7 +171,7 @@ export function bubbles(s: Scene): Activity {
       const b=fresh(p.x,p.y,.62);
       if(!b)return;
       b.hand=p.id;guide(b,p);
-      audio.chime('boop');
+      audio.material('water',.47);
     },
     move(p){
       const b=pool.find(c=>c.hand===p.id);
@@ -210,7 +210,7 @@ export function bubbles(s: Scene): Activity {
           if(reducedMotion())b.shell.position.set(b.toy===0?1.94:-1.94,4.16,.72);
           ctx.sound('giggle');
         }
-      } else audio.chime('whoosh');
+      } else if(b.r>.76) audio.material('breath',b.r*.61);
     },
     tick(t,dt) {
       const still=reducedMotion();

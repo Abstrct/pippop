@@ -6,6 +6,7 @@ import { cast, band, cord, joint, oval, tau } from './craft';
 import { P, blob, confetti, disposeTree, geo, part, plastic, reducedMotion, trimGeometry } from './kit';
 import { makeToy, type ToyCtl } from './toys';
 import { world } from './world';
+import { recall, remember } from '../play/memory';
 
 const order = [18,8,17,2,13,6,14,22,9,4,20,1,7,12,16,3,11,21,15,10,5,19];
 const smooth = (v: number) => {
@@ -42,7 +43,9 @@ export function jack(box: T.Group, hinge: T.Group, reframe: (open: boolean)=>voi
   const hit = part(geo.ball(10),new T.MeshBasicMaterial({ visible:false }),0,.738,0,1.012,1.049,.983);
   tray.add(hit);
   let guest: ToyCtl | null = null;
-  let number = 0, elapsed = 0, pat = 0, queued = false;
+  const next = recall('parcel');
+  let number = typeof next === 'number' ? Math.max(0,order.indexOf(next)) : 0;
+  let elapsed = 0, pat = 0, queued = false;
   type Act = 'closed' | 'open' | 'up' | 'stay' | 'down' | 'close';
   let act: Act = 'closed';
   function phase(next: Act) { act = next; elapsed = 0; }
@@ -57,6 +60,7 @@ export function jack(box: T.Group, hinge: T.Group, reframe: (open: boolean)=>voi
     clearGuest();
     guest=makeToy(order[number]);
     number=(number+1)%order.length;
+    remember('parcel',order[number]);
     const root=guest.root;
     root.userData.pick='guest';
     root.position.y=.1;

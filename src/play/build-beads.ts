@@ -4,10 +4,10 @@ import { P, geo, part, plastic, ease, reducedMotion, heartGeo } from '../world/k
 import { Scene, clamp, mix, shade, TAU, mark, cord, at as v, handle } from './land-kit';
 import { at, orb, box, ring, disc, star } from './network-kit';
 import { detail, maple, screw, turned } from './network-finish';
+import { beadColours as colors, recall, remember } from './memory';
 import type { Activity, PlayContext, Touch } from './types';
 
 const {sin,cos,PI,abs,min,max,hypot}=Math;
-const colors=[0xff2156,0xff8911,0xffce00,0x00b994,0x168cfe,0x9742f1];
 const petals=[0,6,0,4,0,5];
 const rackX=(i:number)=>(i-2.5)*1.319;
 const row=1.153;
@@ -166,7 +166,7 @@ export function make(ctx:PlayContext):Activity {
     glint=.86;
     paint(i,i,.24);
     flutter=stock[i].pulse=1;
-    if(clock-last>.084){last=clock;audio.chime('tap');}
+    if(clock-last>.084){last=clock;audio.material('wood',.43);}
   }
   function lift(i:number) {
     const p=pieces.find(a=>!a.node.visible)??pieces.find(a=>a.returning)!;
@@ -183,17 +183,32 @@ export function make(ctx:PlayContext):Activity {
   function string(p:Bead) {
     p.age=0; p.from.copy(p.node.position);
     line.push(p); next=(p.i+1)%colors.length;
+    save();
     flutter=.531;
-    if(clock-last>.084){last=clock;audio.chime('pop');}
+    if(clock-last>.084){last=clock;audio.material('wood',.84);}
   }
   function putBack(p:Bead) {
     p.returning=true; p.age=0;p.from.copy(p.node.position);
     p.feet.visible=false;
   }
-  // An example of threading through the holes, leaving space for four more.
-  for(const i of [0,1]){
-    const p=lift(i);p.age=2;p.x=seat(i);line.push(p);
+  function save() {
+    remember('beads',line.map(p => p.i));
+    // Keep the last butterfly's colours even while making a new one.
+    if (line.length===6) remember('wings',[colors[line[0].i],colors[line[5].i]]);
+  }
+  // Start with a little example, then return to the exact string the
+  // child made. A finished butterfly is ready to fly on the first frame.
+  const saved=recall('beads');
+  const pattern=Array.isArray(saved) && saved.length<=6 &&
+    saved.every(i=>Number.isInteger(i) && i>=0 && i<colors.length) ? saved : [0,1];
+  for(const i of pattern){
+    const p=lift(i);p.age=2;p.x=seat(line.length);line.push(p);
     stock[i].pulse=0;
+  }
+  next=line.length?(line[line.length-1].i+1)%colors.length:0;
+  if(line.length===6){
+    arrived=true;unfold=1;
+    paint(line[0].i,line[5].i);
   }
   function down(p:Touch) {
     const picked=p.key.startsWith('pick');
@@ -219,7 +234,7 @@ export function make(ctx:PlayContext):Activity {
     }
     if(line.length+held.size>=6)return;
     if(!onRack)return string(lift(i));
-    audio.chime('tap');
+    audio.material('wood',.41);
     const item=lift(i);
     item.node.position.y+=.336;
     held.set(p.id,{color:i,item,visited:new Set([i])});
@@ -268,6 +283,7 @@ export function make(ctx:PlayContext):Activity {
         tug.finger=-1;
         if(!cancelled && p.dy<-.78 && p.y<2.1){
           line.splice(line.indexOf(tug),1);putBack(tug);
+          next=tug.i;save();audio.material('rattle',.52);
         }
         return;
       }

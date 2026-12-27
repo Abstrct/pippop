@@ -16,6 +16,12 @@ export interface Stage {
   view: { pos: THREE.Vector3; look: THREE.Vector3; fov?: number; /** world units that must fit across the screen */ fitWidth?: number; /** …and up and down, in the space the page leaves open */ fitHeight?: number };
   /** Drag turns the stage (true), or nothing. */
   spin?: boolean;
+  /** Angle turned by the finger, excluding inertia. */
+  onTurn?(radians: number): void;
+  /** A grabbed prop may use the drag instead of turning the stage. */
+  grab?(id:string): { move(dx:number,dy:number):void; release(cancelled:boolean):void } | undefined;
+  /** One-shot alignment with screen artwork after fitting the first camera. */
+  onFit?(camera: THREE.PerspectiveCamera): void;
   /** Keep a still frame behind a covering panel until play resumes. */
   paused?(): boolean;
   /** In quiet guest rooms we can draw less often between visits to the controls. */
@@ -219,6 +225,7 @@ class World {
   private ray = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
   private down: { x: number; y: number; id: number; slop: number; drag: boolean; lastX: number; lastTime: number } | null = null;
+  private grip?: ReturnType<NonNullable<Stage['grab']>>;
   private spinV = 0; // radians per second
   private hoverId: string | null = null;
   private pendingHover: PointerEvent | null = null;
@@ -227,6 +234,7 @@ class World {
   private sweeps = new Map<number,{ x:number; y:number; last:string; play:(id:string)=>void }>();
 
   private cancelGesture() {
+    this.grip?.release(true); this.grip=undefined;
     this.pointers.clear();
     this.sweeps.clear();
     this.down = this.pinch = this.pendingHover = null;
@@ -276,8 +284,17 @@ class World {
       this.down = this.pointers.size === 1 && e.isPrimary
         ? { x, y, id, slop: e.pointerType === 'touch' ? 14 : 7, drag: false, lastX: x, lastTime: e.timeStamp }
         : null;
+      this.grip?.release(true); this.grip=undefined;
+      const touch = e.pointerType==='touch';
+      if (this.down && this.stage?.grab) {
+        // Share the first hit. A resting finger needn't raycast the
+        // same scene again for hover on the following frame.
+        const target=this.hit(x,y,touch);
+        this.grip=this.stage.grab(target);
+        if (touch) this.hover(target || null);
+      }
       // While a finger rests on a toy, let moving targets slow down just as they do under a mouse.
-      if (e.pointerType === 'touch') {
+      else if (touch) {
         if (this.down) this.pendingHover = e;
         else this.hover(null);
       }
@@ -307,9 +324,11 @@ class World {
         d.drag = true;
         this.hover(null);
       }
+      if (this.grip) { this.grip.move(p.x-d.x,p.y-d.y); return; }
       if (!this.stage?.spin) return;
       const angle = (p.x - d.lastX) * 0.008;
       this.stage.group.rotation.y += angle;
+      this.stage.onTurn?.(angle);
       this.spinV = THREE.MathUtils.clamp(angle * 1000 / Math.max(8, e.timeStamp - d.lastTime), -5, 5);
       d.lastX = p.x; d.lastTime = e.timeStamp;
     });
@@ -320,6 +339,7 @@ class World {
       this.pinch = null;
       const d = this.down; this.down = null;
       if (!d || d.id !== e.pointerId) return;
+      this.grip?.release(e.type!=='pointerup'); this.grip=undefined;
       if (e.type !== 'pointerup' || e.timeStamp - d.lastTime > 90) this.spinV = 0;
       if (e.type !== 'pointerup') return;
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -456,6 +476,11 @@ class World {
     if (idle && time - this.drawnAt < (reduced ? 200 : 1000 / 30) - 1) return;
     this.drawnAt = time;
     if (!paused) this.govern(idle);
+    if (st?.onFit) {
+      this.camera.updateMatrixWorld();
+      st.onFit(this.camera);
+      st.onFit = undefined;
+    }
     // Submit the first stage's material programs together. In particular,
     // WebKit can link them in parallel before the first uniform lookup.
     if (this.firstScene && st) {

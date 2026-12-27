@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
+import { recall, remember } from './memory';
 import { block, cast, oval, sheet } from '../world/craft';
 import { confetti, geo, P, part, plastic, reducedMotion, sharedGeometry } from '../world/kit';
 import { Scene, TAU, at, clamp, group, handle, mark, mix, shade, star } from './land-kit';
@@ -182,6 +183,17 @@ export function make(ctx:PlayContext):Activity {
   handle(sunPick,0,0,0,.682,.68,.308);
   const targets=[sunPick,...wheels.map(w=>w.pick),...riders.map(r=>r.pick)];
   let phase=0, speed=0, clock=0, travelled=0, click=0, lastClick=0;
+  // 21 turns of the driver bring both sizes of driven gears back to
+  // their original orientation. Only remember the angle, never momentum.
+  const cycle=21*TAU;
+  const parked=recall('gears');
+  if(typeof parked==='number' && Number.isFinite(parked) && Math.abs(parked)<cycle)phase=parked;
+  let moved=false;
+  function save(){
+    if(!moved)return;
+    remember('gears',phase%cycle);
+    moved=false;
+  }
   let shine=0, lastSpeed=0, lastMotion=0, burst:ReturnType<typeof confetti>|undefined;
   type Grip={wheel:typeof wheels[number];x:number;y:number;cx:number;cy:number;autoAt:number};
   const grips=new Map<number,Grip>();
@@ -202,13 +214,14 @@ export function make(ctx:PlayContext):Activity {
   }
   function turn(delta:number){
     phase+=delta;
+    moved=true;
     click+=Math.abs(delta);
     travelled+=Math.abs(delta);
     if(travelled>TAU/3&&shine<.13){
       travelled=0; sunrise();
     } else if(click>TAU/driver&&clock-lastClick>.203){
       click=0; lastClick=clock;
-      audio.percussion();
+      audio.material('wood',clamp(Math.abs(speed)*.21,.26,.86));
     }
   }
   function pose(dt:number){
@@ -280,17 +293,19 @@ export function make(ctx:PlayContext):Activity {
     up(p,cancelled){
       grips.delete(p.id);
       if(cancelled||clock-lastMotion>.111||reducedMotion())speed=0;
+      if(!cancelled)save();
     },
     tap(p){
       const direction=Math.sign(choose(p).ratio);
       if(reducedMotion())turn(direction*Math.PI/4);
       else speed=direction*3.96;
-      if(!p.key.startsWith('rider')&&p.key!=='sun')audio.chime('boop');
+      if(!p.key.startsWith('rider')&&p.key!=='sun')audio.material('metal',.47);
     },
     tick(_t,dt){
       clock+=dt;
       const still=reducedMotion();
       if(still||Math.abs(speed)<.036||(grips.size&&clock-lastMotion>.094))speed=0;
+      if(!grips.size && !speed)save();
       const held=grips.size===1?grips.values().next().value:undefined;
       if(held&&held.autoAt<clock&&!still){
         speed=mix(speed,Math.sign(held.wheel.ratio)*1.84,1-Math.exp(-6*dt));
@@ -305,6 +320,6 @@ export function make(ctx:PlayContext):Activity {
       sun.body.rotation.z=still?0:Math.sin(TAU*shine)*.18;
       pose(Math.max(dt,.001));
     },
-    dispose(){burst?.();},
+    dispose(){save();burst?.();},
   });
 }

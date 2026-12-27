@@ -315,7 +315,7 @@ export function machine(ctx: PlayContext): Activity {
       step = (i + 1) % lengths.length;
     }
     if (i === 0) { punch = 1; audio.chime('pop'); }
-    if (i === 1) audio.chime('shake');
+    if (i === 1) audio.material('rattle',manual ? .74 : .41);
     if (i === 2) { train.squash(.55); ctx.sound('train'); }
     if (i === 3) ctx.sound('sneeze');
     if (i === 4) {
@@ -399,7 +399,7 @@ export function machine(ctx: PlayContext): Activity {
         state.active = dragging[i] = true;
         focus = i;
         if (i === 2) ctx.sound('train');
-        else audio.chime(i ? 'shake' : 'pop');
+        else audio.material(i ? 'rattle' : 'wood');
       }
       const x = localX(p);
       // Invert the actual acceleration curves, so the train and ball stay
@@ -423,7 +423,7 @@ export function machine(ctx: PlayContext): Activity {
         zoomed = !zoomed;
         plus.visible = !zoomed;
         click = 1;
-        audio.chime('boop');
+        audio.material('glass',.52);
       } else if (!state.active && state.lamp === -1) fire(i, true);
     },
     tick(t, dt) {

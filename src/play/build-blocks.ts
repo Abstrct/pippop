@@ -6,9 +6,9 @@ import { P, confetti, geo, heartGeo, part, plastic, reducedMotion, sharedGeometr
 import { block, cast, joint, oval } from '../world/craft';
 import { blocks, carving, friend, pitch, roof, timber } from './block-shapes';
 import { clamp, group, shade } from './land-kit';
+import { favouriteColour, recall, remember } from './memory';
 import type { Activity, PlayContext, Touch } from './types';
 
-const key='pippop.play.village';
 const columns=5, rows=4;
 const x=(i:number)=>(i-2)*1.522;
 const lane=(v:number)=>clamp(Math.round(v/1.522)+2,0,4);
@@ -16,11 +16,9 @@ const base=1.055, front=1.615, back=-.354;
 const y=(j:number)=>base+pitch*(j+.5);
 const home=()=>[[5,6],[0,4],[1,8,2],[],[0,3]];
 function load():number[][] {
-  try {
-    const data=JSON.parse(localStorage.getItem(key) || 'null');
-    if (Array.isArray(data) && data.length===columns && data.every(col=>Array.isArray(col) &&
-      col.length<=rows && col.every((id,i)=>Number.isInteger(id) && id>=0 && id<=8 && (!roof(id)||i===col.length-1)))) return data;
-  } catch { /* Storage can be unavailable in a private window. */ }
+  const data=recall('village');
+  if (Array.isArray(data) && data.length===columns && data.every(col=>Array.isArray(col) &&
+    col.length<=rows && col.every((id,i)=>Number.isInteger(id) && id>=0 && id<=8 && (!roof(id)||i===col.length-1)))) return data;
   return home();
 }
 
@@ -86,9 +84,10 @@ function target(parent:T.Group) {
 export function make(ctx:PlayContext):Activity {
   const {root}=ctx;
   const rings=bench(root);
+  const colour=favouriteColour(P.red);
   const hearts=rings.map(()=>{
     const node=part(heartGeo(),plastic(P.cream));
-    node.add(part(heartGeo(),plastic(P.red),0,0,.105,.81));
+    node.add(part(heartGeo(),plastic(colour),0,0,.105,.81));
     node.visible=false;
     root.add(node);
     return {node,life:0};
@@ -115,6 +114,7 @@ export function make(ctx:PlayContext):Activity {
     b.node.position.set(x(i),y(j),back);
     return b;
   }));
+  const stock=recall('village.tray');
   const wells=blocks.map((choices,i)=>{
     const slot=group(root,(i-1.5)*1.762,.876,front,'well'+i);
     shade(root,.939,slot.position.x,.345,front);
@@ -124,11 +124,13 @@ export function make(ctx:PlayContext):Activity {
       slot.add(b);
       return b;
     });
-    pieces[0].visible=true;
-    return {slot,pieces,hit:target(slot),at:0,press:0};
+    const choice=Array.isArray(stock) && Number.isInteger(stock[i]) && stock[i]>=0 && stock[i]<choices.length?stock[i]:0;
+    pieces[choice].visible=true;
+    return {slot,pieces,hit:target(slot),at:choice,press:0};
   });
   function save() {
-    try { localStorage.setItem(key,JSON.stringify(piles.map(pile=>pile.map(b=>b.kind)))); } catch { /* keep playing */ }
+    remember('village',piles.map(pile=>pile.map(b=>b.kind)),true);
+    remember('village.tray',wells.map(w=>w.at));
   }
   function show(i:number,at:number) {
     const well=wells[i];
@@ -149,7 +151,7 @@ export function make(ctx:PlayContext):Activity {
     if(piece.node.position.y<=y(piles[i].indexOf(piece))+.01)piece.vy=3.8;
     hearts[i].life=1;
     if(friend(piece.kind))ctx.sound(piece.kind===4?'duck':'giggle');
-    else audio.chime('boop');
+    else audio.material('wood',.54);
   }
   function replacement(i:number,kind:number) {
     const pile=piles[i];
@@ -309,7 +311,7 @@ export function make(ctx:PlayContext):Activity {
               if(b.vy<-2.1) {
                 b.vy*=-.216;
                 b.jolt=1;
-                if(clock-lastLand>.097) {audio.chime('boop');lastLand=clock;}
+                if(clock-lastLand>.097) {audio.material('wood',Math.min(1,b.vy*.53));lastLand=clock;}
               } else b.vy=0;
             }
           }

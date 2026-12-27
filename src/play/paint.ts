@@ -5,10 +5,10 @@ import { Scene, clamp, TAU, shade } from './land-kit';
 import { at, orb, box, disc, star, ring } from './network-kit';
 import { maple, detail, printMap, screw, turned } from './network-finish';
 import { putAway, unroll } from './paper';
+import { dyes, favouriteColour, remember } from './memory';
 import type { Activity, Touch } from './types';
 
 const { sin, cos, min, max, hypot } = Math;
-const dyes = [0xff1656, 0xffa309, 0x00bc78, 0x1154ee, 0x9631e2];
 const paintColors=dyes.map(color=>'#'+color.toString(16).padStart(6,'0'));
 const width = 8, height = 4.6, floor = 1.02, px = 96;
 
@@ -151,7 +151,8 @@ export function paint(s: Scene):Activity {
     for(const m of trio)m.visible=false;
     return {trio,age:8,active:0,y:0};
   });
-  let count=0,chosen=0,dipped=false,elapsed=0,last=-1,washed=-1;
+  const favourite=dyes.indexOf(favouriteColour(-1));
+  let count=0,chosen=max(0,favourite),dipped=favourite>=0,elapsed=0,last=-1,washed=-1;
   function print(u:number,v:number,fresh=false) {
     const j=v<2.49?0:v<3.6?1:2;
     const m=marks[count++%marks.length];
@@ -188,6 +189,7 @@ export function paint(s: Scene):Activity {
     }
     if(b.color<0) {
       sponge.position.set(x-width/2,floor+height-y-.17,.687);
+      if(!b.painting)audio.material('brush',.67);
     } else {
       painted=true; undo=undefined; rainbow.visible=false;
       if(!b.painting) {
@@ -214,7 +216,11 @@ export function paint(s: Scene):Activity {
       if(washed>=0)wash(1);
       const dip=p.key.startsWith('paint');
       const wipe=p.key==='toy0'||p.key==='wash';
-      if(dip) {chosen=+p.key.slice(-1); dipped=true; audio.chime('pop');}
+      if(dip) {
+        chosen=+p.key.slice(-1); dipped=true;
+        remember('colour',dyes[chosen]);
+        audio.material('water',.59);
+      }
       if(wipe) {
         if(scrubber!=null)return;
         scrubber=p.id; s.ctx.sound('duck'); duck.squash();
@@ -246,7 +252,7 @@ export function paint(s: Scene):Activity {
           undo.getContext('2d')!.drawImage(ink.canvas,0,0);
           painted=false;
         }
-        washed=0; dipped=false; audio.chime('whoosh');
+        washed=0; dipped=false; audio.material('brush',.96);
       }
     },
     tick(t,dt) {

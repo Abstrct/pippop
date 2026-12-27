@@ -14,6 +14,7 @@ export interface ToyLook { sleep?: boolean; hidden?: boolean; building?: boolean
 /** Articulation points for the playroom. Head attachments follow the bear's nods and turns. */
 export interface BearRig {
   head: THREE.Group;
+  plush: THREE.Mesh;
   crown: THREE.Group;
   left: THREE.Group;
   right: THREE.Group;

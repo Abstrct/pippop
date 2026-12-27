@@ -82,7 +82,7 @@ function wind(s: Scene): Activity {
     down(p) {
       if(hand!==undefined)return;
       hand=p.id;turn=0;charge=0;
-      lastAngle=Math.atan2(p.y-.636,p.x);audio.chime('tap');
+      lastAngle=Math.atan2(p.y-.636,p.x);audio.material('metal',.42);
     },
     move(p) {
       if(p.id!==hand)return;
@@ -92,7 +92,7 @@ function wind(s: Scene): Activity {
       const before=Math.floor(turn*5);
       turn=Math.min(1,turn+Math.abs(delta)/TAU);
       if(Math.floor(turn*5)>before)(cast[before]??bear).squash(.5);
-      if (charge > .7) { charge = 0; audio.chime('tap'); }
+      if (charge > .7) { charge = 0; audio.material('metal',.38+.51*turn); }
     },
     up(p,cancelled) { if(hand===p.id){if(!cancelled)release();else hand=undefined;} },
     tick(t,dt) {
@@ -161,7 +161,7 @@ function shake(s: Scene): Activity {
       if(b.y<height)b.vy=Math.max(b.vy,Math.sqrt(36*(height-b.y)));
       b.toy.squash(.5);
     }
-    if (!chime) { audio.chime('shake'); chime=.36; }
+    if (!chime) { audio.material('rattle',.42+Math.abs(speed)*.087); chime=.24; }
   };
   return {
     hint: () => [mark(mat,-3.82,.91,.94),mark(mat,-2.43,1.89,.94)],
@@ -187,7 +187,11 @@ function shake(s: Scene): Activity {
       toys.forEach(b => {
         b.vy -= 18*dt; b.y += dt*b.vy;
         if (b.y <= 0) {
-          if (b.vy < -5) b.toy.squash(.63);
+          if (b.vy < -5) {
+            b.toy.squash(.63);
+            // Let the heaviest passenger land the beat for the group.
+            if (b===toys[0] && !reducedMotion()) audio.material('plush',-b.vy*.097);
+          }
           b.y=0; b.vy = b.vy < -1.8 ? -b.vy*.34 : 0;
         }
         b.toy.root.position.y = .24+(reducedMotion()?0:b.y);

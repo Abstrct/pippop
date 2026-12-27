@@ -179,7 +179,7 @@ export function garden(s: Scene): Activity {
   function start(i: number, p: Point) {
     bugs[i].route.length = bugs[i].index = 0;
     append(i,p); next=(i+1)%3;
-    audio.chime('boop');
+    audio.material((['brush','wood','plush'] as const)[i]);
   }
   function move(p: Touch) {
     const touch=holds.get(p.id);
@@ -427,7 +427,9 @@ export function treasure(s: Scene): Activity {
   function knock(i:number,power:number) {
     if(power<2.3 || time-last<.115)return;
     last=time;
-    audio.chime((['boing','bonk','pop','whoosh','squeak'] as const)[i]);
+    // Spring, bowling ball, block, feather and peel have different
+    // landing sounds. Each impact gets quieter as it loses energy.
+    audio.material((['metal','wood','rubber','brush','paper'] as const)[i],min(1,power*.103));
   }
   function pop(item: typeof toys[number], fresh:boolean) {
     direction=fresh?-direction:item.g.position.x>0?-1:1;
@@ -461,7 +463,10 @@ export function treasure(s: Scene): Activity {
     const f=fingers.get(p.id);
     if(!f || (!f.moved && hypot(p.dx,p.dy)<.33))return;
     const a=f.item,dt=clamp(p.age-f.age,.013,.089);
-    if(!f.moved)audio.chime('grab');
+    if(!f.moved){
+      if(a.i===3)audio.material('brush',.58);
+      else audio.chime('grab');
+    }
     f.moved=true;
     a.rest=false;
     a.g.visible=a.shadow.visible=true;

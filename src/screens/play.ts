@@ -13,6 +13,7 @@ import { icon } from '../ui/icons';
 import { portrait } from '../ui/portrait';
 import logo from '../ui/wordmark.svg';
 import { primeSound, soundBox } from '../play/sound';
+import { travellingFriends } from '../play/travellers';
 import { showGesture, touchFeedback } from '../play/gesture';
 import { tray, picture } from '../play/tray';
 import { toys, family, choice } from '../play/catalog';
@@ -72,6 +73,8 @@ export function play(ctx: Ctx): Screen {
   let id = 0, version = 0, link = '', failed = '', active: Activity | undefined, demo: HTMLElement | undefined;
   let mounted: { num:number; lead?:number; activity:Activity } | undefined;
   let retry: HTMLButtonElement | undefined;
+  const visitors = travellingFriends();
+  let visitor: ReturnType<typeof visitors>;
   // Some touch browsers send a click to whatever has moved under the
   // finger. Only accept the button that was there when the press began.
   const control = (e: MouseEvent) => e.target instanceof Element ? e.target.closest('button') : null;
@@ -90,9 +93,9 @@ export function play(ctx: Ctx): Screen {
   // Pointer ids are non-negative. Several toys reserve -1 for "no finger".
   const keyId = 0x7fffffff;
   let keyboard: { point:Touch; start:Point; end:Point } | undefined;
-  const fingers = new Map<number,{start:Point; point:Touch; time:number; moved:boolean}>();
+  const fingers = new Map<number,{start:Point; point:Touch; time:number; moved:boolean; guest:boolean}>();
   let last = 0, delay = 2.5, time = 0, hints = 0, played = false;
-  let released = 0;
+  let released = 0, showedStretch = false;
   function wake() { last = time; delay = 5; demo?.remove(); demo = undefined; }
   const view = {
     pos: new T.Vector3(0,4.4,10), look: new T.Vector3(0,2.02,0),
@@ -146,7 +149,8 @@ export function play(ctx: Ctx): Screen {
     cancelPress();
     stopKey();
     feedback.clear();
-    for (const {point} of fingers.values()) active?.up?.(point,true);
+    for (const {point,guest} of fingers.values()) if (!guest) active?.up?.(point,true);
+    visitor?.cancel();
     fingers.clear(); wake();
   }
   function trayMode(visible: boolean) {
@@ -173,8 +177,21 @@ export function play(ctx: Ctx): Screen {
   }
   const project = (p: Hint) => world.toScreen(new T.Vector3(p.x,p.y,p.z ?? 0));
   function guide() {
-    if (fingers.size || keyboard || !drawer.hidden || time-last < delay || !world.ok) return;
+    if (fingers.size || keyboard || !drawer.hidden || time-last < delay || !world.ok || visitor?.arriving()) return;
     wake();
+    const cheeks = !showedStretch && time > 7 && active?.cheekHint?.();
+    if (cheeks) {
+      const [a,b] = cheeks.map(project);
+      const pull = Math.min(62, a.x-26, innerWidth-b.x-26);
+      if (b.x > a.x + 24 && pull > 30) {
+        showedStretch=true;
+        demo=h('div',{class:'play-stretch','aria-hidden':'true'});
+        el.append(demo);
+        showGesture(demo,a,{x:a.x-pull,y:a.y-7});
+        showGesture(demo,b,{x:b.x+pull,y:b.y-7});
+        return;
+      }
+    }
     const path = active?.hint();
     if (!path?.length) return;
     // Give the toy the first two turns after each interaction. Let Bear
@@ -218,6 +235,7 @@ export function play(ctx: Ctx): Screen {
     surface.setAttribute('aria-label',toys[num-1][0]);
   }
   function clearStage() {
+    visitor = undefined;
     active = undefined; mounted = undefined; voice = undefined;
     world.use(null,{instant:true});
     world.scene.background = normal;
@@ -228,7 +246,7 @@ export function play(ctx: Ctx): Screen {
     const ticket = ++version;
     retry?.remove(); retry = undefined;
     cancel(); close();
-    if (id) audio.chime('tap');
+    if (id) audio.material('wood',.5);
     showChoice(num,lead);
     // Keep the current toy paused until the module arrives. A failed
     // download should still leave a child with their drawing or tower.
@@ -251,6 +269,7 @@ export function play(ctx: Ctx): Screen {
       const group = new T.Group(), root = new T.Group();
       const drum = drumStage();
       group.add(drum,root);
+      const friend = visitor = visitors(num,group,world.camera);
       time = last = released = hints = 0; played = false; delay = 2.5;
       let activity: Activity | undefined;
       world.use({
@@ -259,15 +278,17 @@ export function play(ctx: Ctx): Screen {
         tick(_,dt) {
           if (!activity) return;
           time += dt; stepKey(dt); activity.tick(time,dt);
+          friend?.tick(dt,!!demo);
           if (demo && time-last > 3) { demo.remove(); demo = undefined; }
           guide();
         },
         pickables:() => activity?.targets?.() ?? [root,drum],
-        dispose() { activity?.dispose?.(); sounds.dispose(); },
+        dispose() { activity?.dispose?.(); friend?.dispose(); sounds.dispose(); },
       },{instant:true});
       activity = active = make({
         root,drum,id:num,lead,gone:()=>world.current?.group!==group,
         paused:()=>!active || !world.ok || document.hidden || !drawer.hidden,
+        visitor:friend?.position,
         sky: color => { if (world.current?.group===group) world.scene.background = color == null ? day : tint.setHex(color); },
         sound: sounds.sound,
       });
@@ -317,8 +338,10 @@ export function play(ctx: Ctx): Screen {
     feedback.begin(e.pointerId,e.clientX,e.clientY);
     const start = point(e);
     const p = {...start,id:e.pointerId,key:world.hit(e.clientX,e.clientY,e.pointerType==='touch'),dx:0,dy:0,age:0,count:fingers.size+1};
-    fingers.set(e.pointerId,{start,point:p,time:performance.now(),moved:false});
-    down(p);
+    const guest = !!visitor?.down(p);
+    fingers.set(e.pointerId,{start,point:p,time:performance.now(),moved:false,guest});
+    if (guest) wake();
+    else down(p);
   };
   function track(e:PointerEvent, end=false, cancelled=false) {
     const f = fingers.get(e.pointerId);
@@ -331,11 +354,14 @@ export function play(ctx: Ctx): Screen {
     if (!end) {
       // The painter already leaves a bright mark at the fingertip.
       if (id!==11) feedback.drag(e.pointerId,e.clientX,e.clientY);
-      active?.move?.(p);
+      visitor?.move(p);
+      if (!f.guest) active?.move?.(p);
       return;
     }
     feedback.end(e.pointerId);
     fingers.delete(e.pointerId); released = time; wake();
+    visitor?.up(p,cancelled);
+    if (f.guest) return;
     active?.up?.(p,cancelled);
     if (!cancelled && !f.moved && p.age<1.35) active?.tap?.(p);
   }

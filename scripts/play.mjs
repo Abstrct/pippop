@@ -33,13 +33,16 @@ try {
   await page.waitFor('!!document.querySelector(".play-hand")');
   await page.setViewport(390,844,{mobile:true,scale:2});
   // Delay the entire tray. Each button needs a picture immediately,
-  // even before any of the photos have arrived.
+  // even before any of the photos have arrived. The page's Fetch
+  // interceptor can't delay requests made inside the service worker.
+  await page.send('Network.setBypassServiceWorker',{bypass:true});
   await page.send('Fetch.enable',{patterns:[{urlPattern:'*.webp*'}]});
   await page.clickSel('.play-choose');
   await sleep(350);
   assert.equal(await page.eval('document.querySelectorAll(".play-key:has(.play-art svg)").length'),8);
   await page.send('Fetch.disable');
   await pictures();
+  await page.send('Network.setBypassServiceWorker',{bypass:false});
   await page.waitFor('!document.querySelector(".play-key .play-art svg, .play-key img[hidden]")');
   // Start on a picture. A swipe must turn a page without opening that toy.
   await touch('touchStart',[321,417]);

@@ -29,7 +29,7 @@ export function build({ SITE, BASE, OUT }, { reuse = false } = {}) {
 const TYPES = { '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain', '.xml': 'application/xml', '.wasm': 'application/wasm' };
 
 /** Serve OUT under BASE on a free local port; resolves to { origin, outside, close }. */
-export async function serve({ BASE, OUT }, { compress = false } = {}) {
+export async function serve({ BASE, OUT }, { compress = false, cache = false } = {}) {
   const outside = [];
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -46,7 +46,9 @@ export async function serve({ BASE, OUT }, { compress = false } = {}) {
     const type = TYPES[extname(file)] || 'application/octet-stream';
     const gzip = compress && /text|json|xml|javascript/.test(type) && req.headers['accept-encoding']?.includes('gzip');
     const data = await readFile(file);
-    res.writeHead(code, { 'content-type': type, ...(gzip ? { 'content-encoding':'gzip' } : {}) });
+    const saved = cache && code === 200 && type !== 'text/html' && rel !== 'sw.js';
+    res.writeHead(code, { 'content-type': type, ...(gzip ? { 'content-encoding':'gzip' } : {}),
+      ...(saved ? { 'cache-control':'public,max-age=600' } : {}) });
     res.end(gzip ? gzipSync(data) : data);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

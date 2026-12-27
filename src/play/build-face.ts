@@ -4,6 +4,7 @@ import * as T from 'three';
 import { audio } from '../core/audio';
 import { blob, ease, geo, heartGeo, part, plastic, reducedMotion, starGeo, P } from '../world/kit';
 import { band, block, cast, cord, joint, oval, sides, turned } from '../world/craft';
+import { recall, remember, favouriteColour } from './memory';
 import type { Activity, PlayContext, Point, Touch } from './types';
 
 const { sin, cos, PI, abs, min } = Math;
@@ -227,8 +228,9 @@ export function make(ctx: PlayContext): Activity {
   });
   const smile = part(geo.smile(),plastic(ink),0,-.811,.95,.41,.194,.273).rotateZ(PI);
   head.add(closed, smile);
+  const colour = favouriteColour(0xff4098);
   const sparkles = Array.from({ length: 6 }, (_,i) => {
-    const m = star(i%2 ? 0xff4098 : gold,0,0,0,.25);
+    const m = star(i%2 ? colour : gold,0,0,0,.25);
     m.castShadow = false; root.add(m); return m;
   });
   const worn = [v(0,1.64,.12),v(0,.54,.922),v(0,-.867,.899)];
@@ -238,6 +240,23 @@ export function make(ctx: PlayContext): Activity {
   let time = 0, lookAt = -10, nose = 0, pressed = -10, snap = -10, party = -10;
   let turns = 0;
   const changed = new Set<number>();
+  // Both magnets on each rack are real choices. Restore the arrangement
+  // on the racks too, so that swapping back still works on a later visit.
+  const saved = recall('face');
+  if (Array.isArray(saved) && saved.length === 10 &&
+      Number.isInteger(saved[9]) && saved[9] >= 0 && saved[9] < noses.length &&
+      [0,3,6].every(i => {
+        const row = saved.slice(i,i+3);
+        return row.includes(-1) && row.includes(0) && row.includes(1);
+      })) {
+    pieces.forEach((p,i) => { p.slot = saved[i]; });
+    nose = saved[9];
+    // A silent nod from the face the child already knows.
+    snap = 0;
+  }
+  function save() {
+    remember('face',[...pieces.map(p => p.slot), nose]);
+  }
   function slot(row: number, s: number) { return pieces.find(piece => piece.row === row && piece.slot === s)!; }
   function next() { return slot(turns % 3, turns % 2 ? 1 : -1); }
 
@@ -270,7 +289,8 @@ export function make(ctx: PlayContext): Activity {
     send(incoming,0);
     turns++;
     changed.add(piece.row);
-    audio.chime('grab');
+    save();
+    audio.material('rubber',.43);
   }
   return {
     hover: look,
@@ -303,6 +323,7 @@ export function make(ctx: PlayContext): Activity {
       else {
         nose = (nose + 1) % noses.length;
         pressed = time;
+        save();
         audio.chime(nose === 2 ? 'squeak' : 'boing');
       }
     },
@@ -368,7 +389,7 @@ export function make(ctx: PlayContext): Activity {
               if (changed.size === 3) {
                 changed.clear(); party=t; ctx.sound('giggle');
               } else if (row===2 && n===1) ctx.sound('duck');
-              else audio.chime('pop');
+              else audio.material('metal',.44);
             }
           }
         }

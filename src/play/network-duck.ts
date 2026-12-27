@@ -328,7 +328,10 @@ export function duckBath(ctx: PlayContext): Activity {
         pad.y = pad.fromY = pad.friend.position.y;
         friends.set(p.id, pad);
       } else if (drag < 0) {
-        if (p.key === 'water') splash(clampTo(p.x, -3.71, 3.71), clampTo((.12 - p.y) * 3.7, -3.4, 3.4), .85, .118, 13);
+        if (p.key === 'water') {
+          splash(clampTo(p.x, -3.71, 3.71), clampTo((.12 - p.y) * 3.7, -3.4, 3.4), .85, .118, 13);
+          audio.material('water',.64);
+        }
         drag = p.id;
         landing = 1;
         manual = 0;
@@ -355,6 +358,7 @@ export function duckBath(ctx: PlayContext): Activity {
       trailDistance += Math.abs(x - finger.x);
       finger.set(x, y, .287);
       if (trailDistance > .542 && y < .418) {
+        audio.material('water',.29-.16*y);
         trailDistance = 0;
         splash(position.x, 1.623, .387, .697, 5);
       }

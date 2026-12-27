@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { audio } from '../core/audio';
 import { cast, turned } from '../world/craft';
 import { P, glass, part, plastic, reducedMotion } from '../world/kit';
 import { Scene, TAU, bead, clamp, group, handle, mark, plate, rim } from './land-kit';
@@ -98,7 +99,7 @@ export function jelly(s: Scene): Activity {
   let next=0,age=10,first=0,spin=3,dirty=false;
   const tint=new T.Color(), strawberry=new T.Color(0xffb5ec), grape=new T.Color(0xaf94ff);
   function poke(p:Touch){
-    if(age>.15)ctx.sound('boing');
+    if(age>.15)audio.material(p.key.startsWith('fruit')?'water':'rubber',.57+Math.abs(p.dy)*.17);
     age=0;
     const wave=waves[next++%waves.length];
     const sweet=fruit.find(c=>c.mount.userData.pick===p.key);
@@ -182,7 +183,10 @@ export function jelly(s: Scene): Activity {
           if(c.vy||c.lift){
             c.vy-=16*dt;c.lift+=c.vy*dt;
             if(c.lift<=0||still){
-              if(c.vy< -2)c.toy.squash(.48);
+              if(c.vy< -2){
+                c.toy.squash(.48);
+                if(!still)audio.material('rubber',-c.vy*.12);
+              }
               c.vy=c.lift=0;
             }
           }

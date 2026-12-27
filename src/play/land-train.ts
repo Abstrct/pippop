@@ -237,7 +237,7 @@ export function train(s: Scene): Activity {
         if(tug===undefined){tug=p.id;pull=.12;}
       } else if(p.key==='signal'){
         paused=board>=0 && !paused;
-        if(paused){audio.chime('tap');boost=0;}
+        if(paused){audio.material('metal');boost=0;}
         else toot();
       } else if(board>=aboard && !drag && /^(choo|wagon|toy|track)/.test(p.key)){
         const car=cars.find(c=>c.cart.userData.pick===p.key || c.rider.root.userData.pick===p.key);
@@ -260,6 +260,9 @@ export function train(s: Scene): Activity {
         if(!drag.moved)toot();
         drag.moved=true;angle+=delta;
         speed=clamp(delta/Math.max(.016,p.age-drag.age),-2.6,2.6);
+        // Wooden sleepers pass under the wheels in either direction.
+        if(Math.floor(angle*42/TAU)!==Math.floor((angle-delta)*42/TAU))
+          audio.material('wood',.19+.18*Math.abs(speed));
         drag.age=p.age;drag.previous=a;
       } else if(Math.hypot(p.dx,p.dy)>.67 && boost<.61)toot();
     },
@@ -436,7 +439,7 @@ export function parade(s:Scene): Activity {
       steer(p);
       hands.set(p.id,p.x);
       if(march<=0)march=16;
-      audio.chime('tap');
+      audio.material('wood',.56);
       const i=walkers.findIndex(w=>w.toy.root.userData.pick===p.key);
       if(i>=0)salute(i);
     },

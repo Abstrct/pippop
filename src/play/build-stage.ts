@@ -1,12 +1,13 @@
 /* A child moves one or several rod puppets, then presses the big triangle
  * to put on the show. Each actor remembers one short path in this room.
- * No audio capture, permissions, storage or network are involved. */
+ * Only the curtain's choice of cast is kept. No movements are saved. */
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { confetti, ease, geo, part, plastic, reducedMotion } from '../world/kit';
 import { makeToy, type ToyCtl } from '../world/toys';
 import { clamp, group, handle, mark, mix, shade } from './land-kit';
 import { theatre } from './theatre';
+import { recall, remember } from './memory';
 import type { Activity, PlayContext, Point, Touch } from './types';
 
 const troupes=[
@@ -68,14 +69,16 @@ export function make(ctx:PlayContext):Activity {
     toy.root.scale.setScalar(scale);
     return toy;
   }
-  let set=Math.max(0,troupes.findIndex(group=>group.includes(ctx.lead??0)));
+  const saved=recall('cast'), lead=ctx.lead;
+  let set=typeof saved==='number' && Number.isInteger(saved) && troupes[saved]?saved:0;
+  if(lead)set=Math.max(0,troupes.findIndex(group=>group.includes(lead)));
   const opening=set;
   const first=troupes[set].slice();
-  if(ctx.lead) {
-    const slot=first.indexOf(ctx.lead);
+  if(lead) {
+    const slot=first.indexOf(lead);
     if(slot!==-1) [first[slot],first[1]]=[first[1],first[slot]];
-    stage.paint(set%4);
   }
+  if(set)stage.paint(set%4);
   const players:Player[]=first.map((type,i)=>{
     const stand=group(root,seat(i),rest,i===1?.226:-.166,'player'+i);
     const toy=puppet(type,stand);
@@ -125,8 +128,11 @@ export function make(ctx:PlayContext):Activity {
   function changeCast() {
     if(change || players.some(a=>a.take))return;
     change=1;playing=cue=0;flipped=false;
+    // Switching rooms during the curtain close still changes the cast.
+    // A visitor from the shelf always keeps their own independent show.
+    if(!lead)remember('cast',(set+1)%troupes.length);
     players.forEach(a=>a.duration=0);
-    audio.chime('whoosh');
+    audio.material('paper',.78);
   }
   function down(p:Touch) {
     if(change)return;
@@ -169,7 +175,7 @@ export function make(ctx:PlayContext):Activity {
       a.routine=moves;
       cue=1;
       a.toy.squash(.48);
-      audio.chime('pop');
+      audio.material('wood',.53);
     } else {
       start(a,0);
     }

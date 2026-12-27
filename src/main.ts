@@ -183,12 +183,45 @@ function reveal() {
   requestAnimationFrame(() => setTimeout(() => {
     if (world.ok && document.querySelector('.hello .start-btn')) preparePlay();
     window.dispatchEvent(new Event('pippop:ready'));
+    if (import.meta.env.PROD && isSecureContext && 'serviceWorker' in navigator) {
+      setTimeout(() => void keepToys(), 1200);
+    }
   }, 0));
   document.addEventListener('pointerdown', e => {
     if (e.target instanceof Element && e.target.closest('button[aria-label=Sound]')) return;
     audio.firstTap();
     ambience.start();
   }, { once: true });
+}
+
+async function keepToys() {
+  try {
+    const workers = navigator.serviceWorker;
+    const scope = import.meta.env.BASE_URL;
+    const registration = await workers.register(scope+'sw.js', {scope, updateViaCache:'none'});
+    function share(entries: PerformanceEntry[]) {
+      // During an update the old page may still be open in another tab.
+      // Give this page's files to the replacement, even while it waits.
+      const loaded = entries.map(entry => entry.name)
+        .filter(name => name.startsWith(registration.scope) && !name.includes('?'));
+      if (!loaded.length) return;
+      for (const w of [registration.installing,registration.waiting,registration.active]) {
+        if (w && w.state !== 'redundant') w.postMessage({loaded});
+      }
+    }
+    const warm = () => share(performance.getEntriesByType('resource'));
+    registration.addEventListener('updatefound',warm);
+    warm();
+    // A request started before the worker took control may finish
+    // afterwards. Only watch the handoff, never monitor ongoing play.
+    if (!workers.controller || registration.installing || registration.waiting) {
+      let cutoff = Infinity;
+      workers.addEventListener('controllerchange', () => { cutoff = performance.now(); }, {once:true});
+      const late = new PerformanceObserver(list => share(list.getEntries().filter(e => e.startTime < cutoff)));
+      late.observe({entryTypes:['resource']});
+      setTimeout(() => late.disconnect(),30000);
+    }
+  } catch { /* Private browsing and embedded WebKit can decline storage. */ }
 }
 
 void boot();

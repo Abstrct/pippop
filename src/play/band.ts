@@ -132,7 +132,7 @@ function orchestra(s:Scene):Activity {
     m.pad.material=plastic(m.color,{glow:m.on ? .45:0});
     m.lamp.material=plastic(m.on ? P.sun:P.white,{glow:.3});
     m.toy.look({sleep:!m.on});
-    if (m.on) play(i); else audio.chime('boop');
+    if (m.on) play(i); else audio.material('wood',.48);
   }
   return {
     down:press,
@@ -826,7 +826,7 @@ function musicBox(s:Scene):Activity {
     const i=peg>=0?peg%5:p.key.startsWith('bell')?Number(p.key.slice(4)):clamp(Math.round(p.x/1.18)+2,0,4);
     const j=peg>=0?Math.floor(peg/5):Math.round(phase)%length;
     score[j]^=1<<i;
-    if(score[j]&(1<<i)) strike(i); else audio.chime('pop');
+    if(score[j]&(1<<i)) strike(i); else audio.material('metal',.42);
     keys[i].pegs[j].life=1;
     guide=(i+1)%5;
     try {localStorage.setItem(SAVE,JSON.stringify(score));} catch { /* ephemeral */ }

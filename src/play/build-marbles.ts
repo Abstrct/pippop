@@ -5,6 +5,7 @@ import { audio } from '../core/audio';
 import { band, block, cast, oval, sides, turned } from '../world/craft';
 import { P, confetti, geo, glass, part, plastic, reducedMotion, sharedGeometry, sharedMaterial } from '../world/kit';
 import { Scene, at, clamp, group, handle, mark, shade, star } from './land-kit';
+import { recall, remember } from './memory';
 import type { Activity, PlayContext, Point, Touch } from './types';
 
 const {sin,cos,PI,abs,max,hypot}=Math;
@@ -349,12 +350,33 @@ export function make(ctx:PlayContext):Activity{
       ctx.sound('giggle');
       for(const f of frogs)f.stored=-1;
     }
+    save();
   },force=>{
     if(!noise&&force>1.44){
-      audio.chime('tap');noise=.123;
+      audio.material('glass',clamp(force*.117,.29,.92));noise=.123;
     }
   });
   const {balls,pins,tracks,wheel}=game;
+  // Settled switches, hopper and the four frogs' catches. Never resume a
+  // shower of moving balls or launch a held one on a later visit.
+  function save(){
+    remember('marbles',[Math.round(moveTo*1000),...tracks.map(t=>t.target<0?-1:1),
+      ...frogs.map(f=>palette.indexOf(f.stored))]);
+  }
+  const saved=recall('marbles');
+  if(Array.isArray(saved) && saved.length===8 && saved.every(Number.isInteger) &&
+    abs(saved[0])<=3134 && saved.slice(1,4).every(n=>abs(n)===1) &&
+    saved.slice(4).every(i=>i>=-1 && i<palette.length)){
+    cart.position.x=moveTo=saved[0]/1000;
+    tracks.forEach((track,i)=>{ track.angle=track.target=tilt*saved[i+1]; });
+    frogs.forEach((frog,i)=>{
+      const colour=palette[saved[4+i]];
+      if(colour!=null) {
+        frog.stored=colour;
+        frog.pearl.material=plastic(colour);
+      }
+    });
+  }
   cabinet(s,tracks);
   const {bars,flower,pins:pegs}=paddles(s,game);
   const matrix=new T.Matrix4();
@@ -378,12 +400,13 @@ export function make(ctx:PlayContext):Activity{
     const color=f.stored!==-1?f.stored:palette[(seq++)%palette.length];
     balls.push(ball(bucketX(i),lip+.19,(1.5-i)*.88,10.53,color));
     f.kick=1;f.stored=-1;f.pearl.material=plastic(P.cream);
+    save();
     ctx.sound('boing');
   }
   function flip(i:number){
     const t=tracks[i];
     t.target=t.target<0?tilt:-tilt;t.kick=1;
-    audio.percussion();
+    audio.material('wood',.67);
   }
   function touchBar(p:Point){
     return tracks.findIndex(t=>abs(p.x-t.x)<1.208&&abs(p.y-t.y-(p.x-t.x)*Math.tan(t.angle))<.454);
@@ -454,6 +477,7 @@ export function make(ctx:PlayContext):Activity{
       }
     }
     hands.delete(p.id);
+    if(!cancelled)save();
   }
   return s.finish({
     targets:()=>targets,down,move,up,

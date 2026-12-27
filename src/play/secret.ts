@@ -162,7 +162,7 @@ export function inside(s: Scene): Activity {
     crew[i].bounce=1;
     work=3.4; speed=min(8,abs(speed)+3.1); play++;
     if(reducedMotion())angle+=.43;
-    audio.chime(['squeak','bonk','boop'][i] as 'squeak'|'bonk'|'boop');
+    audio.material((['metal','wood','rubber'] as const)[i],.37+.057*speed);
   }
   return {
     down(p) {
@@ -182,6 +182,8 @@ export function inside(s: Scene): Activity {
       const delta=clamp(Math.atan2(sin(diff),cos(diff)),-.6,.6)*(w.i===1?1:-.75);
       angle+=delta;
       speed=clamp(delta/max(.012,p.age-w.age),-8,8);
+      if(Math.floor(angle*12/TAU)!==Math.floor((angle-delta)*12/TAU))
+        audio.material('metal',.19+.052*abs(speed));
       w.radians=next; w.age=p.age; work=3.4;
     },
     up(p,cancelled) {
@@ -365,7 +367,8 @@ export function cheese(s: Scene): Activity {
     else { eaten.add(target); rebuild(); }
     recoil=1; reset=0;
     if (eaten.size===5) s.ctx.sound('giggle');
-    else audio.chime(empty?'squeak':'pop');
+    else if(empty)audio.chime('squeak');
+    else audio.material('paper',.78);
     if (reducedMotion()) return;
     const a=target*sector;
     for(let i=0; i<(empty?28:13); i++){

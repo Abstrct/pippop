@@ -16,6 +16,8 @@ export interface PlayContext {
   gone(): boolean;
   // Live listeners should be quiet while choosing a toy or in a hidden tab.
   paused?(): boolean;
+  /** Centre of a passing friend, on the same plane as a touch. */
+  visitor?(): Point | undefined;
 }
 export interface Point { x: number; y: number }
 /** Supply world depth to line up the hand with a handle in front of the stage. */
@@ -41,6 +43,8 @@ export interface Activity {
   hover?(p: Point): void;
   // Called every few seconds of inactivity. One point for tap or two for drag.
   hint(): Hint[] | null;
+  /** An optional second demonstration for two hands on Bear. */
+  cheekHint?(): [Hint, Hint] | undefined;
   /** A toy with a first payoff can keep the guide on the toy until then. */
   canExplore?(): boolean;
   // Optional fast picking. By default traverse ctx.root. Use string userData.pick.

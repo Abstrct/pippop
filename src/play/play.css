@@ -150,6 +150,8 @@
 @keyframes play-pip { from {opacity:.95;transform:scale(.2);} to {opacity:0;transform:scale(1.45);} }
 
 .play-demo { position:absolute; inset:0; pointer-events:none; }
+.play-stretch { position:absolute; inset:0; pointer-events:none; }
+.play-stretch .play-demo:first-child .hand-img {scale:-.71 .71;}
 .play-drop { position:absolute; pointer-events:none; width:11px; height:11px; margin:-5.5px; border:2px solid white; border-radius:50%; box-shadow:0 1px 3px #21357980; }
 .play-drop.trail { animation:play-trail .37s ease-out forwards; }
 @keyframes play-trail { from { transform:scale(1); } to { transform:scale(.18); opacity:0; } }

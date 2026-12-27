@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
-import { readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 // @ts-expect-error — plain ESM module, no types
 import { relayPlugin } from './relay/relay.mjs';
@@ -16,6 +16,7 @@ const headers = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-a
 const SITE = (process.env.VITE_SITE_URL || 'https://pippop.pet').replace(/\/+$/, '');
 const BASE = process.env.VITE_BASE || (new URL(SITE + '/').pathname.replace(/\/?$/, '/'));
 const HOME = 'https://pippop.pet';
+const version = Date.now().toString(36);
 
 /* Google Analytics: only in a build, only for pippop.pet itself (a fork's Pages site or a dev server
  * sends nothing) unless VITE_GA_ID names a measurement id; VITE_GA_ID=off turns it off. Each room is
@@ -45,6 +46,7 @@ function analytics(): Plugin {
  * (GitHub Pages serves it for any unknown path: it is the app shell, and the game routes itself). */
 function site(): Plugin {
   let outDir = 'dist', base = '/';
+  let building = false;
   const swap = (s: string) => s.split(HOME + '/').join(SITE + '/').split(HOME).join(SITE);
   // The star has its own art and CSS. Let it render during the download
   // while preserving cascade order before any room styles Vite adds later.
@@ -53,7 +55,7 @@ function site(): Plugin {
   }
   return {
     name: 'pippop-site',
-    configResolved(c) { outDir = c.build.outDir; base = c.base; },
+    configResolved(c) { outDir = c.build.outDir; base = c.base; building = c.command === 'build'; },
     transformIndexHtml: { order: 'post', handler(html, { bundle }) {
       const shell = starFirst(swap(html));
       if (!bundle) return shell;
@@ -65,6 +67,7 @@ function site(): Plugin {
         attrs: { type: 'module', async: true, crossorigin: true, src: base + launch.fileName } }] };
     } },
     closeBundle() {
+      if (!building) return;
       const dist = resolve(process.cwd(), outDir);   // outDir may be absolute (the smoke test builds into .smoke/)
       for (const f of ['robots.txt', 'sitemap.xml', 'llms.txt']) {
         const p = join(dist, f);
@@ -73,7 +76,14 @@ function site(): Plugin {
         if (f === 'sitemap.xml') s = s.replace(/<lastmod>[^<]*<\/lastmod>/g, `<lastmod>${new Date().toISOString().slice(0, 10)}</lastmod>`);
         writeFileSync(p, s);
       }
-      if (existsSync(join(dist, 'index.html'))) copyFileSync(join(dist, 'index.html'), join(dist, '404.html'));
+      const index = join(dist,'index.html');
+      if (!existsSync(index)) return;
+      copyFileSync(index, join(dist, '404.html'));
+      const files = ['toys.webp','fonts/fredoka.woff2',
+        ...readdirSync(join(dist,'assets')).filter(n => /\.(js|css|wasm)$/.test(n)).map(n => 'assets/'+n),
+        ...readdirSync(join(dist,'play')).filter(n => /\.(webp|mp3)$/.test(n)).map(n => 'play/'+n)];
+      const data = {version,files,shell:readFileSync(index,'utf8')};
+      writeFileSync(join(dist,'sw.js'), 'const {version,files,shell}='+JSON.stringify(data)+';\n'+readFileSync('scripts/toy-worker.js','utf8'));
     },
   };
 }
@@ -81,7 +91,7 @@ function site(): Plugin {
 export default defineConfig({
   base: BASE,
   plugins: [relayPlugin(), site(), analytics()],
-  define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
+  define: { __BUILD_ID__: JSON.stringify(version) },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
@@ -97,7 +107,7 @@ export default defineConfig({
       // the renderer and the first room's CSS can begin downloading.
       output: { codeSplitting: { groups: [
         { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ },
-        { name: 'controls', test: /[\\/]src[\\/](?:core[\\/](?:dom|util)\.ts|lore\.ts|ui[\\/](?:icons\.ts|wordmark\.svg))$/ },
+        { name: 'controls', test: /[\\/]src[\\/](?:core[\\/](?:dom|util|rock)\.ts|play[\\/]memory\.ts|lore\.ts|ui[\\/](?:icons\.ts|wordmark\.svg))$/ },
         { name: 'stage', test: /[\\/]world[\\/](?:craft|drum)\.ts$/ },
         { name: 'parts', test: /[\\/]play[\\/](?:land-kit|network-kit|network-finish)\.ts$/ },
       ] } },

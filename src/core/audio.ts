@@ -1,5 +1,8 @@
 /* Toy sounds, made live with WebAudio: xylophone taps, pops, boings, a squeaky bonk, and a little
  * music box that plays a lullaby while you play. One switch silences it all. */
+import { strike, type Material } from './material';
+export type { Material } from './material';
+
 const MUTE = 'pippop.quiet';
 
 let ctx: AudioContext | null = null;
@@ -146,13 +149,21 @@ function openOutput(event?: Event) {
 function ac() {
   return ctx?.state === 'running' ? ctx : null;
 }
-let mutedHere = false;
+// Keep synchronous storage reads out of moving hands and the idle timer.
 // A full store may still return an old value after a failed write.
+let mutedHere: boolean | undefined;
 let localOverride = false;
 function quiet() {
-  if (localOverride) return mutedHere;
-  try { return localStorage.getItem(MUTE) === '1'; } catch { return mutedHere; }
+  if (mutedHere !== undefined) return mutedHere;
+  try { return mutedHere = localStorage.getItem(MUTE) === '1'; }
+  catch { return mutedHere = false; }
 }
+globalThis.window?.addEventListener('storage', e => {
+  if (!localOverride && (e.key === MUTE || e.key === null)) mutedHere = undefined;
+});
+globalThis.window?.addEventListener('pageshow', e => {
+  if (e.persisted && !localOverride) mutedHere = undefined;
+});
 
 /** One struck note: a wooden bar (sine + a bright overtone) that rings and fades. */
 function note(freq: number, at = 0, gain = 0.25, decay = 0.9, type: OscillatorType = 'sine', wet = true) {
@@ -201,6 +212,11 @@ const P = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98
 export type Chime = 'tap' | 'yay' | 'uh' | 'boop' | 'pop' | 'bonk' | 'boing' | 'dig' | 'whoosh' | 'make' | 'grab' | 'squeak' | 'shake' | 'open' | 'hug' | 'nap' | 'wake';
 
 class Toys {
+  /** Impact strength ranges from a grazing touch to a full strike. */
+  material(kind: Material, force = .65) {
+    if (!(force > 0) || defer(() => this.material(kind, force), true)) return;
+    if (ctx && out) strike(ctx, out, kind, Math.min(force, 1));
+  }
   // The document's first tap bubbles after the toy's own response.
   // Leave explicit tap sounds (e.g. marching) alone.
   firstTap() { if (performance.now() - lastToy >= 60) this.chime('tap'); }

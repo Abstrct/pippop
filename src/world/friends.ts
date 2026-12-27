@@ -34,7 +34,7 @@ export function face(parent: T.Object3D, x: number, y: number, z: number, s = 1,
 export function teddy(body: T.Group, eyes: T.Object3D[]) {
   const fur = 0xc9793b, biscuit = 0xffdfa8, gold = 0xffb51d;
   const head = joint(body, 0, .95, .035);
-  head.add(cast('teddy-head', g => {
+  const plush = cast('teddy-head', g => {
     g.add(oval(fur, 0, 0, 0, .435, .369, .37, 40), oval(biscuit, 0, -.088, .319, .195, .133, .105, 32));
     for (const s of sides) {
       const ear = joint(g, s * .32, .247, -.054);
@@ -52,7 +52,9 @@ export function teddy(body: T.Group, eyes: T.Object3D[]) {
       const a=tau*u;
       return new T.Vector3(.161*Math.sin(a),-.088+.11*Math.cos(a),.378);
     });
-  }, 'plush'));
+  }, 'plush');
+  plush.name = 'teddy-head';
+  head.add(plush);
   const nose = part(geo.ball(24), plastic(0x3d2030, { rough: .23 }), 0, -.053, .42, .062, .044, .037);
   const smile = cast('embroidery', g => {
     g.add(cord(0x492337, .009, [[0, -.07, .425], [0, -.095, .424], [0, -.15, .412]], 5),
@@ -126,7 +128,7 @@ export function teddy(body: T.Group, eyes: T.Object3D[]) {
         oval(i ? 0x19d6ed : 0xff124c, 0, 0, .18, .034, .034, .021, 14));
     }
   }, 'brass'));
-  return { head, crown, left, right: arm, eyes, smile, nose, tie };
+  return { head, plush, crown, left, right: arm, eyes, smile, nose, tie };
 }
 
 export function duck(body: T.Group, eyes: T.Object3D[]) {

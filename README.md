@@ -56,9 +56,12 @@ The red triangle opens the playroom at `#/play/4`. The pictures in the middle op
 
 Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. On a keyboard, focus the play surface and use Enter or Space for the demonstrated tap or pull. Left and right change toys. With the drawer open, swipe across the pictures or use the arrows to turn a whole tray. Escape closes the drawer or goes home. The same sound control works in every room. Reduced motion follows the system preference.
 
-Playroom gestures never spend, sign or send a move. Toys 37–40 listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. Bear's pats and spins, the peg pattern and the block village stay in this browser. The rhythm game listens to taps only. No microphone or motion sensors are needed.
+Playroom gestures never spend, sign or send a move. Toys 37–40 listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. Bear's pats, spins and pocket prize, the peg pattern, the last paint pot and arrangements from all eight Make toys stay in this browser when storage is available. The rhythm game listens to taps only. No microphone or motion sensors are needed.
 
+- **Welcome** has a spring-loaded parcel. Rub it back and forth or tap to bring out a toy. Drag a balloon and let it swing, or tap to pop it. Pat Duck before entering Play to invite a bubble visit. Catch a visitor and let go, then change toys to see who comes along.
+- **Tickles** lets you pull either of Bear's cheeks or stretch both together. Watch Bear catch the feather, make him laugh, then pat him awake after a nap. In Pocket, shake your finger from side to side to spill stars.
 - **Paint** with several fingers. Visit Show and your picture rolls down behind the puppets for the opening cast. A pat on Duck washes it away, including the scenery. A second pat brings it back until you draw again. The paper survives trips to other rooms in this tab. Reloading clears it.
+- **Grow** a vegetable, pick it and visit the ice cream cart for a new topping. The colours of a completed bead string turn up on a butterfly in other rooms. Pick a paint pot and look for its colour on the welcome drum.
 - **Build** with the blocks. Tap the faces on the village, then drag a piece to move it. A stray pat leaves the tower standing. Pick colours for the caterpillar, string six beads and follow the butterfly with a finger.
 - **Show** lets you drag one or more puppets. The red triangle plays back their latest movements. Tap the curtains or the gold star to change casts. The movements last until you leave. Play on a shelf card puts that toy centre stage at `#/play/show-1` through `#/play/show-22`. Back returns to its card.
 
@@ -77,8 +80,14 @@ On the Book’s first page, tap a picture row to open a pop-up story. Press the 
 | `pnpm smoke:player` | A busy Mat, toy cards, timers and the Fridge with a local player fixture and signing disabled |
 | `pnpm smoke:graphics` | A missed first download, interrupted paint, rotation, graphics recovery and the paper box with photos blocked and storage full |
 | `pnpm smoke:idle` | Ten quiet seconds on the guest welcome screen, Book and shelf, then input, rotation and graphics recovery |
+| `pnpm smoke:friends` | Balloon drags, shaking the parcel, Duck following a flick, two-hand gestures and reduced motion |
+| `pnpm smoke:bear` | Touching and stretching the cheeks, sleep, wake, Pocket and returning to a prize |
+| `pnpm smoke:keepsakes` | Restoring Make toys, carrying colours and harvests between rooms, malformed or unavailable storage |
+| `pnpm smoke:return` | A late download, a deployment with an old tab open, replaced photos, then an offline restart with the HTTP cache cleared |
 
 With WebGL unavailable, the three spring keys form a simpler picture toy. The full 3D interactions need WebGL 2. The game uses drawings while photos are loading. A completely fresh visit still needs the site to be reachable.
+
+On secure production sites, a service worker saves public game files as they load. Returning guests can reopen previously loaded toys if the connection drops and the browser has kept those files. New content and live features still need a connection. Player data, requests to services and responses from other sites stay out of this cache.
 
 Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 48 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
 

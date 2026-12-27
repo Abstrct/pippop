@@ -184,7 +184,7 @@ export function bonkDemo(ctx: PlayContext): Activity {
       // Load just one spare ball. A second request can change its aim.
       queued = aim;
       reserveTime = 0;
-      audio.chime('tap');
+      audio.material('wood',.56);
       return;
     }
     queued = undefined;

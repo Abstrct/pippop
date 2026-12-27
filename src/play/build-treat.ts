@@ -1,9 +1,12 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { P, geo, part, plastic, reducedMotion, ease, heartGeo } from '../world/kit';
+import { cast } from '../world/craft';
+import { cropShape } from './harvest';
 import { Scene, TAU, clamp, cord, shade, at as v, mark } from './land-kit';
 import { at, box, disc, orb, ring, star } from './network-kit';
 import { detail, turned } from './network-finish';
+import { favouriteColour, recall, remember } from './memory';
 import type { Activity, PlayContext, Touch } from './types';
 
 const {sin,cos,PI,min,max}=Math;
@@ -11,6 +14,21 @@ const flavors=[0xff74a6,0x50e8be,0xae552e,0xa787ff];
 const chips=[0xe6173d,0x753629,0xffc37c,0x563bbe];
 const sugar=[0xff2259,0xffbe02,0x00bfaa,0x2b6eff,0x9717e5,0xfffce7];
 const pink=0xff3867, mint=0x10c6b6, brass=0xffb219;
+
+// Recipes contain shelf choices only. A scoop in flight has no place in
+// the next visit. The default cone has strawberry with a cherry.
+interface Recipe { next:number; scoops:number[]; topping:number | null }
+const cherry=-1;
+const flavour=(n:unknown):n is number=>typeof n==='number' && Number.isInteger(n) && n>=0 && n<flavors.length;
+const crop=(n:unknown):n is number=>n===0 || n===1 || n===2;
+function recipe(): Recipe {
+  const order=recall('treat') as Partial<Recipe> | null;
+  if(order && flavour(order.next) && Array.isArray(order.scoops) && order.scoops.length<=3 &&
+      order.scoops.every(flavour) && (order.topping===null || order.topping===cherry || crop(order.topping))) {
+    return {next:order.next,scoops:order.scoops,topping:order.topping};
+  }
+  return {next:1,scoops:[0],topping:cherry};
+}
 
 function cart(g:T.Group) {
   shade(g,3.97,0,.021,0).scale.y=3.97;
@@ -37,13 +55,21 @@ function cart(g:T.Group) {
       }
       orb(wheel,brass,0,0,.084,.211,.211,.126);
     }
-    for(let i=-5;i<=5;i++){
-      const x=.719*i,color=i%2?pink:P.cream;
-      box(c,color,x,5.652,-1.052,.735,.183,1.78,.083).rotation.x=.232;
-      box(c,color,x,5.282,-.214,.735,.456,.172,.084);
-      orb(c,color,x,5.081,-.214,.363,.207,.084);
-      if(i%2)orb(c,0xff879f,x,5.107,-.134,.139,.044,.026);
-    }
+  });
+  // A pair of concertina awnings part for a very tall order. The outer
+  // edge stays on its post, keeping the little face clear of the stripes.
+  return [-1,1].map(d=>{
+    const canopy=at(g,d*3.948,0,0);
+    detail(canopy,'gelato-awning'+d,c=>{
+      for(let i=0;i<6;i++){
+        const x=-d*(i+.5)*.658,color=(i+(d>0?1:0))%2?pink:P.cream;
+        box(c,color,x,5.652,-1.052,.672,.183,1.78,.083).rotation.x=.232;
+        box(c,color,x,5.282,-.214,.672,.456,.172,.084);
+        orb(c,color,x,5.081,-.214,.336,.207,.084);
+        if(color===pink)orb(c,0xff879f,x,5.107,-.134,.137,.044,.026);
+      }
+    });
+    return canopy;
   });
 }
 
@@ -135,22 +161,34 @@ function shaker(g:T.Group) {
   return jar;
 }
 
-function topIt(g:T.Group) {
-  return detail(g,'cherry-and-sprinkles',b=>{
+function topIt(kind:number) {
+  const top=cast('sundae-top'+kind,b=>{
     for(let j=0;j<33;j++){
       const y=.261+.702*((j*.697)%1),r=Math.sqrt(1-y*y),a=j*2.4;
       orb(b,sugar[j%sugar.length],.872*r*sin(a),.067+.771*y,.872*r*cos(a),.036,.121,.039).rotation.set(-Math.asin(y),a,j*1.133);
+    }
+    if(kind>=0) {
+      const fruit=at(b,0,.984,.036);
+      fruit.rotation.z=-.149;
+      fruit.scale.setScalar(.691);
+      cropShape(fruit,kind);
+      for(const d of [-1,0,1]) {
+        orb(fruit,d?0x18ab54:0x78d532,.172*d,.644-.063*Math.abs(d),0,.117,.255,.105).rotation.z=-d*.838;
+      }
+      return;
     }
     orb(b,0xee164b,.054,.879,0,.294,.286,.279);
     orb(b,P.cream,-.077,.986,.223,.073,.039,.029).rotation.z=.631;
     cord(b,0x6c6532,.029,[v(.06,1.069),v(.116,1.264),v(.351,1.416)],9);
     orb(b,0x24c86b,.218,1.229,0,.193,.083,.098).rotation.z=.348;
   });
+  top.castShadow=false;
+  return top;
 }
 
 export function make(ctx:PlayContext):Activity {
   const s=new Scene(ctx),g=s.root;
-  cart(g);
+  const canopies=cart(g);
   const cone=waffle(g),pots=tubs(g),jar=shaker(g),bear=s.toy(1,1.927,2.266,1.481,-.15);
   const rig=bear.bear!;
   bear.root.userData.pick='hungry';
@@ -160,21 +198,28 @@ export function make(ctx:PlayContext):Activity {
     ring(hat,pink,0,.33,0,.247,.023).rotation.x=PI/2;
     for(let i=-1;i<=1;i++)orb(hat,P.white,i*.156,.466+.052*(1-i*i),0,.174,.121,.224);
   });
-  const tongue=orb(rig.head,0xff4870,0,-.157,.432,.069,.071,.041);
-  const love=part(heartGeo(),plastic(pink),3.018,4.239,.467,.614);
+  const mouth=at(rig.head,0,-.14,.423);
+  detail(mouth,'pastry-mouth',b=>{
+    orb(b,0x591827,0,0,0,.108,.085,.029);
+    orb(b,0xff4870,0,-.04,.021,.072,.039,.019);
+    orb(b,0xff9491,-.031,-.031,.039,.016,.009,.008);
+  });
+  const love=part(heartGeo(),plastic(favouriteColour(pink)),3.018,4.239,.467,.614);
   g.add(love);
   const picks:T.Object3D[]=[...pots.map(p=>p.tub),cone,jar,bear.root];
   // Three scoops fit on the cone. Four children can drag different flavours
   // even while Bear is finishing the previous mouthfuls.
+  const standard=topIt(cherry);
   const scoops=Array.from({length:10},()=>{
     const node=at(g,0,0,0,'serve');
     const ice=pots[0].ice.clone();
     ice.scale.setScalar(1); ice.position.y=0;
     node.add(ice); node.visible=false;
-    const top=topIt(node);
+    const top=standard.clone();
+    node.add(top);
     top.visible=false;
     picks.push(node);
-    return {node,ice,top,from:v(0,0),age:0,feeding:false};
+    return {node,ice,top,from:v(0,0),size:1,age:0,feeding:false,flavour:0,garnish:cherry};
   });
   type Scoop=typeof scoops[number];
   const tower:Scoop[]=[];
@@ -183,9 +228,11 @@ export function make(ctx:PlayContext):Activity {
   const crumb=new T.Object3D(),goal=new T.Vector3();
   for(let i=0;i<drops.count;i++)drops.setColorAt(i,new T.Color(sugar[i%6]));
   let next=1,pour=9,lick=9,decorated:Scoop|undefined;
+  let gazeX=0,gazeY=0,reach=0;
   const height=(n:number)=>3.504+n*.676;
   function take(i:number) {
     const b=scoops.find(a=>!a.node.visible)??scoops.find(a=>a.feeding)!;
+    b.flavour=i;
     b.ice.geometry=pots[i].ice.geometry;
     b.node.visible=true;b.node.position.set(pots[i].tub.position.x,1.911,1.49);
     b.node.scale.setScalar(.744);
@@ -193,30 +240,65 @@ export function make(ctx:PlayContext):Activity {
     b.age=0;
     return b;
   }
+  function garnish(b:Scoop,kind:number){
+    if(b.garnish===kind)return;
+    b.garnish=kind;
+    b.top.geometry=kind===cherry?standard.geometry:topIt(kind).geometry;
+  }
+  // Keep the next flavour, each scoop and its garnish. A scoop still
+  // held by a finger hasn't been eaten yet.
+  function save(){
+    const cone=tower.slice();
+    for(const f of fingers.values())if(f.i<0 && cone.length<3)cone.push(f.scoop);
+    const last=cone.at(-1);
+    const topping=last && (last.top.visible || last===decorated) ? last.garnish : null;
+    remember('treat',{next:next%4,scoops:cone.map(b=>b.flavour),topping} satisfies Recipe);
+  }
   function taste(b:Scoop){
-    b.from.copy(b.node.position); b.feeding=true; b.age=0;
+    b.from.copy(b.node.position); b.size=b.node.scale.x; b.feeding=true; b.age=0;
     if(decorated===b)decorated=undefined;
     audio.chime('whoosh');
   }
   function stack(b:Scoop){
     if(tower.length===3)taste(tower.pop()!);
-    b.from.copy(b.node.position); b.age=0;
+    b.from.copy(b.node.position); b.size=b.node.scale.x; b.age=0;
     tower.push(b);
   }
   function shake() {
     if(!tower.length)stack(take(next++%4));
     decorated=tower[tower.length-1]; pour=0;
-    audio.chime('shake');
+    // The most recent harvest joins Bear at the cart. Another shake
+    // brings back the cherry, without disturbing the ice cream.
+    const harvest=recall('harvest');
+    garnish(decorated,crop(harvest) && (!decorated.top.visible || decorated.garnish===cherry)?harvest:cherry);
+    save();
+    audio.material('rattle',.87);
   }
   function move(p:Touch) {
     const f=fingers.get(p.id);
     if(!f || Math.hypot(p.dx,p.dy)<.163)return;
     const {node}=f.scoop;
     node.position.set(clamp(p.x*.92,-3.49,3.49),clamp(p.y+.424,.961,5.16),1.86);
-    node.scale.setScalar(.938);
+    // A little bite nestles against Bear's cheek when a finger reaches
+    // his face. Leave both eyes clear so the child can see him react.
+    const {x,y}=node.position;
+    const near=clamp((1.61-Math.hypot(1.19*(x-2.183),y-3.867))*1.27,0,1);
+    node.scale.setScalar(.938-.38*near);
+    node.position.x+=(1.324-x)*near*.89;
+    node.position.y+=(3.122-y)*near*.92;
   }
-  const first=take(0);
-  tower.push(first);first.age=1;first.top.visible=true;
+  const saved=recipe();
+  next=saved.next;
+  for(const i of saved.scoops) {
+    const scoop=take(i);
+    tower.push(scoop);scoop.age=1;
+  }
+  const last=tower.at(-1);
+  if(last && saved.topping!==null) {
+    last.top.visible=true;
+    garnish(last,saved.topping);
+  }
+  let span=tower.length>1?.681:1;
   return s.finish({
     targets:()=>picks,
     down(p){
@@ -226,20 +308,21 @@ export function make(ctx:PlayContext):Activity {
           // A single taste or a hand-carried scoop both reach Bear's mouth.
           for(const f of fingers.values())if(f.i<0)return;
           fingers.set(p.id,{i:-1,scoop:tower.pop()!});
-          audio.chime('tap');
-        } else {stack(take(next++%4));audio.chime('pop');}
+          audio.material('rubber',.37);
+        } else {stack(take(next++%4));save();audio.chime('pop');}
         return;
       }
       if(p.key==='hungry') {
         if(tower.length)taste(tower.pop()!);
         else {stack(take(next++%4));audio.chime('pop');}
+        save();
         return;
       }
       const i=p.key.startsWith('tub')?+p.key.slice(3):clamp(Math.round(p.x/1.576+1.5),0,3);
       for(const f of fingers.values())if(f.i===i)return;
-      pots[i].squash=1; next=i+1;
+      pots[i].squash=1;
       fingers.set(p.id,{i,scoop:take(i)});
-      audio.chime('pop');
+      audio.material('rubber',.62);
     },
     move,
     up(p,cancelled){
@@ -254,6 +337,10 @@ export function make(ctx:PlayContext):Activity {
       else if(f.i<0)taste(f.scoop);
       else if(p.y>2.146 && p.x>1.531 && Math.hypot(p.dx,p.dy)>.698)taste(f.scoop);
       else stack(f.scoop);
+      if(!cancelled){
+        if(f.i>=0)next=f.i+1;
+        save();
+      }
     },
     hint(){
       const top=tower[tower.length-1];
@@ -263,6 +350,10 @@ export function make(ctx:PlayContext):Activity {
     },
     tick(t,dt){
       const still=reducedMotion();
+      if(still)t=0;
+      const width=tower.length>1 || (fingers.size && tower.length) ? .681 : 1;
+      span=still?width:span+(width-span)*(1-Math.exp(-14*dt));
+      canopies[0].scale.x=canopies[1].scale.x=span;
       pour+=dt;lick+=dt;
       pots.forEach(p=>{
         p.squash=max(0,p.squash-dt*2.22);
@@ -289,6 +380,27 @@ export function make(ctx:PlayContext):Activity {
         if(tower[tower.length-1]===decorated)decorated.top.visible=true;
         if(still||pour>1.36)decorated=undefined;
       }
+      // Chef follows the nearest spoonful and offers a paw as it comes
+      // within reach. A committed bite lands on the moving mouth.
+      let turn=-.193+.114*sin(2*t),nod=0,want=0;
+      if(fingers.size) {
+        let nearest=Infinity;
+        for(const f of fingers.values()){
+          const p=f.scoop.node.position,dx=p.x-2.266,dy=p.y-3.149;
+          const gap=dx*dx+dy*dy;
+          if(gap>=nearest)continue;
+          nearest=gap;
+          turn=clamp(dx*.31,-.534,.454);
+          nod=clamp(-dy*.27,-.27,.249);
+          want=clamp(1.43-gap*.319,0,1);
+        }
+      }
+      const follow=still?1:1-Math.exp(-dt*13);
+      gazeX+=(turn-gazeX)*follow;gazeY+=(nod-gazeY)*follow;
+      reach+=(want-reach)*follow;
+      rig.left.rotation.set(-.71*reach,0,-.6-reach*.924,'ZXY');
+      rig.head.rotation.set(gazeY-.075,gazeX,.071*sin(t*4));
+      let hungry=reach;
       for(const b of scoops) {
         if(!b.node.visible)continue;
         const i=tower.indexOf(b);
@@ -297,10 +409,11 @@ export function make(ctx:PlayContext):Activity {
         const k=still?1:min(1,b.age/.39);
         const jump=sin(k*PI);
         if(b.feeding){
-          goal.set(2.281,3.003,.829);
+          hungry=max(hungry,min(1,k*3));
+          g.worldToLocal(rig.head.localToWorld(goal.set(0,-.14,.451)));
           b.node.position.lerpVectors(b.from,goal,ease.inOut(k));
           b.node.position.y+=jump*.487;
-          b.node.scale.setScalar(max(.001,1-k*k));
+          b.node.scale.setScalar(max(.001,b.size*(1-k*k)));
           if(k===1) {
             b.node.visible=false; lick=0; bear.squash(.638); ctx.sound('giggle');
           }
@@ -310,17 +423,19 @@ export function make(ctx:PlayContext):Activity {
           b.node.position.lerpVectors(b.from,goal,ease.out(k));
           b.node.position.y+=jump*.779;
           const q=still?0:sin(PI*clamp((b.age-.298)*3.5,0,1));
-          b.node.scale.set(1+.074*q,1-.208*q,1);
+          b.node.scale.set(1+.074*q,1-.208*q,1).multiplyScalar(b.size+(1-b.size)*ease.out(k));
           b.top.visible &&= i===tower.length-1;
         }
       }
-      rig.head.rotation.y=-.193+.114*sin(2*t);
       const yum=still?+(lick<.67):max(0,1-lick*1.42);
-      tongue.visible=love.visible=yum>0;
-      tongue.scale.y=.037+.049*yum;
+      const opening=max(hungry,yum);
+      mouth.visible=opening>.083;
+      rig.smile.visible=!mouth.visible;
+      mouth.scale.y=.32+.806*opening;
+      love.visible=yum>0;
       love.scale.setScalar(still?.61:min(.661,yum*2.33));
       love.position.y=4.68-.619*yum;
-      rig.head.rotation.z=.071*sin(t*4)+.29*yum*sin(t*12);
+      rig.head.rotation.z+=.29*yum*sin(t*12);
     },
   });
 }
