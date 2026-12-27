@@ -2,6 +2,21 @@ import * as T from 'three';
 import { P, geo, part, plastic } from './kit';
 import { band, cast, cord, joint, oval, pi, sheet, sides, tau } from './craft';
 
+/** A row of short stitches pressed into the curved fabric. Bake this into
+ * the cloth, so an embroidered bear still costs one draw per moving part. */
+function seam(g:T.Group, color:number, count:number, r:number, curve:(u:number)=>T.Vector3) {
+  const thread=new T.Vector3(0,1,0);
+  for(let i=0; i<count; i++) {
+    const start=curve((i+.13)/count), end=curve((i+.87)/count);
+    const delta=end.clone().sub(start);
+    const stitch=part(geo.cyl(r,r,1,5),plastic(color));
+    stitch.scale.y=delta.length();
+    stitch.position.lerpVectors(start,end,.5);
+    stitch.quaternion.setFromUnitVectors(thread,delta.normalize());
+    g.add(stitch);
+  }
+}
+
 export function face(parent: T.Object3D, x: number, y: number, z: number, s = 1, eyes: T.Object3D[] = [], smile = true, spacing = .1) {
   const e = s * .055;
   for (const sign of sides) {
@@ -29,6 +44,14 @@ export function teddy(body: T.Group, eyes: T.Object3D[]) {
         oval(0xffac94, 0, .001, .067, .089, .09, .023));
       g.add(oval(0xff947c, s * .254, -.039, .294, .067, .04, .019).rotateY(s * .57));
     }
+    seam(g,0xb26936,27,.0044,u=>{
+      const a=-1.24 + u*2.64;
+      return new T.Vector3(0,.37*Math.sin(a),-.37*Math.cos(a));
+    });
+    seam(g,0xd69255,29,.0034,u=>{
+      const a=tau*u;
+      return new T.Vector3(.161*Math.sin(a),-.088+.11*Math.cos(a),.378);
+    });
   }, 'plush'));
   const nose = part(geo.ball(24), plastic(0x3d2030, { rough: .23 }), 0, -.053, .42, .062, .044, .037);
   const smile = cast('embroidery', g => {
@@ -40,6 +63,19 @@ export function teddy(body: T.Group, eyes: T.Object3D[]) {
   body.add(cast('teddy-body', g => {
     g.add(oval(fur, 0, .375, 0, .36, .366, .323, 30), oval(biscuit, 0, .331, .218, .223, .225, .137, 24),
       oval(fur, 0, .255, -.293, .116));
+    seam(g,0xc27641,29,.0045,u=>{
+      const a=tau*u;
+      return new T.Vector3(.188*Math.sin(a),.331+.19*Math.cos(a),.291);
+    });
+    seam(g,0xa9572b,14,.0046,u=>{
+      const a=-.014+u*1.18;
+      return new T.Vector3(0,.375+.367*Math.sin(a),-.324*Math.cos(a));
+    });
+    // A loop of red grosgrain ribbon in the side seam.
+    const tag=joint(g,-.299,.219,-.105);
+    tag.rotation.z=.31;
+    tag.add(part(geo.box(.119,.077,.019,.009),plastic(0xf32e46)),
+      part(geo.box(.022,.076,.021,.006),plastic(P.cream),-.022,0,0));
     for (const s of sides) {
       const foot = joint(g, s * .236, .147, .207);
       foot.rotation.set(-.22, s * .25, -s * .2);
@@ -65,6 +101,13 @@ export function teddy(body: T.Group, eyes: T.Object3D[]) {
       }));
     }
     g.add(oval(0xff2446, 0, .006, .013, .052, .063, .054));
+    for(const s of sides) for(const sign of sides) {
+      seam(g,0xff8163,6,.0027,u=>{
+        const a=.16+u*1.27, f=Math.sin(a/2), w=.77*sign;
+        return new T.Vector3(s*(.018+f*(.15-.018*w*w)),w*(.031+.049*f)+.021*f,
+          Math.sin(a)*(.039-.008*w*w)+.007*Math.cos(w*5)+.001);
+      });
+    }
   }, 'silk'));
   const crown = joint(head, -.015, .364, 0);
   crown.add(cast('coronet', g => {
@@ -89,11 +132,21 @@ export function teddy(body: T.Group, eyes: T.Object3D[]) {
 export function duck(body: T.Group, eyes: T.Object3D[]) {
   const yolk = 0xffcd13, tangerine = 0xff7214;
   body.add(cast('duckling', g => {
-    g.add(oval(yolk, 0, .316, -.012, .368, .308, .427, 32),
+    // Flatter underneath like a bath duck, sweeping up to the tail.
+    const hull=new T.SphereGeometry(1,36,24);
+    const pos=hull.attributes.position;
+    for(let i=0;i<pos.count;i++) {
+      const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
+      const lift=Math.max(0,-z)**5;
+      const fold=lift*Math.cos(x*26)*.008;
+      pos.setXYZ(i,x*.377*(1-.15*lift),
+        Math.max(.018,.295+y*(.317-.057*lift)+.236*lift+fold),z*.447-.018-.091*lift-fold);
+    }
+    hull.computeVertexNormals();
+    g.add(part(hull,plastic(yolk)),
       oval(yolk, 0, .682, .143, .303, .298, .294, 38),
-      oval(yolk, 0, .41, -.354, .17, .117, .213, 22).rotateX(.71),
-      oval(yolk, -.016, .948, .076, .052, .1, .046).rotateX(-.92).rotateZ(.43),
-      oval(yolk, .047, .939, .069, .042, .074, .048).rotateX(-1.13));
+      oval(yolk, -.018, .953, .104, .047, .107, .042,16).rotateX(-.76).rotateZ(.29),
+      oval(0xffb519, .038, .956, .088, .036, .083, .04,14).rotateX(-.97).rotateZ(-.28));
     for (const s of sides) {
       g.add(oval(0xff9060, s * .193, .664, .364, .055, .03, .014).rotateY(s * .68));
     }
@@ -114,12 +167,24 @@ export function duck(body: T.Group, eyes: T.Object3D[]) {
   const jaw = joint(bill);
   jaw.add(oval(0xff6115, 0, -.025, .072, .131, .038, .117, 26));
   const wings = sides.map(s => {
-    const wing = joint(body, s * .302, .41, -.04);
+    const wing = joint(body, s * .321, .41, -.04);
     wing.add(cast('duck-wing', g => {
-      g.add(oval(0xffb10f, 0, -.045, 0, .109, .159, .241, 24).rotateX(.33));
-      for (let i = 0; i < 3; i++) {
-        g.add(oval(0xffbc13, 0, .031 - i * .068, -.132 + i * .032, .094, .071, .16).rotateX(.43));
+      // Press two curved flutes into a single moulded wing. The grooves
+      // start behind the shoulder and split into three lobes at the tip.
+      const shell=new T.SphereGeometry(1,32,32);
+      const points=shell.attributes.position;
+      for (let i=0; i<points.count; i++) {
+        const x=points.getX(i), y=points.getY(i), z=points.getZ(i);
+        const t=T.MathUtils.smoothstep(.29-z,0,.92);
+        const groove=t*Math.exp(-(((Math.abs(y)-.205)/.104)**2));
+        const end=T.MathUtils.smoothstep(-z,.52,.9)*groove;
+        points.setXYZ(i,
+          x*(.113+.014*z-.029*groove),
+          .154*y*(1+.053*z)-.065-.069*z+.078*Math.max(0,-z)**2-.034*end,
+          .249*z-.024+.046*end-.013*y);
       }
+      shell.computeVertexNormals();
+      g.add(part(shell,plastic(0xffb414)));
     }));
     return wing;
   });
