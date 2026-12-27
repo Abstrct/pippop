@@ -28,7 +28,8 @@ try {
     await mkdir('public/play',{recursive:true});
     for (const [i, data] of urls.entries()) {
       if (!data.startsWith('data:image/webp;base64,')) throw new Error('Missing WebP support');
-      await writeFile(portraits?'public/toys.webp':'public/play/'+ids[i]+'.webp', Buffer.from(data.split(',')[1],'base64'));
+      const path=portraits?['public/toys.webp','public/play/bunch.webp','public/play/tales.webp'][i]:'public/play/'+ids[i]+'.webp';
+      await writeFile(path, Buffer.from(data.split(',')[1],'base64'));
     }
   }
   console.log('Rendered',portraits?22:urls.length,'toys,',Math.round(urls.join('').length*.75/1024),'KiB');

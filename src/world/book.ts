@@ -6,6 +6,7 @@ import { TOYS } from '../lore';
 import { band, cast, joint, oval, sheet, tau, turned } from './craft';
 import { P, plastic, geo, part, reducedMotion, starGeo } from './kit';
 import { makeToy, type ToyCtl } from './toys';
+import { Crowd } from './crowd';
 import { world, type Stage } from './world';
 import { storybook } from './story';
 
@@ -17,7 +18,7 @@ export function carousel(tapped: (id: string) => void): Stage & {
   const group = new THREE.Group();
   const toys: ToyCtl[] = [];
   const ids = Object.keys(TOYS).map(Number);
-  const ride = joint(group);
+  const ride = new Crowd(); group.add(ride);
   const canopy = cast('canopy', g => {
     for (let i=0; i<16; i++) {
       const sector = joint(g);
@@ -114,6 +115,7 @@ export function carousel(tapped: (id: string) => void): Stage & {
     // Cabins are small on screen. Keep them brightly lit below the canopy.
     t.root.traverse(o => { o.castShadow = false; });
   });
+  ride.arrange(new Map(toys.map((ctl,i)=>[i,{ctl}])));
   function poke(id: string) {
     close();
     const i = ids.indexOf(Number(id));
@@ -146,6 +148,7 @@ export function carousel(tapped: (id: string) => void): Stage & {
       turnBy -= step;
       paused = Math.max(0, paused - dt);
       if (!paused) chosen = -1;
+      ride.focus = chosen < 0 ? null : String(chosen);
       if (!held && !paused && !still) ride.rotation.y += dt * 0.16;
       // Alternate the two rows. Leave room for the crown and the folded sails.
       const heading = group.rotation.y + ride.rotation.y;
@@ -204,6 +207,6 @@ export function carousel(tapped: (id: string) => void): Stage & {
       audio.chime('squeak');
       tapped(id);
     },
-    dispose() { story?.dispose(); toys.forEach((x) => x.dispose()); },
+    dispose() { ride.release(); story?.dispose(); toys.forEach((x) => x.dispose()); },
   };
 }

@@ -1,10 +1,12 @@
 /* The Sky: every pet's mat hangs from a crib mobile. Find and Dice only look. Roll is a
  * separate, deliberate button on the pet's card. */
 import './sky.css';
+import { observeRoom, roomSpace } from '../ui/room-space';
 import { h, bubble, keepFocus, morph } from '../core/dom';
 import { icon } from '../ui/icons';
 import { playPhoto } from '../ui/play-photo';
 import { world } from '../world/world';
+import { petAt } from '../world/charms';
 import { reducedMotion } from '../world/kit';
 import { SKY_CAP, skyStage } from '../world/sky';
 import { glanceFromGuild, kids as readKids, kidsFromGuild, sight, skyFull, type Glance, type Kid, type Sight } from '../realm';
@@ -18,17 +20,28 @@ import { clubColor, clubName, kidName, oops } from '../lore';
 import { alive, wyrmOf } from '../game/war';
 import type { Ctx, Screen } from './types';
 
-export function sky(_ctx: Ctx): Screen {
+// Only a species ever goes into a toy link. Keep one return position
+// in this tab, so a guest can get back even after a roster reorder.
+let lastPet:{id:string; coat:number}|undefined;
+
+export function sky(ctx: Ctx): Screen {
   const guest = !wallet.active?.playerId && wallet.state !== 'locked';
-  const stage = skyStage({ pick: (i) => choose(i), turn }, guest);
+  const stage = world.renderer ? skyStage({ pick: (i) => choose(i), turn }, guest) : null;
   world.use(stage);
-  const mobile = () => h('a', { class: 'pill red sky-play', href: '#/play/37', 'aria-label':'Play Sky mobile' }, playPhoto(37), 'Play');
+  const returning=guest && ctx.from?.startsWith('#/play/') ? lastPet : undefined;
+  lastPet=undefined;
+  function mobile(coat?:number) {
+    const species=coat===undefined ? undefined : petAt(coat);
+    const kind=species==='bear'?'cub':species;
+    return h('a', { class: 'pill red sky-play', href: '#/play/'+(kind?'mobile-'+kind:37),
+      'aria-label':kind?'Play Sky mobile with '+kind:'Play Sky mobile' }, playPhoto(37), 'Play');
+  }
   // Keep the local mobile playable while the guest waits for pets, including during a retry.
   const play = guest ? mobile() : null;
   const find = h('button', { type: 'button', class: 'pill sky-find', 'aria-label': 'Find', 'aria-controls': 'sky-clubs', 'aria-expanded': 'false', onclick: () => openSearch(!!left.hidden) }, icon('find', 36), h('span', null, 'Find'));
   const dice = h('button', { type: 'button', class: 'pill sun sky-dice', 'aria-label': 'Dice', title: 'Dice', onclick: lucky }, icon('dice', 46));
-  const prev = h('button', { type: 'button', class: 'round sky-prev', 'aria-label': 'Previous pets', hidden: true, onclick: () => turn(-1) }, icon('back', 32));
-  const next = h('button', { type: 'button', class: 'round sky-next', 'aria-label': 'Next pets', hidden: true, onclick: () => turn(1) }, icon('go', 32));
+  const prev = h('button', { type: 'button', class: 'round turn-prev sky-prev', 'aria-label': 'Previous pets', hidden: true, onclick: () => turn(-1) });
+  const next = h('button', { type: 'button', class: 'round turn-next sky-next', 'aria-label': 'Next pets', hidden: true, onclick: () => turn(1) });
   const scale = h('button', { type: 'button', class: 'round sky-scale', 'aria-label': 'Whole sky', 'aria-pressed': 'false', hidden: true,
     onclick: () => {
       whole = !whole;
@@ -83,7 +96,7 @@ export function sky(_ctx: Ctx): Screen {
     const pages = Math.ceil(matches.length / SKY_CAP);
     page = Math.max(0, Math.min(pages - 1, at));
     shown = matches.slice(page * SKY_CAP, (page + 1) * SKY_CAP);
-    stage.set(shown.map((k) => {
+    stage?.set(shown.map((k) => {
       const sight = seen.get(k.id);
       return {
         id: k.id, color: clubColor(k.guildId), coat: coats.get(k.id)!, name: kidName(k), me: k.id === me,
@@ -95,7 +108,7 @@ export function sky(_ctx: Ctx): Screen {
     if (previous && keep < 0) stopScouting();
     sel = keep < 0 ? null : keep;
     start = sel ?? (retainPlace && start < shown.length ? start : 0);
-    stage.select(sel);
+    stage?.select(sel);
     paintCard();
     find.classList.toggle('active', !!(q || club || rich || page));
     dice.hidden = !shown.length;
@@ -107,9 +120,9 @@ export function sky(_ctx: Ctx): Screen {
         results.append(h('button', { type: 'button', class: 'flag', onclick: () => choose(i, true) }, clubDot(k.guildId), kidName(k)));
       }
       if (pages > 1) results.append(h('div', { class: 'row center nowrap' },
-        h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: () => apply((page + pages - 1) % pages) }, icon('back', 32)),
+        h('button', { type: 'button', class: 'round turn-prev', 'aria-label': 'Back', onclick: () => apply((page + pages - 1) % pages) }),
         h('b', null, `${page + 1} / ${pages}`),
-        h('button', { type: 'button', class: 'round', 'aria-label': 'Next', onclick: () => apply((page + 1) % pages) }, icon('go', 32))));
+        h('button', { type: 'button', class: 'round turn-next', 'aria-label': 'Next', onclick: () => apply((page + 1) % pages) })));
       results.hidden = !results.childElementCount;
     });
     paintFilters();
@@ -140,7 +153,7 @@ export function sky(_ctx: Ctx): Screen {
   /** Keep tapping Dice to meet someone else. */
   function lucky() {
     if (!shown.length) return;
-    const { n, me } = stage.count();
+    const { n, me } = stage?.count() ?? { n: shown.length, me: shown.findIndex(k => k.id === myId()) };
     const pool: number[] = [];
     for (let i = 0; i < n; i++) if (i !== me && i !== sel) pool.push(i);
     if (!reducedMotion()) dice.firstElementChild?.animate(
@@ -166,7 +179,7 @@ export function sky(_ctx: Ctx): Screen {
     const wasInCard = card.contains(document.activeElement);
     if (i != null) { whole = false; start = i; }
     sel = i;
-    stage.select(i);
+    stage?.select(i);
     audio.chime(i == null ? 'boop' : 'squeak');
     const k = i == null ? null : shown[i];
     stopScouting();
@@ -232,7 +245,7 @@ export function sky(_ctx: Ctx): Screen {
         !isMe && me && !thereNow ? h('button', { type: 'button', class: 'pill blue', onclick: () => roll(k) }, icon('roll', 28), 'Roll') : null,
         !isMe && me ? h('a', { class: 'pill red' + (thereNow ? '' : ' wide'), href: `#/bonk/${k.id}` }, icon('bonk', 28), 'Bonk') : null,
         isMe && away ? h('button', { type: 'button', class: 'pill sun', onclick: () => { if (me) { try { act.fleetMove(me, me.planetId); audio.chime('whoosh'); } catch (e) { const w = oops((e as Error).message); bubble(w.w, w.i, 'uh'); } } } }, icon('home', 28), 'Home') : null,
-        !me && !isMe ? mobile() : null));
+        !me && !isMe ? mobile(coats.get(k.id)) : null));
     keepFocus(card, () => morph(card, fresh));
   }
 
@@ -249,7 +262,7 @@ export function sky(_ctx: Ctx): Screen {
       const from = shown.findIndex((x) => x.id === me.playerId), to = shown.findIndex((x) => x.id === k.id);
       whole = true;
       frame();
-      stage.roll(from, to);
+      stage?.roll(from, to);
       audio.chime('whoosh');
       bubble('Roll', 'roll', 'yay', { toy: 'wagon' });
     } catch (e) { const w = oops((e as Error).message); bubble(w.w, w.i, 'uh'); }
@@ -281,10 +294,22 @@ export function sky(_ctx: Ctx): Screen {
       all.sort((a, b) => Number(b.id === own) - Number(a.id === own) || a.guildId.localeCompare(b.guildId) || Number(a.id.split('-')[1]) - Number(b.id.split('-')[1]));
       // Assign species once in roster order. A pet keeps its face through searches and filters.
       all.forEach((k, i) => coats.set(k.id, i));
+      const spot=returning ? coats.get(returning.id) : undefined;
+      if (returning && spot!=null && spot!==returning.coat) {
+        // A new arrival may have shifted the roster while we played.
+        // Trade places so the returning pet keeps its face and bead.
+        const neighbour=all[returning.coat];
+        if (neighbour) coats.set(neighbour.id,spot);
+        coats.set(returning.id,returning.coat);
+      }
       find.hidden = false;
       restoreFocus ||= guest && play === document.activeElement;
       play?.remove();
-      apply();
+      apply(spot==null ? 0 : Math.floor(spot/SKY_CAP));
+      if (spot!=null) {
+        choose(spot%SKY_CAP);
+        if (document.activeElement===document.body) card.querySelector<HTMLElement>('.sky-play')?.focus({preventScroll:true});
+      }
       // The roster may have arrived before the first live clock update.
       if (!live.height) {
         offClock = live.onBlock(() => { offClock?.(); apply(page, true); });
@@ -310,7 +335,7 @@ export function sky(_ctx: Ctx): Screen {
       if (guest && world.ok && !e.repeat && e.key === ' ' &&
           (e.target === document.body || (e.target as Element)?.matches?.('.d-sky'))) {
         e.preventDefault();
-        stage.onPick?.('star');
+        stage?.onPick?.('star');
       }
       return;
     }
@@ -321,13 +346,18 @@ export function sky(_ctx: Ctx): Screen {
   }
   function frame() {
     if (!el.isConnected) return;
-    const top = document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0;
+    const {above} = roomSpace(el);
     const panel = !left.hidden ? left : !card.hidden ? card : null;
     const sheet = matchMedia('(max-width: 760px) and (min-height: 481px)').matches;
     const bottom = (sheet && panel ? panel : tools).getBoundingClientRect().top;
-    const side = panel && !sheet ? (panel.getBoundingClientRect().left < innerWidth * .33 ? -1 : 1) * (panel.offsetWidth + 24) : 0;
-    const width = Math.max(innerWidth * .35, innerWidth - Math.abs(side));
-    const height = Math.max(1, bottom - top - 20);
+    const compact = matchMedia('(max-height:480px)').matches;
+    const bounds = el.getBoundingClientRect();
+    const space = compact ? bounds.width : innerWidth;
+    const offset = compact ? innerWidth - bounds.right - bounds.left : 0;
+    const side = panel && !sheet ? (compact ? panel.offsetWidth + 10
+      : (panel.getBoundingClientRect().left < space * .33 ? -1 : 1) * (panel.offsetWidth + 24)) : 0;
+    const width = Math.max(1, space - Math.abs(side));
+    const height = Math.max(1, bottom - above - 10);
     const rows = height < 265 ? 1 : height / width > 1.16 && height >= 440 ? 3 : 2;
     const cols = width < 335 ? 2 : width / height > 1.4 ? 4 : 3;
     per = rows * cols;
@@ -337,20 +367,23 @@ export function sky(_ctx: Ctx): Screen {
       scale.replaceChildren(icon(whole ? 'bear' : 'sky', 38));
     }
     prev.hidden = next.hidden = whole || shown.length <= (sel == null ? per : 1);
-    world.frame0(side / 2);
-    world.frameInset(top + 10, innerHeight - bottom + 10);
-    stage.frame(whole, {
+    world.frame0((side + offset) / 2);
+    world.frameInset(above, innerHeight - bottom + 10);
+    stage?.frame(whole, {
       start: Math.floor(start / per) * per, cols, rows,
       widthFraction: width / innerWidth, compact: height < 214 || width < 270,
     });
   }
-  const resize = new ResizeObserver(frame);
-  for (const target of [tools, left, card, document.querySelector('.top')]) if (target) resize.observe(target);
+  // Set the side tray inset before observing the width it controls.
+  roomSpace(el);
+  const resize = observeRoom(frame, el, tools, left, card);
   window.addEventListener('keydown', keys);
   window.addEventListener('resize', frame);
   const off = empire.onChange(() => { if (sel != null) paintCard(); });
   void load();
   return { el, title: 'Sky', leave: () => {
+    const pet = sel==null ? undefined : shown[sel];
+    if (guest && pet && location.hash.startsWith('#/play/mobile-')) lastPet={id:pet.id,coat:coats.get(pet.id)!};
     leftRoom = true; off(); offClock?.(); stopScouting(); resize.disconnect();
     window.removeEventListener('keydown', keys); window.removeEventListener('resize', frame);
     world.frame0(0); world.frameInset(0, 0);

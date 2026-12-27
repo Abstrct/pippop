@@ -52,6 +52,15 @@ export function favouriteColour(fallback: number) {
   return typeof paint === 'number' && dyes.includes(paint) ? paint : fallback;
 }
 
+/** The same three wheels are used on stage and in the animal press. */
+export function factoryChoice(): number[] | undefined {
+  const saved = recall('factory');
+  if (Array.isArray(saved) && saved.length===3 &&
+    saved.every(k=>Number.isInteger(k) && k>=0 && k<4)) return saved;
+}
+
+export const marbleColours = [0xf12a4b,0x14c480,0x9f3fe7,0xff8c12,0x195dff,0xff4397];
+export const blockColours = [0x00ae96,0x248afe,0xf2234a,0xb96633,0xffb70e,0xff6fa0,0x7942d9,0xff7e98,0x5ec33d];
 export const beadColours = [0xff2156,0xff8911,0xffce00,0x00b994,0x168cfe,0x9742f1];
 export function finishedWings(): [number, number] | undefined {
   const ends = recall('wings');

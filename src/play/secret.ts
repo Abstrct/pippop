@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { cutout, turned } from '../world/craft';
 import { audio } from '../core/audio';
 import { P, geo, part, plastic, felt, heartGeo, reducedMotion, ease } from '../world/kit';
 import { Scene, TAU, clamp, shade, studs, cord } from './land-kit';
@@ -44,11 +45,13 @@ function helper(g: T.Group, i: number) {
   });
   orb(g,c,0,-.365,-.073,.366,.321,.314);
   const eyes = at(head,0,.05,.41);
-  for (const side of [-1,1]) {
-    orb(eyes,P.ink,.205*side,0,-.015,.075,.118,.064);
-    orb(eyes,P.white,.205*side-.013,.041,.033,.026);
-    orb(head,0xff9788,.33*side,-.09,.323,.104,.06,.055);
-  }
+  detail(eyes,'foreman-eyes',o=>{
+    for (const d of [-1,1]) {
+      orb(o,P.ink,.205*d,0,-.015,.075,.118,.064);
+      orb(o,P.white,.205*d-.013,.041,.033,.026);
+    }
+  });
+  for(const d of [-1,1])orb(head,0xff9788,.33*d,-.09,.323,.104,.06,.055);
   const mouth = orb(head,P.ink,0,-.14,.414,.064,.082,.041);
   const sleeves = [-1,1].map(side=>orb(g,c,.331*side,-.388,.429,.111,.129,.43));
   const paws = [-1,1].map(side=>{
@@ -64,10 +67,32 @@ function helper(g: T.Group, i: number) {
 }
 
 export function inside(s: Scene): Activity {
-  const mat = at(s.root,0,2.88,0,'flip');
+  // Both faces turn about the same brass spindle. Feet and sockets
+  // stay on the drum while the red handles rotate around them.
+  const height = 2.961;
+  const mat = at(s.root,0,height,0,'flip');
+  detail(s.root,'flip-stand',g=>{
+    for(const d of [-1,1]){
+      const leg=at(g,d*3.17,0,-.31);
+      const foot=at(leg,0,0,.125);
+      foot.add(turned(0x1355bb,[[0,.006],[.747,.006],[.815,.07],[.817,.137],[.762,.23],[.66,.263],[0,.263]],32),
+        turned(0x029bf7,[[0,.259],[.682,.259],[.634,.352],[.443,.475],[.374,.582],[0,.582]],32));
+      ring(foot,P.sun,0,.265,0,.692,.061).rotateX(PI/2);
+      ring(foot,P.cream,0,.068,0,.785,.041).rotateX(PI/2);
+      box(leg,0x1056ba,0,1.693,0,.698,2.769,.66,.267);
+      box(leg,0x1097ff,0,1.623,.219,.574,2.317,.363,.172);
+      box(leg,P.cream,0,1.49,.397,.235,1.369,.048,.021);
+      for(const y of [1.067,1.506,1.945]) orb(leg,P.sun,0,y,.43,.082);
+      orb(leg,0x114aa7,0,height-.062,.041,.498,.526,.427);
+      disc(leg,P.sun,0,height,.34,.239,.914).rotateZ(PI/2);
+      orb(leg,0x036fe2,0,height,.308,.321,.331,.269);
+      star(leg,0,height,.553,.486,P.cream);
+    }
+  }).castShadow=true;
+  for (const d of [-1,1]) shade(s.root,1.175,d*3.17,.018,-.105);
   const front = at(mat,0,0,.24), back = at(mat,0,0,-.24);
   back.rotation.x = PI;
-  shade(s.root,3.1,0,.02,0);
+  shade(s.root,2.78,0,.014,0);
   disc(mat,P.red,0,0,0,2.67,.43).rotation.x = PI/2;
   ring(mat,P.sun,0,0,0,2.66,.08);
   for (const panel of [front,back]) {
@@ -85,40 +110,70 @@ export function inside(s: Scene): Activity {
     pin.scale.set(.03,.094,.027); pin.updateMatrix(); stitches.setMatrixAt(i,pin.matrix);
   }
   const loops = [-1,1].map(side=>{
-    const handle = at(mat,side*2.92);
-    ring(handle,P.red,0,0,0,.52,.19);
-    ring(handle,P.sun,0,0,0,.522,.079);
-    handle.children[1].position.z=.134;
-    box(handle,P.red,-.265*side,0,0,.326,1.238,.492,.14);
-    for (const d of [-1,1])screw(handle,-.193*side,d*.35,.248,.071);
+    const handle = at(mat,side*3.17);
+    detail(handle,'flip-loop'+side,g=>{
+      ring(g,P.red,0,0,0,.52,.19);
+      ring(g,P.sun,0,0,.134,.522,.079);
+      box(g,P.red,-.525*side,0,0,.346,1.247,.493,.14);
+      for (const d of [-1,1])screw(g,-.506*side,d*.35,.248,.073);
+    });
     return handle;
   });
-  const bear = at(front,0,.08,.11);
-  const fur = 0xc77738;
-  for (const side of [-1,1]) {
-    orb(bear,fur,side*.99,.75,.02,.57,.57,.2);
-    orb(bear,P.tan,side*.99,.75,.2,.36,.36,.08);
-    star(front,side*1.63,-.89,.14,.61,side===1?P.sun:P.pink).rotation.z=-.22*side;
-  }
-  const patch=orb(bear,fur,0,0,.1,1.37,1.25,.28);
-  patch.material=felt(fur);
-  studs(s,bear,0xfdb272,41,i=>{
-    const a=i*TAU/41;
-    return [1.263*cos(a),1.16*sin(a),.211,.019,.054,.019,a];
+  const bear = at(front,0,.116,.11);
+  const fur = 0xc06c35;
+  detail(bear,'flip-stitches',g=>{
+    for(const d of [-1,1]){
+      orb(g,fur,d*1.018,.836,.06,.536,.539,.206);
+      orb(g,0xffb278,d*1.018,.843,.203,.374,.379,.108);
+    }
+    orb(g,fur,0,0,.1,1.397,1.272,.30);
+  },'plush');
+  detail(front,'flip-badges',g=>{
+    for(const side of [-1,1])
+      star(g,side*1.63,-.89,.14,.61,side===1?P.sun:P.pink).rotation.z=-.22*side;
   });
-  const eyes = at(bear,0,.12,.37);
-  for (const side of [-1,1]) {
-    orb(eyes,P.ink,.57*side,0,0,.12,.17,.07);
-    orb(eyes,P.cream,.57*side-.022,.048,.051,.04);
-    orb(bear,0xff9485,.88*side,-.23,.326,.191,.106,.065);
-  }
-  orb(bear,P.tan,0,-.4,.37,.636,.478,.131);
-  orb(bear,P.ink,0,-.242,.495,.237,.15,.092);
-  orb(bear,P.white,-.061,-.201,.584,.052,.027,.01);
-  bear.add(part(geo.smile(),plastic(P.ink),0,-.49,.5,.173).rotateZ(PI));
-  const heart = part(heartGeo(),plastic(P.red),0,-1.64,.18,.84);
+  studs(s,bear,0xffbb81,41,i=>{
+    const a=i*TAU/41;
+    return [1.285*cos(a),1.167*sin(a),.221,.023,.058,.023,a];
+  });
+  const eyes = at(bear,0,.093,.376);
+  detail(eyes,'flip-glass',g=>{
+    for(const d of [-1,1]){
+      orb(g,0x261535,.564*d,0,0,.154,.224,.096);
+      orb(g,0x532850,.564*d,-.083,.041,.122,.124,.056);
+      orb(g,P.white,.564*d-.041,.066,.083,.054);
+      orb(g,P.cream,.564*d+.06,-.104,.084,.023);
+    }
+  });
+  detail(bear,'flip-smile',g=>{
+    for(const d of [-1,1]){
+      orb(g,0xff9293,.934*d,-.214,.328,.197,.111,.067);
+      for(let i=-1;i<=1;i++) orb(g,0xffd0b5,.934*d+i*.074,-.22+(i===0?.03:0),.393,.016);
+      for(let i=0;i<8;i++){
+        const a=i*PI/8;
+        orb(g,0xd6925a,.597*d*cos(a),-.415+.454*sin(a)*d,.526,.013,.029,.011).rotation.z=a;
+      }
+    }
+    orb(g,P.tan,0,-.415,.382,.701,.534,.276);
+    orb(g,0x451934,0,-.281,.644,.247,.155,.137);
+    orb(g,P.white,-.09,-.228,.769,.057,.03,.012);
+    box(g,0x451934,0,-.48,.654,.048,.185,.037,.017);
+    g.add(part(geo.smile(),plastic(0x451934),0,-.532,.642,.214).rotateZ(PI));
+  });
+  const heart = part(heartGeo(),plastic(P.red),0,-1.706,.18,.791);
   front.add(heart);
-  star(front,0,1.68,.24,.87);
+  detail(bear,'flip-crown',g=>{
+    const cap=at(g,0,1.18,.297);
+    cap.scale.setScalar(.852);
+    cap.add(cutout(P.sun,[[-.55,0],[-.717,.675],[-.318,.387],[0,.857],[.318,.387],[.717,.675],[.55,0]],.239,.046));
+    box(cap,0xff9f12,0,.023,.043,1.231,.216,.273,.095);
+    box(cap,P.sun,0,.065,.085,1.161,.113,.244,.05);
+    for (const d of [-1,0,1]){
+      orb(cap,P.sun,d*.711,d?.688:.862,0,.102);
+      orb(cap,d?0x1baffd:P.red,d*.414,.227,.126,.096,.111,.065);
+      orb(cap,P.cream,d*.414-.032,.27,.177,.033);
+    }
+  },'brass');
 
   const small = gear(9), large = gear(12);
   const crew = [-1,0,1].map((side,i)=>{
@@ -146,7 +201,7 @@ export function inside(s: Scene): Activity {
   });
   const lamp = star(back,0,2.008,.413,.66);
   let flip=0, open=false, work=0, angle=0, speed=0, play=0;
-  let finger: number | undefined, pulled=0;
+  let finger: number | undefined, pulled=0, press=0, dragged=false;
   const wheels=new Map<number,{i:number;radians:number;age:number}>();
   const axle=new T.Vector3();
   function around(i:number,p:Touch){
@@ -171,10 +226,16 @@ export function inside(s: Scene): Activity {
       if(open && (inside || p.key.startsWith('work'))) {
         const i=p.key.startsWith('work') ? +p.key.slice(-1) : p.x<-.9?0:p.x>.9?2:1;
         wheels.set(p.id,{i,radians:around(i,p),age:0}); run(i);
-      } else if(!wheels.size) { finger=p.id; pulled=0; }
+      } else if(!wheels.size) {
+        finger=p.id; pulled=0; dragged=false;
+        audio.material('wood',.58);
+      }
     },
     move(p) {
-      if (finger===p.id) pulled=max(pulled,Math.hypot(p.dx,p.dy));
+      if (finger===p.id) {
+        pulled=Math.hypot(p.dx,p.dy);
+        dragged ||= pulled>.89;
+      }
       const w=wheels.get(p.id);
       if(!w)return;
       const next=around(w.i,p),diff=next-w.radians;
@@ -190,7 +251,9 @@ export function inside(s: Scene): Activity {
       if(wheels.delete(p.id)) {if(cancelled)speed=0;return;}
       if (finger!==p.id) return;
       finger=undefined;
-      if (!cancelled)start();
+      // A pat always flips. A long, deliberate pull can be wound
+      // back to the start before letting go.
+      if (!cancelled && (!dragged || pulled>.43)) start();
       pulled=0;
     },
     hint:()=>open && !play ? [crew[1].hub.getWorldPosition(new T.Vector3()).add(new T.Vector3(-.63,.19)),{x:.58,y:2.72}]
@@ -201,12 +264,12 @@ export function inside(s: Scene): Activity {
       const goal = target + (1-2*target)*min(.9,pulled*.32);
       flip=still?target:flip+clamp(goal-flip,-dt*1.81,dt*1.81);
       const turn = ease.inOut(flip);
-      mat.rotation.x = -.74- (PI-.55)*turn+.042*sin(t*2.4);
-      mat.position.y=2.88+.42*sin(turn*PI)+.115*sin(t*2);
+      press+=(Number(finger!=null)-press)*(still?1:1-Math.exp(-dt*24));
+      mat.rotation.x = -.463-(PI-.251)*turn+(still?0:.032*sin(t*2.4)-.122*press*(1-2*turn));
       front.visible=turn<.64; back.visible=turn>.16;
-      loops.forEach(loop=>loop.scale.setScalar(1+.08*sin(4*t)));
-      heart.scale.setScalar(.84+.11*sin(t*4));
-      eyes.scale.y=.1+.9*min(1,abs((t+1)%3.8-.52)*12);
+      for(const loop of loops)loop.scale.setScalar(still?1:1+.042*sin(4*t)-.058*press);
+      heart.scale.setScalar(still?.79:.79+.064*sin(t*4)-.115*press);
+      eyes.scale.y=still?1:.1+.9*min(1,abs((t+1)%3.8-.52)*12);
       if (!back.visible) return;
       if(!wheels.size) {
         work=max(0,work-dt);

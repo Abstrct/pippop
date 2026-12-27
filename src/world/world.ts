@@ -48,13 +48,14 @@ class World {
   camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   private stage: Stage | null = null;
   private frozen = false;
-  private firstScene = true;
+  private preparePrograms = true;
   private idleAt = 0;
   private drawnAt = 0;
   private wake = () => { this.idleAt = performance.now() + 10_000; };
   private timer = new THREE.Timer();
   private t = 0;
   private canvas!: HTMLCanvasElement;
+  private dragRect?: DOMRect;
   private width = 0;
   private height = 0;
   private goal = new THREE.Vector3();
@@ -72,18 +73,22 @@ class World {
   mount(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ray.layers.enable(PICK_ONLY);
+    // Our sky and printed toys both need a working 2D canvas, even on
+    // devices that can still create a WebGL context.
+    let brush;
     try {
+      brush = document.createElement('canvas').getContext('2d', { alpha: false });
+      if (!brush) throw new Error('No 2D canvas');
       this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-    } catch (e) { setTweenFrames(false); console.warn('[pippop] no webgl', e); return; }
+    } catch (e) { setTweenFrames(false); console.warn('[pippop] no graphics', e); return; }
     this.ok = true;
     const r = this.renderer;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.08;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 
-    this.scene.background = new THREE.Color(0x8fd3f2);
     this.scene.fog = new THREE.Fog(0xcdeefc, 40, 150);
-    this.sky = backdrop(this.scene);
+    this.sky = backdrop(this.scene, brush);
     // The prefiltered environment needs a renderable half-float target.
     // Leave the key, fill and room light on lower capability WebGL devices.
     const reflections = r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float');
@@ -128,6 +133,7 @@ class World {
   }
 
   private resize() {
+    this.dragRect = undefined;
     if (!this.ok) return;
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
     // Cap the multisampled 3D surface, leaving all DOM controls and labels at native resolution.
@@ -150,7 +156,7 @@ class World {
   private stopEntrance?: () => void;
   private finishExit?: () => void;
   /** Bring in a new stage; the old one floats off into the sky. */
-  use(next: Stage | null, o: { instant?: boolean } = {}) {
+  use(next: Stage | null, o: { instant?: boolean; preparePrograms?: boolean } = {}) {
     this.wake();
     const old = this.stage, instant = o.instant || reducedMotion() || !this.ok;
     this.stopEntrance?.();
@@ -162,6 +168,7 @@ class World {
     this.frozen = false;
     if (this.canvas) this.canvas.style.cursor = next?.spin ? 'grab' : 'default';
     this.stage = next;
+    if (o.preparePrograms) this.preparePrograms = true;
     this.snapCamera = !!next && instant;
     if (this.ok) this.renderer.shadowMap.needsUpdate = true;
     if (old) {
@@ -427,7 +434,13 @@ class World {
     return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, behind: p.z > 1 };
   }
 
+  /** Fingers moving together share one layout read, even if their
+   * individual trails change the DOM between pointer events. */
+  dragBounds() {
+    return this.dragRect ??= this.canvas.getBoundingClientRect();
+  }
   private frame(time: number) {
+    this.dragRect = undefined;
     if (!this.ok || document.hidden) return;
     this.timer.update();
     // Redraw once after a resize, room change or restored WebGL context.
@@ -481,10 +494,10 @@ class World {
       st.onFit(this.camera);
       st.onFit = undefined;
     }
-    // Submit the first stage's material programs together. In particular,
+    // Submit programs together for first paint and complex new casts. In particular,
     // WebKit can link them in parallel before the first uniform lookup.
-    if (this.firstScene && st) {
-      this.firstScene = false;
+    if (this.preparePrograms && st) {
+      this.preparePrograms = false;
       this.renderer.compile(this.scene, this.camera);
     }
     this.renderer.render(this.scene, this.camera);

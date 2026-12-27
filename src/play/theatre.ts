@@ -77,19 +77,21 @@ function print(theme:number) {
 
 function drape(parent:T.Group,side:number) {
   const curtain=group(parent,side*4.045,0,1.021,'curtain');
+  // Mirror one set of moulds for the matching folds, fringe and tassels.
+  curtain.scale.x=-side;
   const silk=sharedMaterial('stage:red',()=>new T.MeshPhysicalMaterial({
     color:0xc50a39,roughness:.94,sheen:.76,sheenColor:0xff8895,side:T.DoubleSide,
   }));
   function fold(u:number,v:number):[number,number,number] {
     const flute=sin(u*tau*5+.39*v);
     const width=1.19-.53*Math.sin(3.68*v);
-    return [-side*u*width,1.257+v*3.937+.059*(1-v)*(1+flute),.14*flute+.116*u*u];
+    return [u*width,1.257+v*3.937+.059*(1-v)*(1+flute),.14*flute+.116*u*u];
   }
-  const geometry=sharedGeometry('stage:curtain'+side,()=>{
+  const geometry=sharedGeometry('stage:curtain',()=>{
     const shape=sheet(ruby,64,18,fold).geometry;
     const spread=sheet(ruby,64,18,(u,v)=>{
       const [,y,z]=fold(u,v);
-      return [-side*u*4.067,y,z*.856];
+      return [u*4.067,y,z*.856];
     }).geometry;
     shape.morphAttributes.position=[spread.getAttribute('position') as T.BufferAttribute];
     shape.morphAttributes.normal=[spread.getAttribute('normal') as T.BufferAttribute];
@@ -98,20 +100,20 @@ function drape(parent:T.Group,side:number) {
   const cloth=part(geometry,silk);
   cloth.castShadow=false;
   curtain.add(cloth);
-  const tieback=joint(curtain,-side*.337,3.018,.028);
-  tieback.add(cast('stage:tieback'+side,g=>{
+  const tieback=joint(curtain,.337,3.018,.028);
+  tieback.add(cast('stage:tieback',g=>{
     g.add(oval(gold,0,0,.082,.51,.107,.339),
       oval(0xffdf69,0,.052,.11,.499,.076,.334),
-      oval(gold,-side*.242,-.077,.318,.126,.117,.105));
+      oval(gold,.242,-.077,.318,.126,.117,.105));
     for(const d of [-1,1]){
-      const tassel=joint(g,-side*.229,-.12,.297);
+      const tassel=joint(g,.229,-.12,.297);
       tassel.rotation.z=d*.29;
       tassel.add(part(geo.cyl(.039,.039,.267,10),plastic(0xffda49),0,-.152,0),
         part(geo.cyl(.067,.153,.348,16),plastic(gold),0,-.419,0),
         oval(P.cream,0,-.268,0,.079,.092,.084,12));
     }
   },'brass'));
-  const fringe = cast('stage:fringe'+side,g=>{
+  const fringe = cast('stage:fringe',g=>{
     for(let i=0;i<=32;i++){
       const [x,y,z]=fold(i/32,0);
       g.add(oval(gold,x,y+.06,z,.034,.043,.077,8));
@@ -264,13 +266,13 @@ export function theatre(root:T.Group) {
     dispose(){painting?.dispose();},
     tick(t:number,closed:number,playing:number,cue:number,first:boolean) {
       painting?.tick(t,first);
-      for(const {cloth,tieback,fringe} of panels) {
+      for(const {curtain,cloth,tieback,fringe} of panels) {
         cloth.morphTargetInfluences![0]=closed;
         fringe.scale.x=1+2.4176*closed;
         // Open the pleats to span the proscenium and let go of the ties.
         tieback.visible=closed<.102;
         tieback.scale.x=1+closed;
-        tieback.rotation.z=reducedMotion()?0:.058*sin(t*3.1);
+        tieback.rotation.z=reducedMotion()?0:curtain.scale.x*.058*sin(t*3.1);
       }
       play.position.z=1.408-.171*Math.min(1,playing*5);
       play.scale.setScalar(reducedMotion()?1:1+.155*cue*Math.sin(cue*pi*2)**2);

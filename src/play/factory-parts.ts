@@ -21,6 +21,7 @@ const star = (c: number, x: number, y: number, z: number, s: number) =>
 const button = (c: number, x: number, y: number, z: number, r: number) =>
   oval(c,x,y,z,r,r,r*.44,12);
 
+export const seats = [3.875,2.063,.667];
 export const voices = ['giggle','cat','moo','roar'] as const;
 
 export function head(k: number): Piece {

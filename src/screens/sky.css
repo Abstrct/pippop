@@ -66,30 +66,9 @@ body[data-room="sky"] #bubbles { bottom: calc(max(14px, env(safe-area-inset-bott
     max-height: min(40dvh, calc(80dvh - var(--sky-floor) - 170px));
   }
 }
-@media (max-height: 480px) {
-  .sky-room { --sky-floor: calc(max(8px, env(safe-area-inset-bottom)) + 78px); }
-  .sky-room:has(:is(.sky-pet,.sky-search):not([hidden])) .sky-tools {
-    left: max(10px, env(safe-area-inset-left)); transform: none;
-  }
-  body[data-room="sky"] .top .play-launch { margin-left: auto; }
-  .sky-room .sky-find { min-height: 48px; padding: 4px 10px; font-size: 18px; }
-  .sky-room .sky-dice { width: 52px; height: 52px; min-height: 52px; }
-  .sky-room .sky-pet, .sky-room .sky-search {
-    top: auto;
-    left: auto;
-    right: max(12px, env(safe-area-inset-right));
-    bottom: var(--sky-floor);
-    width: min(310px, 50vw);
-    max-height: calc(100dvh - var(--sky-floor) - 74px);
-    padding: 12px;
-    gap: 10px;
-  }
-  .sky-room .sky-name h2 { font-size: 24px; }
-  .sky-room .sky-pet .acts .pill { min-height: 46px; padding: 4px; font-size: 17px; }
-}
 .sky-room .sky-scale[aria-pressed=true] { background: var(--sun); }
 .sky-room .sky-tools .round { flex: none; }
-@media (max-width: 520px), (max-height: 480px) {
+@media (max-width: 520px) {
   .sky-room .sky-find span { display: none; }
   .sky-room .sky-tools { gap: 8px; }
   .sky-room .sky-find, .sky-room .sky-tools .round {
@@ -99,7 +78,7 @@ body[data-room="sky"] #bubbles { bottom: calc(max(14px, env(safe-area-inset-bott
     min-height: 52px;
   }
 }
-@media (max-width: 350px), (max-height: 480px) and (max-width: 650px) {
+@media (max-width: 350px) {
   .sky-room .sky-tools { gap: 5px; }
   .sky-room .sky-find, .sky-room .sky-tools .round, .sky-room .sky-dice {
     width: 46px;
@@ -118,10 +97,6 @@ body[data-room="sky"] #bubbles { bottom: calc(max(14px, env(safe-area-inset-bott
   .sky-room .sky-pet .fact { font-size: 16px; gap: 3px; }
   .sky-room .sky-pet .fact > .ic { width: 24px; height: 24px; }
 }
-@media (max-height: 480px) and (max-width: 555px) {
-  .sky-room:has(:is(.sky-pet,.sky-search):not([hidden])) .sky-scale { display: none; }
-}
-
 /* Keep the card above the controls when a desktop window is short. */
 @media (min-width: 761px) and (min-height: 481px) {
   .sky-room .sky-pet, .sky-room .sky-search { max-height: calc(100dvh - var(--sky-floor) - 195px); }
@@ -134,20 +109,55 @@ body[data-room="sky"] #bubbles { bottom: calc(max(14px, env(safe-area-inset-bott
   .sky-room .sky-face .ic { width: 32px; height: 32px; }
   .sky-room .sky-name h2.long { font-size: 20px; }
 }
-@media (max-height: 375px) {
-  .sky-room .sky-pet { gap: 6px; padding: 8px 12px; }
-  .sky-room .sky-face { display: none; }
-  .sky-room .sky-pet .x { width: 44px; height: 44px; top: 7px; right: 10px; }
-  .sky-room .sky-name h2, .sky-room .sky-name h2.long { font-size: 18px; }
-  .sky-room .sky-name .flag { margin-top: 1px; min-height: 21px; }
-  .sky-room .sky-name .sw { width: 16px; height: 16px; }
-  .sky-room .sky-pet .fact { font-size: 14px; min-height: 32px; padding: 2px 3px; }
-  .sky-room .sky-pet .hearts { grid-template-columns: repeat(3, 14px); }
-  .sky-room .hearts .ic { width: 14px; height: 14px; }
+/* Use the space inside the cutouts, beside the tray. The open pet and
+   search sheets share a width, so changing panels won't move the tools. */
+@media (max-height:480px) {
+  .sky-room {
+    --sky-floor:var(--below,90px);
+    position:fixed; inset:0 max(10px,var(--tray,0px),env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));
+    container:sky / inline-size; z-index:8;
+  }
+  .sky-room .panel { position:absolute; }
+  .sky-room .sky-tools { gap:5px; max-width:100%; }
+  .sky-room:has(:is(.sky-pet,.sky-search):not([hidden])) .sky-tools { left:0; transform:none; }
+  .sky-room .sky-find span, .sky-room .sky-face { display:none; }
+  .sky-room .sky-find, .sky-room .sky-tools .round, .sky-room .sky-dice { padding:0; width:46px; height:46px; min-height:46px; }
+  .sky-room .sky-tools .ic { width:32px; height:32px; }
+  .sky-room .sky-search, .sky-room .sky-pet {
+    inset:auto 0 var(--sky-floor) auto;
+    width:clamp(160px,min(48%,100% - 260px),310px);
+    max-height:calc(100dvh - var(--above,72px) - var(--sky-floor));
+    padding:7px; gap:6px;
+  }
+  .sky-room .sky-pet .x, .sky-room .sky-search .x { width:44px; height:44px; right:7px; top:7px; }
+  .sky-room .sky-name h2, .sky-room .sky-name h2.long { font-size:18px; }
+  .sky-room .sky-name .flag { margin-top:1px; min-height:21px; font-size:14px; }
+  .sky-room .sky-name .sw { width:16px; height:16px; }
+  .sky-room .sky-pet .acts { gap:6px; }
+  .sky-room .sky-pet .acts .pill { min-height:44px; font-size:16px; gap:3px; padding:2px; }
+  .sky-room .sky-pet .acts .ic { width:24px; height:24px; }
+  .sky-room .sky-pet .facts .fact { min-height:28px; font-size:14px; padding:2px; }
+  .sky-room .sky-pet .facts .fact > .ic { width:20px; height:20px; }
+  .sky-room .sky-pet .hearts { grid-template-columns:repeat(3,14px); }
+  .sky-room .hearts .ic { width:14px; height:14px; }
+  .sky-room .sky-search input { min-height:44px; height:44px; padding-inline:8px; font-size:19px; }
+  .sky-room .sky-search .flag { min-height:44px; font-size:16px; padding:3px 7px; gap:4px; }
 }
-
-/* The site's short reduced-motion duration otherwise starts a transition on
-   every layout property. Measure the new toolbar and sheet in the same frame. */
-@media (prefers-reduced-motion: reduce) {
-  .sky-room, .sky-room *, body[data-room="sky"] .top, body[data-room="sky"] .top * { transition: none !important; }
+@container sky (width < 525px) {
+  .sky-room .sky-pet .acts:has(.wide) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .sky-room .sky-pet .acts:has(.wide) .pill { font-size:0; gap:0; grid-column:auto; }
+}
+@container sky (width < 449px) {
+  .sky-room .sky-pet .acts .pill { font-size:0; gap:0; }
+  .sky-room .sky-pet .acts .pill .play-photo { font-size:26px; }
+}
+@container sky (width < 417px) {
+  .sky-room:has(:is(.sky-pet,.sky-search):not([hidden])) .sky-scale { display:none; }
+  .sky-room .sky-search, .sky-room .sky-pet { width:clamp(160px,100% - 208px,208px); }
+}
+@container sky (width < 365px) {
+  .sky-room:has(:is(.sky-pet,.sky-search):not([hidden])) .sky-find { display:none; }
+  .sky-room .sky-search, .sky-room .sky-pet { width:clamp(152px,100% - 158px,181px); }
+  .sky-room .sky-find, .sky-room .sky-tools .round, .sky-room .sky-dice { width:44px; height:44px; min-height:44px; }
+  .sky-room .sky-tools { gap:4px; }
 }

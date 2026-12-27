@@ -3,8 +3,9 @@
 import * as T from 'three';
 import { P, disposeTree, geo, heartGeo, part, plastic, starGeo } from '../world/kit';
 import { band, block, cast, cord, joint, oval, sides, tau, turned } from '../world/craft';
+import { mobilePets } from './catalog';
 import { makeToy } from '../world/toys';
-import { dyes, favouriteColour, recall } from './memory';
+import { beadColours, blockColours, marbleColours, dyes, favouriteColour, recall } from './memory';
 
 const red=0xff1f51, yellow=0xffbd0e, gold=0xe88305, mint=0x0acba2, blue=0x175bef;
 const cream=0xfff6db, ink=0x371e52, plum=0x974aff;
@@ -25,14 +26,22 @@ const toys = {
 };
 type Toy = keyof typeof toys;
 const names=new Map((Object.keys(toys) as Toy[]).map(k=>[toys[k],k]));
-export type Kind = typeof sources[number] | typeof pocketPrizes[number] | Toy | 'balloon';
-const kinds=new Set<string>([...sources,...pocketPrizes,...names.values(),'balloon']);
+const bugs = ['ladybird','snail','caterpillar'] as const;
+const scenery = ['mushroom','daisy'] as const;
+const chest = ['spring','bowling ball','cube','pink feather','banana peel'] as const;
+const crops = ['carrot','radish','turnip'] as const;
+const replicas = [...bugs,...scenery,...chest,...crops,...mobilePets] as const;
+export type Kind = typeof replicas[number] | typeof sources[number] | typeof pocketPrizes[number] | Toy | 'balloon';
+const kinds=new Set<string>([...replicas,...sources,...pocketPrizes,...names.values(),'balloon']);
 export type Treasure = {kind:Kind; tint:number};
 
 export function savedTreasure(): Treasure | undefined {
   const value=recall('keepsake') as Partial<Treasure>|null;
-  if (value && typeof value.kind==='string' && kinds.has(value.kind) &&
-    typeof value.tint==='number' && palette.includes(value.tint)) return {kind:value.kind,tint:value.tint};
+  if (!value || typeof value.kind!=='string' || !kinds.has(value.kind) || typeof value.tint!=='number') return;
+  const {kind,tint}=value;
+  // Keep old recipes playable. Limit new shapes to the small, fixed sets on the bench.
+  if (palette.includes(tint) || (kind==='marble' && marbleColours.includes(tint)) || (kind==='bead' && beadColours.includes(tint)) ||
+      (kind==='brick' && blockColours.includes(tint))) return {kind,tint};
 }
 
 export function copyOf(id:number,key:string,root:T.Group):Treasure {
@@ -42,20 +51,25 @@ export function copyOf(id:number,key:string,root:T.Group):Treasure {
   if (id===8 && (key==='prize' || key==='pocket' || !key)) {
     const i=root.children.filter(o=>o.userData.pick==='prize').findIndex(o=>o.visible);
     kind=pocketPrizes[i]??kind;
-  } else if (id===44) {
+  } else if (id===21 && key.startsWith('bug')) kind=bugs[index]??kind;
+  else if (id===21 && key.startsWith('bump')) kind=scenery[index]??kind;
+  else if (id===23 && key.startsWith('piece')) kind=chest[index]??kind;
+  else if (id===44) {
     const scoops=(recall('treat') as {scoops?:unknown})?.scoops;
     const scoop=key.startsWith('tub')?index:Array.isArray(scoops)?scoops.at(-1):0;
     tint=palette[5+(Number.isInteger(scoop)&&scoop>=0&&scoop<4?scoop:0)];
-  } else if (id===47) tint=key.startsWith('pot')?[red,yellow,plum][index]??red:red;
+  } else if (id===47 && key.startsWith('crop')) kind=crops[index]??kind;
+  else if (id===47) tint=key.startsWith('pot')?[red,yellow,plum][index]??red:red;
+  else if (id===37 && /^[0-7]$/.test(key)) kind=mobilePets[index];
   else if (id===9 && key==='2') kind='balloon';
   else if (id===9 && key==='3') kind='button';
   else if (id===35 && key.startsWith('wagon')) kind=index===0?'bear':index===1?'duck':'pig';
   else if (id===1 && key==='pat') kind='heart';
-  else if (id===41 || id===46 || id===42) tint=palette[index%5];
   // A direct drag should keep the toy under the finger, even when
   // the room swaps its cast. A tap on the patch uses the room's emblem.
   if (key) root.traverseVisible(o=>{
-    if (o.userData.pick===key && o.userData.playType) kind=names.get(o.userData.playType)??kind;
+    if (o.userData.pick!==key) return;
+    if (o.userData.playType) kind=names.get(o.userData.playType)??kind;
   });
   return {kind,tint};
 }
@@ -185,18 +199,63 @@ function recipe(kind:Kind,tint:number,g:T.Group) {
   }
 }
 
+// The originating toy already has these moulds loaded. After a reload only
+// request the one needed by the saved keepsake, off the first frame's path.
+type Mould = (root:T.Group)=>void;
+function replica(kind:Kind,tint:number): Promise<Mould> | undefined {
+  if (kind==='brick' && blockColours.includes(tint)) {
+    return import('./block-shapes').then(({carving})=>root=>{
+      const block=carving(blockColours.indexOf(tint));
+      block.scale.setScalar(.659);
+      root.add(block);
+    });
+  }
+  if (kind==='bead' && beadColours.includes(tint)) {
+    return import('./bead-shape').then(({bead})=>root=>{
+      const charm=bead(root,beadColours.indexOf(tint));
+      charm.scale.setScalar(.822);
+      charm.rotation.x=1.129;
+    });
+  }
+  const pendant=mobilePets.find(pet=>pet===kind);
+  if (pendant) return import('../world/charms').then(({mobileCharm})=>root=>{
+    const charm=mobileCharm(pendant);
+    charm.root.scale.setScalar(1.18);
+    root.add(charm.root);
+  });
+  const crop=crops.findIndex(k=>k===kind);
+  if (crop>=0) return import('./harvest').then(({pocketCrop})=>root=>pocketCrop(root,crop));
+  const bug=bugs.findIndex(k=>k===kind), prop=scenery.findIndex(k=>k===kind), item=chest.findIndex(k=>k===kind);
+  if (bug>=0 || prop>=0 || item>=0) {
+    return import('./visitors').then(({pocketShape})=>root=>pocketShape(root,bug,prop,item));
+  }
+}
+
 export function miniature({kind,tint}:Treasure) {
   const root=new T.Group();
   root.name='keepsake-'+kind;
   const toy=Object.hasOwn(toys,kind)?makeToy(toys[kind as keyof typeof toys]):undefined;
+  const mould=replica(kind,tint);
+  const noShadow=()=>root.traverse(o=>{o.castShadow=o.receiveShadow=false;});
   if (toy) {
     toy.root.scale.setScalar(1.16/toy.height);
     toy.root.position.y=-.53; toy.root.rotation.y=-.43;
     root.add(toy.root);
+  } else if (mould) {
+    // The star stays if the shape is unavailable offline. A child can
+    // still take it out, or change rooms before the import settles.
+    const star=part(starGeo(),plastic(yellow),0,0,0,.85);
+    root.add(star);
+    void mould.then(build=>{
+      if (!root.parent) return;
+      build(root);
+      root.remove(star);
+      noShadow();
+    },()=>{});
   } else {
     const variable=['marble','cone','flower','brick','parcel','brush','bead'].includes(kind);
     root.add(cast('mini:'+kind+(variable?':'+tint:''),g=>recipe(kind,tint,g)));
   }
-  root.traverse(o=>{o.castShadow=o.receiveShadow=false;});
+  noShadow();
   return {root,dispose(){toy?.dispose();root.removeFromParent();disposeTree(root);}};
 }

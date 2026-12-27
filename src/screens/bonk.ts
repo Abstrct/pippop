@@ -7,6 +7,7 @@ import { h, bubble, keepFocus, morph } from '../core/dom';
 import { icon } from '../ui/icons';
 import { portrait } from '../ui/portrait';
 import './bonk.css';
+import { observeRoom, roomSpace } from '../ui/room-space';
 import { shout } from '../ui/hud';
 import { world } from '../world/world';
 import { bonkStage, type BonkUnit } from '../world/bonk';
@@ -30,7 +31,7 @@ const LEVEL_ICON: Record<string, string> = { space: 'moon', air: 'cloud', land: 
 const FACE: Record<string, [string, string]> = { good: ['check', 'Yes'], fair: ['check', 'Ok'], risky: ['oops', 'Eek'], deadly: ['no', 'No'], futile: ['no', 'No'] };
 
 export function bonk(ctx: Ctx): Screen {
-  const stage = bonkStage({ pick: (id) => { if (!id) return; if (id === 'die') { void lucky(); return; } const p = me(); if (p?.structs.has(id)) chooseA(id); else chooseT(id); } });
+  const stage = world.renderer ? bonkStage({ pick: (id) => { if (!id) return; if (id === 'die') { void lucky(); return; } const p = me(); if (p?.structs.has(id)) chooseA(id); else chooseT(id); } }) : null;
   world.use(stage);
   const bar = h('div', { class: 'war', role: 'group', 'aria-label': 'Steps' });
   const side = h('section', { class: 'teams', 'aria-label': 'Toys' });
@@ -170,7 +171,7 @@ export function bonk(ctx: Ctx): Screen {
       if (sh.targetFelled) departing.push(sh.targetId);
       if (sh.blockerFelled && sh.blockerId) departing.push(sh.blockerId);
       if (bw.attackerFelled) departing.push(bw.attackerId);
-      stage.strike(bw.attackerId, sh.targetId, { miss: sh.evaded, mine, departing, blocker: sh.blockerId, done: () => {
+      if (stage) stage.strike(bw.attackerId, sh.targetId, { miss: sh.evaded, mine, departing, blocker: sh.blockerId, done: () => {
         if (!el.isConnected) return;
         if (sh.evaded) { stage.pop(sh.targetId, 'Boing!', 'miss'); audio.chime('boing'); }
         else if (sh.blockerId) { stage.pop(sh.blockerId, sh.damage ? `-${sh.damage}` : 'Hug!', 'guard'); audio.chime('hug'); }
@@ -208,7 +209,7 @@ export function bonk(ctx: Ctx): Screen {
   }));
 
   /* ── paint ── */
-  let sceneSig = '';
+  let sceneSig = '', popUp = false;
   const unit = (s: OwnedStruct): BonkUnit => ({ id: s.id, type: s.typeId, realm: realmOf(s), mat: s.type!.category === 'planet', health: s.health, max: s.type!.maxHealth, sleep: s.built && !s.online, hidden: s.hidden });
   function paintScene() {
     const p = me(), f = foe();
@@ -217,12 +218,13 @@ export function bonk(ctx: Ctx): Screen {
     const sig = JSON.stringify([a,b,names]);
     if (sig !== sceneSig) {
       sceneSig = sig;
-      stage.set(a, b, names);
-      el.classList.toggle('match', !stage.sweep);
-      el.classList.toggle('pop-up', !!stage.sweep);
+      stage?.set(a, b, names);
+      popUp = stage ? !!stage.sweep : !p && !f;
+      el.classList.toggle('match', !popUp);
+      el.classList.toggle('pop-up', popUp);
       el.classList.toggle('solo', !f || !p);
     }
-    stage.mark('a', atk); stage.mark('t', mark);
+    stage?.mark('a', atk); stage?.mark('t', mark);
   }
   function paintBar() { const t = h('div'); buildBar(t); morph(barBox, t); barBox.hidden = t.hidden; }
   function buildBar(bar: HTMLElement) {
@@ -274,7 +276,7 @@ export function bonk(ctx: Ctx): Screen {
   async function lucky() {
     const p = me();
     if (!p || dicing) return;
-    dicing = true; stage.roll(); paintStrike(); audio.chime('shake');
+    dicing = true; stage?.roll(); paintStrike(); audio.chime('shake');
     const t0 = Date.now();
     try {
       const id = await luckyKid(p);
@@ -359,32 +361,32 @@ export function bonk(ctx: Ctx): Screen {
   function orient() { centreTeams = true; frameArena(); }
   function frameArena() {
     if (!el.isConnected) return;
-    const top = document.querySelector('.top')!.getBoundingClientRect().bottom;
-    const low = document.querySelector('.dock')!.getBoundingClientRect().top;
-    if (stage.sweep) {
+    const {above,below,right} = roomSpace(el,11);
+    if (popUp) {
       const aside = matchMedia('(orientation: landscape) and (max-height: 620px)').matches;
-      world.frameInset(top + 6, innerHeight - Math.min(low,aside ? low : strikeBox.getBoundingClientRect().top) + 6);
-      world.frame0(aside ? -48 : 0);
-      stage.view.fitWidth = 16;
+      const play = strikeBox.getBoundingClientRect();
+      const left = aside ? play.right + 10 : 0;
+      world.frameInset(above - 4,aside ? below : innerHeight - play.top + 6);
+      world.frame0((right - left) / 2);
+      if (stage) stage.view.fitWidth = (right ? 17.8 : 16) * innerWidth / Math.max(1,innerWidth - left - right);
       return;
     }
-    el.style.setProperty('--above',Math.ceil(top + 10)+'px');
-    el.style.setProperty('--below',Math.ceil(innerHeight - low + 11)+'px');
     const r = opening.getBoundingClientRect();
-    world.frameInset(r.top,innerHeight-r.bottom);
+    // The front lip projects below the centre of a wide, shallow rug.
+    const lip = r.width > r.height * 1.35 ? r.height * .11 : 0;
+    world.frameInset(r.top,innerHeight-r.bottom + lip);
     world.frame0(Math.round((innerWidth-r.left-r.right)/2));
-    stage.fit(r.width, !sideBox.querySelector<HTMLElement>('h3')?.offsetWidth);
+    stage?.fit(r.width, !sideBox.querySelector<HTMLElement>('h3')?.offsetWidth);
     bonkBubble.frame(r);
     if (centreTeams) {
       centreTeams = false;
       for (const e of sideBox.querySelectorAll('.on')) e.scrollIntoView({block:'center',inline:'center'});
     }
   }
-  const resize = new ResizeObserver(frameArena);
-  for (const node of [opening,bar,strike,document.querySelector('.top')!,document.querySelector('.dock')!]) resize.observe(node);
+  const resize = observeRoom(frameArena, opening, bar, strike);
   offs.push(() => resize.disconnect());
   const playKey = (e:KeyboardEvent) => {
-    if(!stage.sweep || !world.ok || e.repeat || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.veil')) return;
+    if(!stage?.sweep || !world.ok || e.repeat || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.veil')) return;
     if(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input,textarea,select'))) return;
     if(/^[123]$/.test(e.key)) stage.sweep(String(Number(e.key)-1));
   };

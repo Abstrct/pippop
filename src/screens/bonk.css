@@ -5,7 +5,7 @@
   --btn: 57px;
   --edge: 10px;
   position:fixed;
-  inset:var(--above,120px) max(var(--edge),env(safe-area-inset-right))
+  inset:var(--above,120px) max(var(--edge),env(safe-area-inset-right),var(--tray,0px))
     var(--below,100px) max(var(--edge),env(safe-area-inset-left));
   display:grid;
   grid-template:"steps steps" auto "rug rug" minmax(0,1fr) "ours theirs" auto "move move" auto /
@@ -95,7 +95,7 @@
     scroll-snap-type:y proximity;
   }
 }
-@media (min-width: 460px) and (max-height:640px) and (orientation:landscape) {
+@media (max-height:640px) and (orientation:landscape), (max-height:460px) {
   .arena-room.match {
     --btn:48px;
     grid-template:
@@ -140,7 +140,7 @@
   .arena-room.solo .ours { grid-column:ours; }
   .arena-room.solo .theirs { grid-column:theirs; }
 }
-@media (min-width: 460px) and (max-height:374px) and (orientation:landscape) {
+@media (max-height:374px) {
   .match .war { position:absolute; grid-area:1/1/-1/2; inset:0 0 auto; margin:0 auto; width:fit-content; }
   .match .squad { margin-block:0 9px; }
   .match .rug-window { margin-top:31px; }
@@ -193,4 +193,21 @@
     border-radius:14px; background:var(--cream); justify-content:safe start;
   }
   .match .squad { margin-bottom:6px; }
+}
+
+/* On a sideways phone the guest's local toy and the player's teams
+   use the same opening between the controls. */
+@media (orientation:landscape) and (max-height:460px) {
+  .arena-room.pop-up .panel.strike { top:calc((100dvh + var(--above) - var(--below)) / 2); }
+}
+@media (max-width:580px) and (max-height:460px) {
+  .arena-room.match { grid-template-columns:minmax(0,1fr) repeat(2,clamp(78px,21%,105px)); }
+  .arena-room.solo .strike .row:has(.big-word) { display:none; }
+  .match .strike .row.nowrap .pill { gap:3px; font-size:16px; padding-inline:6px; }
+  .match .strike .row.nowrap .pill .ic { width:24px; height:24px; }
+}
+@media (max-width:424px) and (max-height:300px) {
+  .match .squad { margin-bottom:5px; }
+  .match .squad .toy-row { padding-block:1px 3px; }
+  .match .strike { padding-block:0 5px; max-height:50px; }
 }

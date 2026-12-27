@@ -12,7 +12,10 @@ const {PI,sin,abs}=Math;
 const clamp=(v:number)=>T.MathUtils.clamp(v,0,1);
 const ease=(u:number)=>{const t=clamp(u); return t*t*(3-2*t);};
 const blue=0x036df3, red=0xff2859, butter=0xffc417, ink=0x432259;
-const rooms=[1,5,7,10,12,17,19,21,22,23,24,26,29,32,34,35,37,41,42,43,44,45,47];
+// Duck needs a clear strip of drum for the house and star. Avoid a
+// second Duck, raised floors and stealing touches from loose treasure,
+// the front of the mobile or a vegetable waiting to be replanted.
+const rooms=[1,17,19,21,24,26,32,41,42,43,44,45];
 let disguises=0;
 
 function props(layer:T.Group) {

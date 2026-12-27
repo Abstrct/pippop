@@ -1,51 +1,20 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { P, geo, part, plastic, ease, reducedMotion, heartGeo } from '../world/kit';
-import { Scene, clamp, mix, shade, TAU, mark, cord, at as v, handle } from './land-kit';
+import { Scene, clamp, mix, shade, mark, cord, at as v, handle } from './land-kit';
 import { at, orb, box, ring, disc, star } from './network-kit';
-import { detail, maple, screw, turned } from './network-finish';
+import { detail, maple, screw } from './network-finish';
+import { bead } from './bead-shape';
 import { beadColours as colors, recall, remember } from './memory';
 import type { Activity, PlayContext, Touch } from './types';
 
 const {sin,cos,PI,abs,min,max,hypot}=Math;
-const petals=[0,6,0,4,0,5];
 const rackX=(i:number)=>(i-2.5)*1.319;
 const row=1.153;
 const path=(x:number)=>3.52+.517*sin(1.201*x+.273);
 const angle=(x:number)=>Math.atan(.621*cos(1.201*x+.273));
 const tip=3.742, centre=3.542;
 const seat=(i:number)=>-2.049+i*.928;
-
-// Turn each bead around its bore. The interior is bare wood. A few have
-// fluted sides, like the petal shapes in a box of wooden lacing beads.
-function bead(parent:T.Group,i:number) {
-  return detail(parent,'lacing-bead'+i,g=>{
-    const radius=i===4?.561:.546;
-    const wood=turned(colors[i],[
-      [.171,-.317],[.207,-.39],[.269,-.418],[.378,-.396],[.477,-.313],
-      [radius,-.174],[radius+.016,0],[radius,.174],[.477,.313],
-      [.378,.396],[.269,.418],[.207,.39],[.171,.317],[.171,-.317],
-    ],36);
-    if(i%2) {
-      const p=wood.geometry.getAttribute('position');
-      for(let j=0;j<p.count;j++){
-        const x=p.getX(j),z=p.getZ(j);
-        const f=1+.118*clamp((hypot(x,z)-.22)*4,0,1)*cos(petals[i]*Math.atan2(x,z));
-        p.setX(j,x*f); p.setZ(j,z*f);
-      }
-      wood.geometry.computeVertexNormals();
-    }
-    g.add(wood);
-    g.add(turned(0xffcc82,[[.212,.401],[.151,.338],[.151,-.338],[.212,-.401]],24));
-    for(const d of [-1,1])ring(g,P.cream,0,d*.411,0,.212,.024).rotation.x=PI/2;
-    for(let j=0;j<12;j++){
-      const a=j*TAU/12;
-      if(j%2===0)orb(g,P.cream,.352*sin(a),.397,.352*cos(a),.044,.024,.043);
-      const r=radius+.013+(i%2?.063*cos(petals[i]*a):0);
-      orb(g,i===2?0xff782b:P.cream,r*sin(a),0,r*cos(a),.056,.086,.056);
-    }
-  });
-}
 
 function rack(g:T.Group) {
   const wood=maple(),base=at(g,0,0,.623);
@@ -276,6 +245,11 @@ export function make(ctx:PlayContext):Activity {
   }
   return s.finish({
     targets:()=>picks,down,move,
+    pocketTint(finger) {
+      if(finger===undefined)return colors[next];
+      const hand=held.get(finger);
+      return colors[hand?.item?.i ?? hand?.color ?? pieces.find(b=>b.finger===finger)?.i ?? next];
+    },
     up(p,cancelled){
       if(flights.delete(p.id))return;
       const tug=pieces.find(a=>a.finger===p.id);

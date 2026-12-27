@@ -434,6 +434,7 @@ export function parade(s:Scene): Activity {
   },'brass'));
   const hands=new Map<number,number>();
   let x=1.86,y=4.16,lead=0,phase=0,burst=0,march=0,wind=0;
+  let showSalute=false;
   let clear:ReturnType<typeof confetti>|undefined;
   function steer(p:Touch){
     x=clamp(p.x+.82,-2.27,3.84);y=clamp(p.y,4.06,4.93);lead=3.1;
@@ -443,8 +444,9 @@ export function parade(s:Scene): Activity {
     w.age=0;w.toy.squash(.4);
   }
   return {
-    hint:()=>[mark(badge),at(flag.position.x>0?-1.83:1.83,4.09,.3)],
+    hint:()=>showSalute ? [mark(drum)] : [mark(badge),at(flag.position.x>0?-1.83:1.83,4.09,.3)],
     down(p){
+      showSalute=p.key==='flag';
       steer(p);
       hands.set(p.id,p.x);
       if(march<=0)march=16;

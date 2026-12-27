@@ -5,13 +5,12 @@ import { audio } from '../core/audio';
 import { band, block, cast, oval, sides, turned } from '../world/craft';
 import { P, confetti, geo, glass, part, plastic, reducedMotion, sharedGeometry, sharedMaterial } from '../world/kit';
 import { Scene, at, clamp, group, handle, mark, shade, star } from './land-kit';
-import { recall, remember } from './memory';
+import { marbleColours as palette, recall, remember } from './memory';
 import type { Activity, PlayContext, Point, Touch } from './types';
 
 const {sin,cos,PI,abs,max,hypot}=Math;
 const cream=0xfff4cd, red=0xf12a4b, gold=0xffb616, aqua=0x00c4af, ink=0x202455, blue=0x1370df;
 const shell=[0x52d755,0xff795e,0x35c2f9,0xd678ff];
-const palette=[red,0x14c480,0x9f3fe7,0xff8c12,0x195dff,0xff4397];
 const R=.218, width=3.84, lane=width/2, dropY=4.681, lip=.686;
 const span=.992, tilt=.358, step=1/144, limit=22;
 const cartX=(x:number)=>clamp(x,-3.134,3.134);
@@ -24,7 +23,8 @@ function track(x:number,y:number,d:number){
   return {x,y,angle:d*tilt,target:d*tilt,speed:0,kick:0};
 }
 function ball(x:number,y:number,vx:number,vy:number,color:number){
-  return {x,y,vx,vy,color,stuck:0,spin:0,angle:x,held:false};
+  return {x,y,vx,vy,color,stuck:0,spin:0,angle:x,held:false,
+    trail:new Float32Array([x,y,x,y,x,y]),sample:0};
 }
 type Ball=ReturnType<typeof ball>;
 
@@ -306,21 +306,44 @@ function marbles(s:Scene){
   const cores=s.batch(limit,geo.ball(18),plastic(0xffffff,{rough:.132}));
   const stripes=s.batch(limit,geo.ring(.993,.077,18),plastic(P.white));
   const glints=s.batch(limit,geo.ball(8),plastic(P.white,{glow:.24}));
+  // A milky rim separates the moving glass from the pegs and star
+  // pivots. Tiny trailing beads trace actual bounces, including reversals.
+  const rims=s.batch(limit,geo.ring(1.015,.108,18),plastic(P.cream,{glow:.23}));
+  const trail=s.batch(limit*3,geo.ball(8),plastic(P.white,{glow:.18}));
+  rims.name='marble-rims'; trail.name='marble-trail';
   const m=new T.Object3D(), color=new T.Color();
-  for(const group of [cores,stripes,glints])group.count=0;
-  return (balls:Ball[])=>{
+  const groups=[cores,stripes,glints,rims];
+  for(const group of groups)group.count=0;
+  return (balls:Ball[],dt:number,still:boolean)=>{
+    let traces=0;
     balls.forEach((b,i)=>{
-      const r=b.held?R*1.147:R, z=b.held ? .534 : 0;
+      const r=b.held?R*1.147:R, z=b.held ? .534 : .214;
       m.position.set(b.x,b.y,z);m.scale.setScalar(r);
       m.rotation.set(0,0,0);m.updateMatrix();
       cores.setMatrixAt(i,m.matrix);cores.setColorAt(i,color.setHex(b.color));
+      m.rotation.x=-.183; m.updateMatrix();
+      rims.setMatrixAt(i,m.matrix);
       m.rotation.set(1.276,0,b.angle,'ZXY');m.updateMatrix();
       stripes.setMatrixAt(i,m.matrix);
       m.position.set(b.x-r*.38,b.y+r*.46,z+.802*r);
       m.rotation.set(-.447,-.491,0);m.scale.set(.192*r,.131*r,.065*r);m.updateMatrix();
       glints.setMatrixAt(i,m.matrix);
+      const path=b.trail;
+      b.sample+=dt;
+      if(b.sample>=.034){
+        path.copyWithin(2,0,4);path[0]=b.x;path[1]=b.y;
+        b.sample%=.034;
+      }
+      if(still||b.held)return;
+      for(let k=0;k<6;k+=2){
+        if(hypot(b.x-path[k],b.y-path[k+1])<R*1.17)continue;
+        m.position.set(path[k],path[k+1],.093);m.scale.setScalar(.095-k*.013);
+        m.updateMatrix();trail.setMatrixAt(traces++,m.matrix);
+      }
     });
-    for(const group of [cores,stripes,glints]){
+    trail.count=traces;
+    if(traces)trail.instanceMatrix.needsUpdate=true;
+    for(const group of groups){
       group.count=balls.length;
       if(balls.length)group.instanceMatrix.needsUpdate=true;
     }
@@ -390,7 +413,8 @@ export function make(ctx:PlayContext):Activity{
   }
   function release(x:number){
     const n=seq++;
-    balls.push(ball(x,dropY,.431*sin(n*2.409+.434),-.347,palette[n%palette.length]));
+    // The first marble rolls across a red bar. Lead with green glass.
+    balls.push(ball(x,dropY,.431*sin(n*2.409+.434),-.347,palette[(n+1)%palette.length]));
     rumble=1;
     if(!noise){audio.chime('pop');noise=.155;}
   }
@@ -480,6 +504,10 @@ export function make(ctx:PlayContext):Activity{
     if(!cancelled)save();
   }
   return s.finish({
+    pocketTint(finger) {
+      const ball=finger===undefined?undefined:hands.get(finger)?.ball;
+      return ball?.color ?? balls.at(-1)?.color ?? palette[(seq+1)%palette.length];
+    },
     receive:kind=>({
       action:'drop',size:.683,
       to(out){cart.localToWorld(out.set(0,.19,.22));},
@@ -545,7 +573,7 @@ export function make(ctx:PlayContext):Activity{
         f.frog.position.y=.238+(bonus&&!still ? .147*abs(sin(t*9+i)) : 0);
         if(!bonus&&f.stored===-1)f.pearl.material=plastic(P.cream);
       });
-      render(balls);
+      render(balls,dt,still);
     },
     dispose(){clear?.();},
   });

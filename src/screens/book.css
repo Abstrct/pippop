@@ -59,6 +59,11 @@
 .flow .ic { width: var(--size); height: var(--size); --size: min(11cqw, 67px, var(--limit, 67px)); }
 .flow:not(:has(.pair)) { gap: min(3cqw, 18px); }
 .flow:not(:has(.pair)) .ic { --size: min(14cqw, 76px, var(--limit, 76px)); }
+@container leaf (width < 240px) {
+  .flow:not(:has(.pair)) { gap:2cqw; }
+  .flow:not(:has(.pair)) .ic { --size:min(16cqw,var(--limit,76px)); }
+  .flow .arrow { font-size:7cqw; }
+}
 @container leaf (height < 248px) {
   .book-page .flow { --limit: calc(33.333cqh - 16px); min-height: calc(33.333cqh - 8px); }
 }
@@ -66,7 +71,7 @@
   .book-page .flow { --limit: calc(50cqh - 14px); min-height: calc(50cqh - 6px); }
 }
 @container leaf (height < 96px) {
-  .book-page .flow { --limit: calc(100cqh - 8px); min-height: 100cqh; }
+  .book-page .flow { --limit: max(30px,100cqh - 8px); min-height: max(44px,100cqh); }
 }
 .flow .arrow { font-size: min(8cqw, 38px); line-height: 1; font-weight: 700; color: #dc8624; }
 .book-page :is(.flow,.wcard):active { box-shadow: 0 1px var(--cream-d); background: #ffefb7; translate: 0 3px; }
@@ -110,7 +115,7 @@
 
 @media (max-width: 760px) {
   .book { width: calc(100vw - 20px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 94px); height: min(49dvh, calc(100dvh - 246px)); }
-  .book-tabs { padding: 0 11px; gap: 4px; }
+  .book-tabs { padding: 0 clamp(7px,50vw - 153px,11px); gap: 4px; }
   .book-tab { width: 50px; height: 44px; border-radius: 16px 16px 0 0; }
   .book-tab[aria-selected="true"] { height: 52px; }
   .book-tab .ic { width: 27px; height: 27px; }
@@ -133,9 +138,20 @@
 @media (min-width: 761px) and (orientation: landscape), (min-width: 460px) and (max-height: 620px) and (orientation: landscape) {
   .book { left: auto; transform: none; right: max(16px,env(safe-area-inset-right)); width: min(56vw,880px); height: min(70dvh,calc(100dvh - 226px),740px); }
 }
-@media (max-height: 620px) and (orientation: landscape) {
-  .book { height: calc(100dvh - 175px - env(safe-area-inset-bottom)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 91px); }
-  .book-tabs { padding: 0 10px; gap: 4px; }
+@media (max-height:620px) and (orientation:landscape), (max-height:460px) {
+  .book {
+    --edge:max(var(--tray,0px),12px,env(safe-area-inset-right));
+    --space:calc(100vw - var(--edge) - max(10px,env(safe-area-inset-left)));
+    inset:calc(var(--above,76px) - 4px) var(--edge) calc(var(--below,92px) + 7px) auto;
+    width:clamp(181px,min(61vw,var(--space) * .67),630px);
+    transform:none; height:auto; padding-top:44px;
+  }
+  .book-tabs {
+    position:absolute; right:0; top:0; width:max(100%,296px);
+    max-width:var(--space);
+    padding:0 6px; gap:4px; justify-content:center;
+  }
+  .book-tabs .book-tab { min-width:44px; }
   .book-tab, .book-tab[aria-selected="true"] { width: 50px; height: 44px; transform: none; }
   .book-tab[aria-selected="false"] { background: color-mix(in srgb, var(--c) 68%, white); }
   .book-tab .ic { width: 26px; height: 26px; }
@@ -146,14 +162,34 @@
   .book-turn2 { display: grid; }
   .book-more:not(.on) { display: none; }
 }
-@media (max-height: 394px) and (orientation: landscape) {
+@media (max-height: 394px) {
   .book-foot:has(.book-more.on) .book-turn2 { display: none; }
 }
-@media (max-height: 340px) and (orientation: landscape) {
-  .book-foot { gap: 5px; }
-  .book-turn2 { width: 40px; height: 40px; }
+@media (max-width:547px) and (max-height:300px) {
+  .book { top:calc(var(--above) - 6px); bottom:var(--below); }
+  .book-body { padding:2px; }
+  .book-leaf { padding-right:48px; }
+  .book-page { padding:1px 3px 5px; scroll-padding-block:1px 5px; }
+  .book-foot { right:2px; }
+  .book-turn2 { display:none; }
+  .words-grid { --row:max(44px,100cqh); }
+  .wcard:not(:has(.eq)) > .ic { --picture:min(72cqw,54cqh); }
 }
 @media (prefers-reduced-motion: reduce) {
   .book-more.on:not(.up) .ic, .wcard.wiggle-once > .ic, .wcard.pulse > .ic { animation: none; }
   .book-more .ic, .book-tab { transition: none; }
+}
+
+/* Older browsers have no container-relative units. Portraits are spans
+   with absolutely positioned art, so give them a definite size here too. */
+@supports not (width:1cqw) {
+  .book-page .flow { min-height:56px; gap:2%; }
+  .flow .ic { width:11%; height:auto; aspect-ratio:1; max-width:66px; }
+  .flow .pair { width:22%; max-width:132px; }
+  .flow .pair .ic { width:50%; }
+  .flow .arrow { font-size:clamp(14px,4vw,30px); }
+  .words-grid { grid-auto-rows:106px; grid-template-columns:repeat(auto-fill,minmax(82px,1fr)); }
+  .wcard > .ic { width:54px; height:54px; }
+  .wcard b { font-size:16px; }
+  .wcard .eq .ic { width:18px; height:18px; }
 }

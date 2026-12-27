@@ -7,6 +7,12 @@ await playroom('flood',52,async({p,ev,tap,touch,advance,at,point,resize})=>{
   const mode=()=>ev('obj("weather").children.findIndex(o=>o.visible)');
   const objects=await ev('count()');
   const dry=await level();
+  const demo=()=>ev(`
+    const hand=document.querySelector('.play-hand.sliding');
+    if(!hand)return;
+    const pos=new DOMMatrix(hand.style.transform);
+    return game.hit(pos.e+31,pos.f+11,true);
+  `);
   await advance(160);
   assert.ok(await ev('!!document.querySelector(".play-hand.sliding")'));
   await tap('cloud');await advance(54);
@@ -15,6 +21,8 @@ await playroom('flood',52,async({p,ev,tap,touch,advance,at,point,resize})=>{
   assert.ok(await level()>dry+1.6);
   assert.ok(await ev('obj("sailor").position.y>1.72 && obj("lorry").position.y<.31'));
   assert.equal(await mode(),0);
+  await advance(249);
+  assert.equal(await demo(),'raft','filling to the top still introduces Duck');
 
   // The cloud must not steal a touch on the floating toys at high tide.
   for(const k of ['raft','sailor','lorry','cloud','plug']){
@@ -39,6 +47,9 @@ await playroom('flood',52,async({p,ev,tap,touch,advance,at,point,resize})=>{
   // A second hand can pull the plug even if the first stays on the cloud.
   await touch('Start',await at('cloud'));await advance(100);
   assert.ok(await level()>dry+1.62);
+  await touch('End');await advance(314);
+  assert.equal(await demo(),'lorry','try lifting the heavy toy on the next fill');
+  await touch('Start',await at('cloud'));
   await touch('Start',await at('cloud'),await at('plug'));await advance(120);
   await touch('End');
   assert.equal(await mode(),2);

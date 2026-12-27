@@ -96,6 +96,14 @@ try{
   assert.ok(await ev('item("seesaw").rotation.z<0 && ball().x<0'));
   await step(110);
   assert.deepEqual(await ev('ball().toArray()'),home,'rewind recovers the original pose');
+  await step(128);await settle();
+  assert.ok(await ev(`
+    const hand=document.querySelector('.play-hand.sliding');
+    const stop=document.querySelector('.play-stop');
+    if(!hand || !stop)return false;
+    const pos=new DOMMatrix(hand.style.transform);
+    return game.hit(pos.e+31,pos.f+11,true)==='candy' && parseFloat(stop.style.left)>pos.e+59;
+  `),'after a roll and rewind, show how to roll the marble by hand');
   const play=await point('play');
   for(let i=0;i<8;i++){
     await p.click(...play);await step(15);

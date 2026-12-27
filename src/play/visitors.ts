@@ -1,8 +1,10 @@
 import * as T from 'three';
+import { plume } from './plume';
 import { audio } from '../core/audio';
-import { P, geo, part, plastic, felt, reducedMotion } from '../world/kit';
+import { P, geo, part, plastic, reducedMotion } from '../world/kit';
 import { Scene, TAU, clamp, shade } from './land-kit';
-import { at, box, face, orb, star, ring, disc } from './network-kit';
+import { cast, cutout } from '../world/craft';
+import { at, bead, box, face, orb, star, ring, disc } from './network-kit';
 import { maple, detail, screw, turned } from './network-finish';
 import type { Activity, Point, Touch } from './types';
 
@@ -13,39 +15,6 @@ function tube(g: T.Group, c: number, points: T.Vector3[], r: number, segments: n
   const path = new T.CatmullRomCurve3(points);
   const m = part(new T.TubeGeometry(path, segments, r, 8), plastic(c));
   g.add(m); return m;
-}
-
-// Two felt pieces stitched to a bent quill, shared by tickles and the toy chest.
-export function plume(parent: T.Group, pink=false) {
-  const blade = new T.Shape();
-  blade.moveTo(-.044,-.519);
-  blade.bezierCurveTo(.17,-.463,.437,-.292,.462,.022);
-  blade.lineTo(.301,-.026);
-  blade.bezierCurveTo(.465,.107,.504,.28,.461,.465);
-  blade.lineTo(.226,.302);
-  blade.bezierCurveTo(.457,.642,.421,.689,.358,.96);
-  blade.lineTo(.243,.818);
-  blade.bezierCurveTo(.337,1.069,.247,1.349,.032,1.605);
-  blade.bezierCurveTo(.025,1.076,-.033,.514,-.044,-.519);
-  const geometry = new T.ExtrudeGeometry(blade,{depth:.084,bevelSize:.036,bevelThickness:.053,bevelSegments:3,curveSegments:6});
-  const pos=geometry.getAttribute('position');
-  for(let i=0;i<pos.count;i++) {
-    const x=pos.getX(i),y=pos.getY(i);
-    pos.setZ(i,pos.getZ(i)-.31*x*x+.049*sin(2*y));
-  }
-  geometry.computeVertexNormals();
-  const left=part(geometry,felt(pink?0xea4993:0x00b294));
-  left.scale.x=-1;
-  parent.add(left,part(geometry,felt(pink?0xff87bb:0x34e5d5)));
-  tube(parent,0xffcc61,[
-    new T.Vector3(-.03,-1.139,.063), new T.Vector3(0,-.49,.111),
-    new T.Vector3(.034,.42,.177), new T.Vector3(.026,1.369,.157),
-  ],.041,19);
-  orb(parent,gold,-.029,-1.13,.064,.064);
-  for(const side of [-1,1])for(let j=0;j<3;j++) {
-    const c=pink?0xffc3df:0x92f2de;
-    orb(parent,c,.174*side,j*.434-.234,.133+.04*sin(j*1.5),.024,.156-j*.016,.029).rotation.z=-side*.804;
-  }
 }
 
 function visitor(root: T.Group, id: number) {
@@ -92,57 +61,106 @@ function visitor(root: T.Group, id: number) {
     }
   }
   const head = at(body, id === 0 ? 0 : .495, id === 0 ? -.31 : .025, .405);
-  orb(head, color, 0, 0, 0, .439, .424, .32);
-  // A pale face gives the dark ladybird the same bright bead eyes as her friends.
-  if (id === 0) orb(head, 0xffd696, 0, -.012, .171,.393,.321,.15);
+  detail(head, 'garden-friend:'+id, g=>{
+    orb(g, color, 0, 0, 0, .439, .424, .32);
+    // A pale face gives the dark ladybird the same bright bead eyes as her friends.
+    if (id === 0) orb(g, 0xffd696, 0, -.012, .171,.393,.321,.15);
+    for (const d of [-1,1]) {
+      const stalk = at(g, .168*d, .29, .05);
+      stalk.rotation.z = -.36*d;
+      disc(stalk, P.ink, 0, .147, 0, .028, .303);
+      orb(stalk, [gold, cherry, violet][id], 0, .305, 0, .092);
+    }
+  }).castShadow=true;
   face(head,.027,.291,.499);
-  for (const d of [-1,1]) {
-    const stalk = at(head, .168*d, .29, .05);
-    stalk.rotation.z = -.36*d;
-    disc(stalk, P.ink, 0, .147, 0, .028, .303);
-    orb(stalk, [gold, cherry, violet][id], 0, .305, 0, .092);
-  }
-  return {bug, body, head, pieces, route: [] as Point[], index: 0, hop: 9, walk: 0, contact: -1};
+  return {bug, body, head, pieces, route: [] as Point[], index: 0, hop: 9, walk: 0, contact: -1, sinceFlower: 0};
 }
 
-export function garden(s: Scene): Activity {
-  // A vertical miniature lawn keeps the drawn trail under the fingertip in portrait and landscape.
-  const lawn = at(s.root, 0, 2.85, -.72);
-  const wood=maple();
-  const backing=part(geo.box(8.79,5.74,.764,.347),wood);
-  backing.castShadow=false;
-  lawn.add(backing);
-  box(lawn,0x199f66,0,0,.365,8.37,5.34,.193,.095);
-  box(lawn,0x9be968,0,0,.382,8.24,5.21,.328,.163);
-  detail(lawn, 'garden-frame', g=>{
+// The play surface is a stack of thin felt cutouts. The front seam stays below
+// the drawing plane, including at the crests of the hills.
+function meadow(lawn:T.Group) {
+  detail(lawn, 'garden-inset', g=>{
+    box(g,0x137770,0,0,.359,8.35,5.32,.14,.067);
+    box(g,0x6bdbff,0,0,.387,8.11,5.07,.133,.066);
     for(const d of [-1,1]) {
-      for(const v of [-1,1])screw(g,3.948*d,2.398*v,.55,.092);
-      for(const y of [-1.597,.16,1.263]) {
-        const x=3.832*d;
-        orb(g,0x4bd458,x,y,.547,.181,.085,.048).rotation.z=-.62*d;
-        orb(g,0x6bbd31,x-.243*d,y+.083,.548,.141,.071,.043).rotation.z=.74*d;
+      for(const v of [-1,1])screw(g,4.195*d,2.665*v,.387,.088);
+      const x=2.57*d,y=d===1?1.966:1.82;
+      orb(g,P.cream,x,y,.462,.76,.184,.06);
+      orb(g,P.cream,x-.114*d,y+.073,.462,.292,.298,.053);
+      orb(g,P.cream,x+.258*d,y+.051,.462,.202,.214,.044);
+    }
+    for(let i=-2;i<=2;i++) {
+      const a=i*.68;
+      orb(g,0xffdc38,.83*sin(a),1.447+.83*cos(a),.462,.064,.141,.025).rotation.z=-a;
+    }
+    orb(g,0xff9e18,0,1.412,.469,.622,.623,.045);
+    orb(g,0xffdf37,0,1.452,.485,.606,.61,.041);
+    function hill(height:(x:number)=>number,color:number,z:number,seam?:number) {
+      const points:[number,number][]=[[-4.013,-2.35],[-3.91,-2.469],[3.91,-2.469],[4.013,-2.35]];
+      for(let i=18;i>=-18;i--){
+        const x=i*4.013/18;
+        points.push([x,height(x)]);
+        if(seam && abs(i)<18)bead(g,seam,x,height(x)-.115,z+.032,.068,.018,.012)
+          .rotation.z=Math.atan((height(x+.03)-height(x-.03))/.06);
+      }
+      const h=cutout(color,points,.054,.019);
+      h.position.z=z; g.add(h);
+    }
+    hill(x=>1.31+.267*cos(1.3*x+1.96),0x39cba1,.531);
+    hill(x=>.746+.412*cos(1.16*x+.39),0x97e677,.553,0xf9ffae);
+    hill(x=>-1.925-.47*cos(.81*x),0x3dc274,.58);
+  }, 'paper');
+  detail(lawn, 'garden-sprigs', g=>{
+    for(const d of [-1,1]) {
+      for(const y of [-.51,.38]) {
+        orb(g,0x4bd161,3.755*d,y,.597,.181,.085,.048).rotation.z=.62*d;
+        orb(g,0x65c03f,3.51*d,y+.046,.593,.141,.071,.043).rotation.z=-.74*d;
+      }
+      for (let i=0;i<3;i++)
+        orb(g, i%2 ? 0x22b983 : 0x69df59, d*(3.95-i*.28), -2.317-i*.116,.643,
+          .208,.493,.155).rotation.z=d*(.48*i-.26);
+      for (const [x,y,r] of [[3.53,-1.93,.226],[2.59,-2.185,.159],[1.439,-2.269,.116]]) {
+        for(let j=0;j<5;j++)
+          bead(g,P.cream,x*d+cos(j*TAU/5)*r*.62,y+sin(j*TAU/5)*r*.62,.771,r*.45,r*.45,.066);
+        orb(g,gold,x*d,y,.819,r*.471,r*.471,.061);
       }
     }
   });
-  for (const d of [-1,1]) {
-    for (let i = 0; i < 3; i++) {
-      orb(lawn, i % 2 ? 0x22b983 : 0x56cf52, d*(3.94 - i*.286), -2.22-i*.13,.545,
-        .24, .53, .15).rotation.z = d*(.48*i-.26);
-    }
-  }
-  const blossoms = s.batch(48, geo.ball(8), plastic(P.white));
-  const matrix = new T.Matrix4();
-  for (let j=0; j<8; j++) {
-    const x = [-3.71,-3.12,-1.95,-.48,1.21,2.91,3.78,2][j];
-    const y = [3.83,4.99,.57,5.08,.64,5.14,3.06,2.61][j];
-    for(let i=0;i<6;i++) {
-      const a = i*TAU/5, r = i===5 ? 0 : .122;
-      blossoms.setMatrixAt(6*j+i,matrix.makeScale(.086,.086,.058).setPosition(x+cos(a)*r,y+sin(a)*r,i===5?-.091:-.113));
-      blossoms.setColorAt(6*j+i,new T.Color(i===5 ? gold : P.cream));
-    }
-  }
-  const obstacles = [at(s.root,-1.93,3.86,-.065,'bump0'), at(s.root,2.11,3.81,-.065,'bump1')];
-  const [mushroom, daisy] = obstacles;
+}
+
+// One instanced trail shared by all three visitors, even under continuous scribbling.
+function wildflowers(s:Scene) {
+  const shape=cast('garden-print',g=>{
+    for(let i=0;i<5;i++)bead(g,P.white,.135*sin(i*TAU/5),.135*cos(i*TAU/5),0,.098,.121,.032).rotation.z=-i*TAU/5;
+    bead(g,gold,0,0,.02,.111,.111,.041);
+  });
+  const seeds=Array.from({length:15},()=>({x:0,y:0,age:3}));
+  const flowers=s.batch(seeds.length,shape.geometry,shape.material as T.Material);
+  flowers.name='garden-trail';
+  flowers.count=0;
+  const matrix=new T.Matrix4();
+  let next=0;
+  return {
+    sow(x:number,y:number) {
+      const seed=seeds[next];
+      seed.x=x;seed.y=y;seed.age=0;
+      next=(next+1)%seeds.length;
+    },
+    tick(dt:number) {
+      let n=0;
+      for(const seed of seeds){
+        if(seed.age>=2.2)continue;
+        const age=seed.age+=dt;
+        const k=clamp(min(age*3,(2.2-age)*2),0,1);
+        flowers.setMatrixAt(n++,matrix.makeScale(k,k,k).setPosition(seed.x,seed.y,-.092));
+      }
+      flowers.count=n;
+      if(n)flowers.instanceMatrix.needsUpdate=true;
+    },
+  };
+}
+
+function cap(mushroom:T.Group) {
   detail(mushroom, 'garden-cap', g=>{
     orb(g,P.cream,0,-.262,0,.344,.454,.273);
     orb(g,0xfda572,0,.031,0,.691,.135,.411);
@@ -151,6 +169,9 @@ export function garden(s: Scene): Activity {
     orb(g,P.white,-.049,.401,.379,.126,.112,.058);
   });
   face(mushroom,-.337,.257,.322);
+}
+
+function petals(daisy:T.Group) {
   detail(daisy, 'garden-flower', g=>{
     for(let i=0;i<7;i++) {
       const a=i*TAU/7;
@@ -161,12 +182,35 @@ export function garden(s: Scene): Activity {
     orb(g,gold,0,0,.178,.425,.425,.245);
   });
   face(daisy,.041,.402,.44);
+}
+
+export function garden(s: Scene): Activity {
+  // A vertical miniature lawn keeps the drawn trail under the fingertip in portrait and landscape.
+  const lawn = at(s.root, 0, 2.85, -.72);
+  const wood=maple();
+  const backing=part(geo.box(8.79,5.74,.764,.347),wood);
+  backing.castShadow=false;
+  lawn.add(backing);
+  meadow(lawn);
+  const flowers=wildflowers(s);
+  const matrix = new T.Matrix4();
+  const obstacles = [at(s.root,-1.93,3.86,-.065,'bump0'), at(s.root,2.11,3.81,-.065,'bump1')];
+  cap(obstacles[0]); petals(obstacles[1]);
   const bugs = [0,1,2].map(i => visitor(s.root,i));
   const dots = s.batch(144,geo.ball(8),plastic(P.white));
   const ink=[0xff3281,0x8b39ec,0x087be9].map(c=>new T.Color(c));
   const goals = bugs.map((b,i) => star(s.root,b.bug.position.x,0,.023,.51,[cherry,violet,pool][i]));
   const bump = [5,5];
-  const holds = new Map<number,{obstacle: number; selected: number; drawing:boolean; start: Point}>();
+  const holds = new Map<number,{obstacle: number; selected: number; drawing:boolean; start: Point; origin?:Point}>();
+  function freeBug(first:number) {
+    for(let j=0;j<bugs.length;j++) {
+      const i=(first+j)%bugs.length;
+      let free=true;
+      for(const hold of holds.values())if(hold.selected===i)free=false;
+      if(free)return i;
+    }
+    return -1;
+  }
   let next = 0;
   function append(i: number, p: Point) {
     const {route} = bugs[i];
@@ -196,18 +240,25 @@ export function garden(s: Scene): Activity {
   return {
     dispose(){wood.map?.dispose();},
     targets:()=>[...obstacles,...bugs.map(b=>b.bug)],
+    pocketKey(id) {
+      const hold=holds.get(id);
+      if(hold && hold.selected>=0)return 'bug'+hold.selected;
+    },
     down(p) {
       const obstacle=p.key.startsWith('bump')? +p.key.slice(4):-1;
-      let selected=p.key.startsWith('bug')? +p.key.slice(3):next;
-      // One route per friend. Reserve a different one for each child or finger
-      // before either has travelled far enough to start drawing.
-      const reserved=[...holds.values()];
-      if(obstacle>=0 && reserved.some(a=>a.obstacle===obstacle))return;
-      for(let j=0;j<3 && reserved.some(a=>a.selected===selected);j++)selected=(selected+1)%3;
-      if(reserved.length>=3)return;
-      if(obstacle>=0)bump[obstacle]=0;
-      else bugs[selected].hop=0;
-      holds.set(p.id,{obstacle,selected,drawing:false,start:{x:p.x,y:p.y}});
+      const start={x:p.x,y:p.y};
+      if(obstacle>=0) {
+        // Moving scenery leaves all three friends available to other hands.
+        for(const hold of holds.values())if(hold.obstacle===obstacle)return;
+        const {x,y}=obstacles[obstacle].position;
+        holds.set(p.id,{obstacle,selected:-1,drawing:false,start,origin:{x,y}});
+        bump[obstacle]=0;
+        return;
+      }
+      const selected=freeBug(p.key.startsWith('bug')? +p.key.slice(3):next);
+      if(selected<0)return;
+      bugs[selected].hop=0;
+      holds.set(p.id,{obstacle,selected,drawing:false,start});
     },
     move,
     up(p,cancelled) {
@@ -215,13 +266,19 @@ export function garden(s: Scene): Activity {
       if(!hold) return;
       if(!cancelled) move(p);
       holds.delete(p.id);
-      const {obstacle,selected}=hold;
-      if(obstacle>=0) obstacles[obstacle].position.z=-.065;
+      const {obstacle,origin}=hold;
+      if(origin) {
+        const pos=obstacles[obstacle].position;
+        pos.z=-.065;
+        if(cancelled)pos.set(origin.x,origin.y,pos.z);
+      }
       if(cancelled) return;
       if(hold.drawing) {
         if(obstacle>=0) { bump[obstacle]=0; audio.chime('pop'); }
         return;
       }
+      const selected=obstacle>=0?freeBug(next):hold.selected;
+      if(selected<0)return;
       if(obstacle>=0 || p.key.startsWith('bug')) {
         const j=obstacle>=0 ? obstacle : Number(bugs[selected].bug.position.x<0);
         const target=obstacles[j].position;
@@ -237,7 +294,7 @@ export function garden(s: Scene): Activity {
       obstacles.forEach((o,j)=>{
         bump[j]+=dt;
         const k=still?0:pulse(bump[j]/.43);
-        o.rotation.z=(j===1?.12*sin(t*1.88):0)+k*.37;
+        o.rotation.z=(j===1&&!still?.12*sin(t*1.88):0)+k*.37;
         o.scale.set(1+k*.21,1-k*.14,1);
       });
       // When many taps land on the same spot, let the friends sit side by side.
@@ -255,6 +312,7 @@ export function garden(s: Scene): Activity {
       bugs.forEach((b,i)=>{
         const p=b.bug.position;
         const moving=b.index<b.route.length;
+        const px=p.x,py=p.y;
         let step=still?Infinity:dt*[3.84,2.65,3.17][i], dx=0;
         while(step>0 && b.index<b.route.length) {
           const goal=b.route[b.index], dy=goal.y-p.y;
@@ -262,6 +320,9 @@ export function garden(s: Scene): Activity {
           const distance=hypot(dx,dy);
           if(distance<=step) {p.x=goal.x;p.y=goal.y;step-=distance;b.index++;}
           else {p.x+=dx*step/distance;p.y+=dy*step/distance;step=0;}
+        }
+        if(moving && !still && (b.sinceFlower+=hypot(p.x-px,p.y-py))>.847){
+          b.sinceFlower=0;flowers.sow(px,py);
         }
         const contact=obstacles.findIndex(o=>hypot(p.x-o.position.x,p.y-o.position.y)<1.02);
         if(contact!==-1 && contact!==b.contact) {
@@ -272,10 +333,20 @@ export function garden(s: Scene): Activity {
         // Each visitor can go over the same movable flower, even if the trail ends there.
         b.hop+=dt;
         const k=still?0:pulse(b.hop/.79);
-        p.z=.29+(contact>=0?.39:0)+(still?0:k*.61);
+        // Keep the faces on separate planes as paths cross. The moving
+        // friend hops in front, then lands back on the felt.
+        let lift=0;
+        for(let j=0;j<bugs.length;j++) {
+          if(j===i)continue;
+          const other=bugs[j], q=other.bug.position;
+          const crossing=other.index<other.route.length;
+          if(moving===crossing ? i<j : !moving)continue;
+          lift+=clamp((1.72-hypot(q.x-p.x,q.y-p.y))*1.6,0,1);
+        }
+        p.z=.18+(contact>=0?.51:0)+max(k*.61,lift*.849);
         const v=moving && !still?1:0;
         b.walk+=dt*v*9;
-        b.body.rotation.z=.06*sin(t*2+i)-.14*clamp(dx,-1,1)*v;
+        b.body.rotation.z=still?0:.06*sin(t*2+i)-.14*clamp(dx,-1,1)*v;
         b.body.position.y=(still?0:.34*k+.052*v*sin(b.walk));
         b.body.scale.setScalar(1+k*.166);
         if(i===0) b.pieces.forEach((wing,j)=>{wing.rotation.z=(j?-1:1)*(.07+.86*k+v*.15*sin(b.walk*2));});
@@ -303,6 +374,7 @@ export function garden(s: Scene): Activity {
           }
         }
       });
+      flowers.tick(dt);
       dots.count=count;
       if(count)dots.instanceColor!.needsUpdate=dots.instanceMatrix.needsUpdate=true;
     },
@@ -312,6 +384,13 @@ export function garden(s: Scene): Activity {
 
 function trinket(parent: T.Group, i:number) {
   const g=at(parent,0,0,1.26,'piece'+i);
+  const r=[.642,.63,.575,.69,.458][i];
+  treasureShape(g,i);
+  return {i,g,r,shadow:shade(parent,.9,0,.022,1.26),mass:[.74,3.65,1.18,.11,.68][i],
+    vx:0,vy:0,spin:0,squash:0,squashV:0,age:5,slip:0,held:false,rest:true};
+}
+
+function treasureShape(g:T.Group,i:number) {
   switch (i) {
     case 0: { // Real coiled spring between two bright rubber feet.
       const wire=Array.from({length:90},(_,j)=>{
@@ -366,9 +445,22 @@ function trinket(parent: T.Group, i:number) {
       disc(g,0x804721,0,.44,0,.124,.1);
     }
   }
-  const r=[.642,.63,.575,.69,.458][i];
-  return {i,g,r,shadow:shade(parent,.9,0,.022,1.26),mass:[.74,3.65,1.18,.11,.68][i],
-    vx:0,vy:0,spin:0,squash:0,squashV:0,age:5,slip:0,held:false,rest:true};
+}
+
+// A stand-alone copy, without a second physics simulation or a pick target.
+export function pocketShape(root:T.Group, bug:number, prop:number, trinket:number) {
+  if (bug>=0) {
+    const group=visitor(root,bug).bug;
+    group.position.set(0,0,-.242);
+    group.scale.setScalar(.632);
+    delete group.userData.pick;
+  } else {
+    const group=at(root);
+    if (prop===0) cap(group);
+    else if (prop===1) petals(group);
+    else treasureShape(group,trinket);
+    group.scale.setScalar(prop>=0?.688:.811);
+  }
 }
 
 export function treasure(s: Scene): Activity {
@@ -423,7 +515,7 @@ export function treasure(s: Scene): Activity {
   }
   const fingers=new Map<number,{item:typeof toys[number]; x:number; y:number; age:number; moved:boolean; chest:boolean}>();
   const order=[0,2,4,1,3];
-  let turn=0, direction=1, open=9, time=0, last=-1;
+  let turn=0, direction=1, open=9, time=0, last=-1, showLift=false;
   function knock(i:number,power:number) {
     if(power<2.3 || time-last<.115)return;
     last=time;
@@ -542,11 +634,16 @@ export function treasure(s: Scene): Activity {
   }
   return {
     targets:()=>picks, down:grab,move:tug,
+    pocketKey(id) {
+      const hold=fingers.get(id);
+      if(hold)return 'piece'+hold.item.i;
+    },
     up(p,cancelled) {
       const f=fingers.get(p.id);if(!f)return;
       if(!cancelled && !f.moved)tug(p);
       const a=f.item;fingers.delete(p.id);a.held=false;
       if(cancelled) {a.vx=a.vy=0;a.rest=false;return;}
+      showLift=f.chest && !f.moved;
       if(!f.moved)pop(a,f.chest);
       else {
         if(p.age-f.age>.14)a.vx=a.vy=0;
@@ -581,6 +678,17 @@ export function treasure(s: Scene): Activity {
         shadow.scale.setScalar(1.85/(1+.42*(p.y-r)));
       }
     },
-    hint:()=>[{x:0,y:1.65}],
+    hint() {
+      // After the surprise, show that a piece on the floor can fly again.
+      // Pick a settled one well clear of the latch.
+      if(showLift) {
+        const item=toys.find(a=>a.g.visible && a.rest && abs(a.g.position.x)>2.09);
+        if(item) {
+          const start=item.g.position;
+          return [start,{x:start.x*.43,y:4.62}];
+        }
+      }
+      return [{x:0,y:1.56,z:.46}];
+    },
   };
 }

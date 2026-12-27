@@ -180,6 +180,29 @@ try {
   await page.clickSel('.sky-dice');
   assert.equal(await card(), 'Pudding');
   await close();
+  // The selected species takes the front spot without putting the
+  // roster ID in the Play link. Returning finds the card on its page.
+  await page.clickSel('.sky-dice');
+  assert.equal(await card(), 'Pudding');
+  const species=['kitten','bunny','panda','mouse','cub','frog','fox','chick'];
+  const index=roster.length-1;
+  const pal=species[(index+3*Math.floor(index/8))%8];
+  assert.equal(await page.eval('document.querySelector(".sky-pet .sky-play").hash'),'#/play/mobile-'+pal);
+  await page.clickSel('.sky-pet .sky-play');
+  await wait(`const friend=sky.current?.group.getObjectByName("mobile-${pal}");
+    if(!friend)return false;
+    const v=friend.getWorldPosition(friend.position.clone());
+    return v.z>3 && Math.abs(v.x)<.24;`);
+  // Simulate a long ride. A new arrival shifts Pudding's position
+  // when Sky reads the roster again after its five-minute cache expires.
+  roster.push({id:'1-428',name:'Mango',guildId:'0-2',planetId:'2-428'});
+  await page.eval('const now=Date.now; Date.now=()=>now()+360000;');
+  await page.clickSel('.play-return[aria-label=Sky]');
+  await wait('!document.querySelector(".sky-pet")?.hidden && !!document.querySelector(".sky-pet h2")');
+  assert.equal(await card(),'Pudding');
+  assert.equal(await page.eval('sky.current.count().n'),8);
+  assert.equal(await page.eval('document.querySelector(".sky-pet .sky-play").hash'),'#/play/mobile-'+pal);
+  console.log('Sky · the chosen pet comes to the front, then returns to its own card');
   assert.deepEqual(page.errors([/GL Driver Message \(OpenGL, Performance/i]), []);
   assert.deepEqual(page.requests.filter(r => r.method === 'POST'), []);
   assert.deepEqual(server.outside, []);

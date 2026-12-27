@@ -286,14 +286,20 @@ export function make(ctx:PlayContext):Activity {
   tick(0,0);
   return scene.finish({
     tick,down,move,up,targets:()=>targets,
-    canExplore:()=>cycle>0&&age>12,
+    canExplore:()=>cycle>0&&age>12&&!goal,
     hint(){
       const cloud=mark(sky.cloud);
       if(goal<.1)return [cloud,mark(sky.cloud,0,-1.09)];
-      if(goal>=full)return [mark(plug,0,.46,.35),mark(plug,0,1.66,.35)];
-      if(played)return [cloud];
-      const duck=friends[0];
-      return [mark(duck.toy.root,0,.51),{x:duck.x*.54,y:.62}];
+      // A slow cloud squeeze fills the whole tank. Let the child try
+      // buoyancy before offering to drain it, whichever way they filled it.
+      if(!played){
+        const lifting=cycle%2===1;
+        const f=friends[lifting?2:0];
+        return [mark(f.toy.root,0,f.half/f.toy.root.scale.y),
+          {x:f.x*.82,y:lifting?3.75:.62}];
+      }
+      if(goal<full)return [cloud];
+      return [mark(plug,0,.46,.35),mark(plug,0,1.66,.35)];
     },
   });
 }

@@ -6,7 +6,7 @@ import { P, confetti, geo, heartGeo, part, plastic, reducedMotion, sharedGeometr
 import { block, cast, joint, oval } from '../world/craft';
 import { blocks, carving, columns, rows, friend, pitch, roof, timber, village } from './block-shapes';
 import { clamp, group, shade } from './land-kit';
-import { favouriteColour, recall, remember } from './memory';
+import { blockColours, favouriteColour, recall, remember } from './memory';
 import type { Activity, PlayContext, Touch } from './types';
 
 const x=(i:number)=>(i-2)*1.522;
@@ -263,6 +263,10 @@ export function make(ctx:PlayContext):Activity {
         onLand(){const roof=piles[i].at(-1);if(roof)roof.jolt=1;audio.material('wood');}};
     },
     down,move,up,
+    pocketTint(finger) {
+      const kind=finger===undefined?undefined:held.get(finger)?.piece.kind;
+      return blockColours[kind??blocks[0][wells[0].at]];
+    },
     targets:()=>[...wells.map(w=>w.hit),...piles.flat().filter(b=>b.grip==='free').map(b=>b.hit)],
     hint:()=>{
       const i=nearest(2),pile=piles[i];

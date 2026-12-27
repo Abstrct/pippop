@@ -140,6 +140,29 @@ try {
     console.log('Mat and activity board · '+width+'×'+height);
   }
 
+  // On a short browser window the counters, timer and Make must leave
+  // space for the mat, including when the six room buttons move aside.
+  const compact = [[380,320],[568,320],[812,245]];
+  async function rotate(width,height) {
+    await page.setViewport(width,height,{mobile:true});
+    await wait(`scene.camera.view?.fullWidth===${width} && scene.camera.view?.fullHeight===${height}`);
+    await frame();
+    await wait(`const keys=[...document.querySelectorAll('.dock a')];
+      return keys.length===6 && keys.every(hit) && hit('.busytab') &&
+        hit('.play-launch').x<hit('.top button.meter').x;`);
+  }
+  for(const [w,h] of compact) {
+    await rotate(w,h);
+    await wait(`const r=document.querySelector('.mat-window').getBoundingClientRect();
+      return r.height>=135 && r.width>=140 && hit('.fab') && hit('.mat-all');`);
+    await tap('.mat-all');
+    await wait(`const grid=document.querySelectorAll('.mat-grid[open] .toy-row button');
+      return grid.length===22 && [...grid].every(hit);`);
+    await tap('.mat-grid .round');
+    await closed();
+  }
+  console.log('Mat · counters, flower, Make and all 22 toys on short screens');
+
   await page.setViewport(390,844,{mobile:true});
   await frame();
   await tap('.mat-all');
@@ -216,6 +239,20 @@ try {
   await tap('.fridge-room .x');
   await closed();
   console.log('Fridge · select the last jar and return without a write');
+
+  for(const [w,h] of compact) {
+    await rotate(w,h);
+    await wait(`const r=document.querySelector('.cold-window').getBoundingClientRect();
+      return r.height>=135 && r.width>=140 && hit('.hatch-button') && hit('.fridge-turns [aria-label=Next]');`);
+  }
+  await tap('.d-bonk');
+  await wait('!!document.querySelector(".arena-room.match")');
+  for(const [w,h] of compact) {
+    await rotate(w,h);
+    await wait(`const r=document.querySelector('.rug-window').getBoundingClientRect();
+      return r.height>=135 && r.width>=140 && hit('.strike .dice-btn') && hit('.squad button.on');`);
+  }
+  console.log('Fridge and Bonk · player controls and stage stay available');
 
   assert.deepEqual(await page.eval('fixture.rejected'),[]);
   assert.deepEqual(blocked,[]);

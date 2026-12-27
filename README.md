@@ -7,7 +7,7 @@ Pip Pop is a shared toy box. A child rolls a wagon across a mat and bonks a Bear
 ### Rules of play
 
 - **Show it with a toy.** A symbol and one familiar word should be enough. The picture book teaches the steps by animating them in order. The helping hand briefly demonstrates a tap or a drag, then steps back.
-- **Give every visit something to play with.** Squeeze the star while the game loads. Open the parcel for a surprise, pop the balloons or tap the three bells. The red triangle goes straight to Play. **Look** opens the Sky. Only **New** starts creating a pet. Local toys never earn resources or stand in for another player.
+- **Give every visit something to play with.** Squeeze the star while the game loads. Open the parcel for a surprise, pop the balloons or tap the three bells. The red triangle goes straight to Play. **Look** opens the Sky. **New** previews a name and a club. Return with the house or Back. Only **Hold to join** makes a new profile. **Continue** resumes an unfinished one. Local toys never earn resources or stand in for another player.
 - **Keep the world real.** A mat belongs to a player. Daily digging, amounts, costs and travel all follow the network. In the Sky, **Find** and **Dice** let you look around. **Roll** moves your wagon.
 - **Make a missed tap forgiving.** A whole cubby selects the toy. A second finger can start a pinch, and lifting it cannot also select a toy. Sensitive controls such as **Words**, **Bye** and **Toss** need a continuous hold. Moving off the button or leaving the page cancels the hold.
 - **Keep the toy box self-contained.** Network names, developer links and technical messages stay out of the game and its public descriptions. Use the local Fredoka font, licensed in `public/fonts/`.
@@ -43,7 +43,9 @@ Omit `--card-only` to regenerate the app icons too. To render the icons alone fr
 
 ## Playroom
 
-The red triangle opens the playroom at `#/play/4`. The pictures in the middle open six trays of toys. Arrows cycle through every toy. The die finds an unvisited one until you've seen all 54. Home returns a guest to the welcome screen and a player to their mat. A second picture returns to the room you came from. Each toy has a direct link at `#/play/1` through `#/play/54`. Changing toys replaces the link so a single Back returns to the previous room.
+The [play review](docs/PLAY-REVIEW.md) covers the strongest interactions, what changed across the rooms, browser measurements and what to watch in a play session.
+
+The red triangle opens the playroom at `#/play/4`. The pictures in the middle open six trays of toys. Arrows follow the pictures in order, including the ninth toy in each tray. The same blue and red arrows turn pages throughout the game. The die finds an unvisited one until you've seen all 54. Home returns a guest to the welcome screen and a player to their mat. A second picture returns to the room you came from. Each toy has a direct link at `#/play/1` through `#/play/54`. Changing toys replaces the link so a single Back returns to the previous room.
 
 | Tray | Left to right, starting at the top |
 |---|---|
@@ -54,7 +56,7 @@ The red triangle opens the playroom at `#/play/4`. The pictures in the middle op
 | Train · 33–40 and 50 | Bedtime, jelly mat, train, parade, mobile, travelling Duck, Bonk machine, chain reaction, Pippop Express |
 | Make · 41–48 and 53 | Village blocks, marble run, gears, ice cream cart, funny faces, threading beads, watering can, puppet theatre, Everything Machine |
 
-Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. On a keyboard, focus the play surface and use Enter or Space for the demonstrated tap or pull. Left and right change toys. With the drawer open, swipe across the pictures or use the arrows to turn a whole tray. Escape closes the drawer or goes home. The same sound control works in every room. Reduced motion follows the system preference.
+Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. After a pat, a longer pause can reveal the tray, an arrow or the pocket. These hints never move a real toy. On a keyboard, focus the play surface and use Enter or Space for the demonstrated tap or pull. Left and right change toys. With the drawer open, swipe across the pictures or use the arrows to turn a whole tray. Escape closes the drawer or goes home. The same sound control works in every room. Reduced motion follows the system preference.
 
 Playroom gestures never spend, sign or send a move. Toys 37–40 listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. When storage is available, this browser remembers Bear's pats, spins and pocket prize, the peg pattern and the last paint pot. It also saves your animal parts, machine pieces and arrangements from the first eight Make toys. The rhythm game listens to taps only. No microphone or motion sensors are needed.
 
@@ -68,11 +70,13 @@ Playroom gestures never spend, sign or send a move. Toys 37–40 listen to publi
 - **Paint** with several fingers. A dot sprouts wings, a loop grows feet and a squiggle wriggles away. Lift a little friend and pat it to hear a sneeze. Visit Show and your picture rolls down behind the puppets for the opening cast. A pat on Duck washes it away, including the scenery. A second pat brings it back until you draw again. The paper survives trips to other rooms in this tab. Reloading clears it.
 - **Two Hands** puts Bear and Duck on a stretchy rainbow. Pull one end and a paw takes the other. Bring the ends together for a hug, catch a falling star or pull the clouds apart. In some other rooms two fingers make a thin rainbow between them.
 - **Glorious Mess** sits beside Bath at `#/play/49`. Smear jam, flour, paint and ice cream across the glass. Rub the sponge, rinse, pop bubbles or run the squeegee across a splat. A tap also works for each tool. Clean up and watch Bear shake himself dry.
-- **The blue pocket** carries one miniature at a time. Tap to collect one, or drag a toy to the stitching. Take it to another room and tap or drag it out. Try ice cream on the train, a flower for Duck, a marble on the piano or a trumpet for Bear. The pocket stays tucked away during drawing, bedtime, Two Hands, Show, Glorious Mess and toys 50–54.
+- **The blue pocket** carries one miniature at a time. Tap to collect one, or drag a toy to the stitching. Take it to another room and tap or drag it out. A particular bead keeps its colour and shape even after threading. Try a carrot for Bear, a snail from Garden, ice cream on the train, a flower for Duck or a marble on the piano. The pocket stays tucked away during drawing, bedtime, Two Hands, Show, Glorious Mess and toys 50–54.
 - **Catch Duck** tiptoeing away with a little star. Look for a wiggling tail behind the tiny house, Bear's missing crown or a block that walks. The star always comes back. Duck leaves the child's creations alone.
 - **Grow** a vegetable, pick it and visit the ice cream cart for a new topping. The colours of a completed bead string turn up on a butterfly in other rooms. Pick a paint pot and look for its colour on the welcome drum.
 - **Build** with the blocks. Tap the faces on the village, then drag a piece to move it. A stray pat leaves the tower standing. Pick colours for the caterpillar, string six beads and follow the butterfly with a finger.
-- **Show** lets you drag one or more puppets. The red triangle plays back their latest movements. Tap the curtains or the gold star to change casts. The movements last until you leave. Play on a shelf card puts that toy centre stage at `#/play/show-1` through `#/play/show-22`. Back returns to its card.
+- **Show** lets you drag one or more puppets. The red triangle plays back their latest movements. Tap the curtains or the gold star to change casts. The movements last until you leave. If you made an animal, it can appear between Duck and Bear. A chosen cast takes priority. A late guest waits its turn once the show has started. Play on a shelf card puts that toy centre stage at `#/play/show-1` through `#/play/show-22`. Back returns to its card.
+
+On a guest’s Sky card, **Play** brings that kind of animal to the front of the mobile. For example, `#/play/mobile-panda` starts with Panda. The link carries only the species. Returning to Sky in this tab can reopen the same card.
 
 Guests open the Fridge on nine eggs. Tap a shell to open or close it. Arrows and sideways swipes turn through the shelves. On the empty Bonk rug, sweep across the three spring toys and change casts to find all nine animals.
 
@@ -83,13 +87,16 @@ On the Book’s first page, tap a picture row to open a pop-up story. Press the 
 | Command | What to look for |
 |---|---|
 | `pnpm smoke:startup` | Cold guest visits, first visible 3D frame, touch response, slow downloads and delayed setup. Set `STARTUP_CPU=1,4` for both local and throttled runs |
+| `pnpm smoke:welcome` | Home, Back, new and returning profiles, cancelled holds and club selection with an isolated fixture |
+| `pnpm smoke:compact` | Short screens, room changes, rotations, delayed pictures, readable pages and reachable buttons |
 | `pnpm smoke:audio` | First tap, touch release, interruptions, mute and late downloads using real sample decoding and simulated audio output |
-| `pnpm smoke:sky` | Hanging pets, swiping, both distances, cards, Find and Dice on an offline roster |
+| `pnpm smoke:sky` | Hanging pets, swiping, both distances, cards, Find, Dice and a trip to the matching mobile on an offline roster |
 | `pnpm smoke:guest` | Late replies, hatchlings, Bonk animals, 22 carousel pictures, all three stories and the trip back from Show |
 | `pnpm smoke:player` | A busy Mat, toy cards, timers and the Fridge with a local player fixture and signing disabled |
 | `pnpm smoke:graphics` | A missed first download, interrupted paint, rotation, graphics recovery and the paper box with photos blocked and storage full |
 | `pnpm smoke:idle` | Ten quiet seconds on the guest welcome screen, Book and shelf, then input, rotation and graphics recovery |
 | `pnpm smoke:express` | All stops, steering, whistle, the saved village and a ride over a copy of the easel |
+| `pnpm smoke:stories` | Both sides of Underneath, five fingers in Garden, muted Piano, Marbles, a delayed puppet and changing casts |
 | `pnpm smoke:factory` | All 64 combinations, tap and swipe reversal, local saves and replay |
 | `pnpm smoke:flood` | Floating, sinking, emptying, weather changes, cancelling and two hands |
 | `pnpm smoke:machine` | Each attachment, cause and effect, winding in either direction, interruptions and replay |
@@ -112,14 +119,14 @@ Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 54 scene
 
 `pnpm soak:play` loops through the toys in a single guest session, measuring GPU resources, event listeners and frame times. Set `PLAY_ROUNDS` for the number of circuits and `PLAY_DWELL` for milliseconds per toy.
 
-The tray pictures are rendered from the game models. Run `LAB_GPU=1 pnpm play:icons --proof` to inspect the contact sheet in `.smoke/play-icons.png`. Omit `--proof` to refresh the WebP files in `public/play`. Add `--shelf` to render the 22 toy portraits together for the shelf and picture book.
+The tray pictures are rendered from the game models. Run `LAB_GPU=1 pnpm play:icons --proof` to inspect the contact sheet in `.smoke/play-icons.png`. Omit `--proof` to refresh the WebP files in `public/play`. Add `--shelf` to render the 22 shelf portraits and the two small strips used by Play and the first Book page.
 
 ## Rooms
 
 | Symbol | Room | What it does on the chain |
 |---|---|---|
 | play triangle | **Play** `#/play/<number>` | 54 toys with no setup or signed actions |
-| gift | **Hi** `#/hi` | makes a key in this browser, rolls a name, joins a club and finds a mat (`MsgPlanetExplore`) |
+| gift | **Hi** `#/hi` | previews a name and club, then a completed join hold creates a new profile if needed and starts finding a mat (`MsgPlanetExplore`) |
 | mat | **Mat** `#/` · `#/mat/<pet>` | your planet: tap a toy for Wake / Nap / Hide / Peek / Hug / Free / Feed / Toss, the Bear's Hop, Find a new mat |
 | blocks | **Toys** `#/toys/<type>` | spin and inspect every toy, then Make (`MsgStructBuildInitiate`) |
 | mobile | **Sky** `#/sky` | every pet hanging from a crib mobile in their club's colour; Peek, Roll (`MsgFleetMove`) |

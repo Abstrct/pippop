@@ -7,7 +7,7 @@ import { rocking } from '../core/rock';
 import { cord } from '../world/craft';
 import { P, blob, ease, felt, geo, glass, heartGeo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { makeToy, type ToyCtl } from '../world/toys';
-import { plume } from './visitors';
+import { plume } from './plume';
 import { cheeks } from './bear-cheeks';
 import { favouriteColour, recall, remember } from './memory';
 import { detail, turned } from './network-finish';
@@ -137,7 +137,7 @@ class Theatre {
   tick(t: number, dt: number) {
     this.time = t; this.idleTime += dt;
     const still = reducedMotion();
-    if (this.idleTime > 2) {
+    if (this.idleTime > 2 && !this.ctx.guiding?.()) {
       const guest = this.ctx.visitor?.();
       if (guest) this.gaze(guest.x,guest.y);
       else if (this.ctx.id !== 4) this.target.set(0,0);
@@ -239,7 +239,7 @@ export function bear(ctx: PlayContext): Activity {
       onLand() {
         hiccups?.forEach(n=>n.visible=false);
         hiccup=kind==='trumpet';
-        snack=kind==='apple'||kind==='cone'||kind==='heart';
+        snack=['apple','cone','heart','carrot','radish','turnip'].includes(kind);
         chew=0;
         audio.material(snack?'water':'plush',.83);
         a.bear.squash(.57);
@@ -698,6 +698,7 @@ function tickle(a: Theatre): Activity {
     meter.add(m); return m;
   });
   let laughs = 0, last = -10, since = -10, voice = -10;
+  let borrowing = false;
   let rolled = false, restAt = Infinity, woke = -10, brushes = 0;
   const curious = new THREE.Vector2(), grip = v();
   let leftReach = 0, rightReach = 0, leftAngle = 1, rightAngle = 1;
@@ -786,10 +787,12 @@ function tickle(a: Theatre): Activity {
       // sits in the paw through the lift, the wiggle and the release.
       const idle = a.idleTime;
       const demo = idle%10 - 5.62;
-      const borrow = brush || stretch || still || full || tired>0 ? 0 :
+      const borrow = brush || stretch || still || full || tired>0 || a.ctx.guiding?.() ? 0 :
         ease.inOut(clamp(demo/.51)) * (1-ease.inOut(clamp((demo-1.37)/.58)));
+      borrowing = borrow > .02;
+      a.resting ||= borrowing;
       const wiggle = borrow * sin(demo*10.5);
-      if (idle > 2 && !brush) a.gaze(feather.position.x*.71,feather.position.y);
+      if (idle > 2 && !brush && !a.ctx.guiding?.()) a.gaze(feather.position.x*.71,feather.position.y);
 
       // Track a finger as it approaches. Reach up with the nearer arm
       // and lean into the touch before the laugh takes over.
@@ -878,8 +881,9 @@ function tickle(a: Theatre): Activity {
       }
     },
     hint: () => {
+      if (borrowing) return null;
       if (a.time>restAt) return [a.pointOn(a.rig.nose)];
-      if (!a.hands?.learned && laughs > 0 && laughs < count) return [a.pointOn(a.rig.head,-.254,-.039,.294), { x:-1.95, y:2.68, z:1 }];
+      if (!a.hands?.learned && laughs > 0 && laughs < count && a.time-last<9) return [a.pointOn(a.rig.head,-.254,-.039,.294), { x:-1.95, y:2.68, z:1 }];
       return [a.pointOn(quill, -.019, -.78, .076), a.pointOn(a.bear.body, 0, .331, .355)];
     },
     canExplore: () => rolled,
@@ -1071,33 +1075,38 @@ function pals(a: Theatre): Activity {
   const sets = ['ride', 'fly', 'dig'].map(key => group(a.root, key));
   const [ride, fly, dig] = sets;
   a.bear.root.position.set(0, 0, -1.5); a.base.position.z = -1.5;
-  const truck = a.toy(9, 'ride', 1.9, 0, 0, 1.19, ride);
-  const duck = a.toy(11, 'ride', 1.4, 0, 1.12, 1.19, ride);
+  const truck = a.toy(9, 'truck', 1.9, 0, 0, 1.19, ride);
+  const duck = a.toy(11, 'duck', 1.4, 0, 1.12, 1.19, ride);
   const underTruck = shade(ride, 0, 1.65, 1.19);
   const road=group(ride,'',0,.018,1.19);
   road.add(part(geo.capsule(.74,5.345),felt(0x6b86d7),0,0,0,1,1,.02).rotateX(PI/2).rotateZ(PI/2));
   a.inlay(road,Array.from({length:11},(_,i)=>[P.cream,.556*(i-5),.03,0,.173,.012,.055]));
-  const kite = a.toy(6, 'fly', 1.72, 3, 3.6, 0, fly);
   const string = part(geo.cyl(.026, .026, 1, 8), felt(0xff6d41)); fly.add(string);
   const spool=group(fly,'');
   spool.add(part(geo.cyl(.132,.132,.26,16),plastic(P.red)));
   for(const side of [-1,1]) spool.add(part(geo.cyl(.179,.179,.072,20),plastic(P.sun),0,.12*side));
   spool.rotation.z=.52;
   const paw = v(), end = v(), axis = v(0, 1, 0), delta = v();
-  const digger = a.toy(14, 'dig', 2, -1.68, 0, 1.29, dig);
-  digger.root.rotation.y = 1.12; shade(dig, -1.68, 1.45, 1.29);
-  const piggy = a.toy(18, 'dig', 1.87, 1.26, 0, 1.43, dig);
+  shade(dig, -1.68, 1.45, 1.29);
   shade(dig, 1.26, 1.41, 1.43);
   const pebbles = Array.from({ length: 9 }, (_, i) => {
     const m = part(geo.box(.94,.89,.94,.224),plastic([0xffbb33,0xff8349,0xffda65][i%3]));
     m.add(badge('star',P.cream,0,0,.482,.495));
     dig.add(m); return m;
   });
-  const cast = [[truck, duck], [kite], [digger, piggy]];
+  const cast: ToyCtl[][] = [[truck, duck], [], []];
   let scene = 0, since = 0, entered = 0, reacted = false;
   let hand: { id: number; moved: boolean; x: number; y: number; sign: number } | null = null;
   function change(next: number) {
     scene = next; entered = since = a.time; reacted = false;
+    // Let the truck ride out before making the other two casts. Each
+    // friend is built once, on the first visit to its scene.
+    if (scene === 1 && !cast[1].length) cast[1].push(a.toy(6, 'fly', 1.72, 3, 3.6, 0, fly));
+    if (scene === 2 && !cast[2].length) {
+      const digger = a.toy(14, 'digger', 2, -1.68, 0, 1.29, dig);
+      digger.root.rotation.y = 1.12;
+      cast[2].push(digger, a.toy(18, 'pig', 1.87, 1.26, 0, 1.43, dig));
+    }
     sets.forEach((set, i) => {
       set.visible = scene === i; for (const c of cast[i]) c.root.visible = set.visible;
     });
@@ -1154,6 +1163,7 @@ function pals(a: Theatre): Activity {
         underTruck.position.x = x;
         a.rig.head.rotation.y = (x - a.bear.root.position.x) * .18;
       } else if (scene === 1) {
+        const [kite] = cast[1];
         const catchIt = hand?.moved ? 1 : ease.inOut(clamp(age / 1.98));
         a.paws(.73, 1.58 + .59 * catchIt);
         a.rig.right.localToWorld(paw.set(0, -.21, .1)); a.root.worldToLocal(paw);
@@ -1168,6 +1178,7 @@ function pals(a: Theatre): Activity {
         string.quaternion.setFromUnitVectors(axis, delta.normalize());
         a.rig.head.rotation.y = .44;
       } else {
+        const [,piggy] = cast[2];
         const bury = clamp(age / 3.42), leap = pulse((age - 3.52) / 1.48);
         piggy.root.position.y = leap * 1.55;
         pebbles.forEach((m, i) => {
@@ -1189,7 +1200,7 @@ function pals(a: Theatre): Activity {
     },
     hint: () => a.time - since >= 1.52 ? [a.pointOn(a.rig.tie, 0, -.06, .05)] :
       scene === 0 ? [a.pointOn(truck.root, 0, .37), { x: 2.46, y: .72, z: 1.19 }] :
-      scene === 1 ? [a.pointOn(kite.root, 0, .86), { x: 3, y: 4.4 }] :
+      scene === 1 ? [a.pointOn(cast[1][0].root, 0, .86), { x: 3, y: 4.4 }] :
       [{ x: -1.68, y: 1, z: 1.29 }, { x: 2.33, y: 1.6, z: 1.43 }],
   };
 }

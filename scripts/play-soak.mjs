@@ -19,9 +19,9 @@ try {
   await p.send('Network.enable');
   await p.send('Network.setBlockedURLs',{urls:['https://*']});
   await p.setViewport(390,844,{mobile:true,scale:2});
-  await p.goto(server.origin+site.BASE+'#/play/54');
+  await p.goto(server.origin+site.BASE+'#/play/53');
   const ready = id => p.waitFor('!document.getElementById("boot") && !!document.querySelector(".play-surface:not([aria-busy])") && document.querySelector(".play-room")?.dataset.toy==="'+id+'"',{timeout:9000,every:45});
-  await ready(54);
+  await ready(53);
   await p.eval(`const entry = await import(document.querySelector('script[type=module][src]').src);
     window.game=Object.values(entry).find(x=>x?.toScreen && x?.renderer);
     window.frames=[];
@@ -42,9 +42,13 @@ try {
     const x=w*.5,y=h*.5;
     await p.setViewport(w,h,{mobile:true,scale:2});
     await p.emulateMedia({'prefers-reduced-motion':n%3===2?'reduce':'no-preference'});
-    for (let id=1;id<=54;id++) {
+    const seen = new Set();
+    for (let step=0;step<54;step++) {
       const begin=Date.now();
       await p.clickSel('.play-next');
+      const id=await p.eval('Number(document.querySelector(".play-room").dataset.toy)');
+      assert.ok(!seen.has(id),'repeated toy '+id);
+      seen.add(id);
       await ready(id);
       await sleep(65);
       await touch('touchStart',[x,y]); await touch('touchEnd');
@@ -67,6 +71,7 @@ try {
           frames:times.length,p95:times[Math.floor(times.length*.95)],id:${id}};`));
       assert.deepEqual(errors(),[],'toy '+id+' '+JSON.stringify(errors()));
     }
+    assert.equal(samples.at(-1).id,53);
     await p.send('HeapProfiler.collectGarbage');
     const {nodes,jsEventListeners} = await p.send('Memory.getDOMCounters');
     const heap=Math.round((await p.send('Runtime.getHeapUsage')).usedSize/104857.6)/10;

@@ -1,7 +1,6 @@
 /* The toy maker's bench: shiny plastic, chunky rounded shapes, word stickers, confetti and
  * little tweens. Everything in the world is built from these. */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const P = {
   red: 0xE4002B, sun: 0xFFC72C, blue: 0x0077C8, leaf: 0x43B02A, peach: 0xFF8F1C, plum: 0x8246AF,
@@ -106,19 +105,33 @@ function boxGrid(segments: number) {
   const grid = grids.get(segments);
   if (grid) return grid;
   const n = 2 * segments + 1;
-  const indices = new THREE.BoxGeometry(1, 1, 1, n, n, n).index!;
-  const shape = new RoundedBoxGeometry(2, 2, 2, segments, .5);
-  const sample = new Uint16Array(6 * (n+1)**2);
-  for (let i = 0; i < indices.count; i++) sample[indices.getX(i)] = i;
-  const template = new RoundedGrid().setIndex(indices);
-  for (const [key, attribute] of Object.entries(shape.attributes)) {
-    const n = attribute.itemSize;
-    const packed = new Float32Array(sample.length * n);
-    for (let i = 0; i < sample.length; i++) {
-      for (let j = 0; j < n; j++) packed[i*n+j] = attribute.array[sample[i]*n+j];
-    }
-    template.setAttribute(key, new THREE.BufferAttribute(packed, n));
+  const box = new THREE.BoxGeometry(1, 1, 1, n, n, n);
+  const {position, normal, uv} = box.attributes;
+  // Each half-grid wraps over a corner. Remove the central flat span
+  // before normalizing, preserving the separate normals at each seam.
+  const half = .5 / n;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    v.fromBufferAttribute(position, i);
+    v.x -= Math.sign(v.x) * half;
+    v.y -= Math.sign(v.y) * half;
+    v.z -= Math.sign(v.z) * half;
+    v.normalize();
+    normal.setXYZ(i, v.x, v.y, v.z);
   }
+  // Every face follows the same symmetric arc. Compute its UV once per
+  // grid line, without expanding the box into separate triangle corners.
+  const angle = Math.PI / 4;
+  const lines = Array.from({length:n+1}, (_,i) => {
+    const offset = Math.abs(Math.fround(.5 - i/n)) - half;
+    const edge = (angle - Math.atan2(offset, .5 - half)) / (2 * (1 + angle));
+    return i <= segments ? edge : 1 - edge;
+  });
+  for (let i = 0; i < uv.array.length; i++) uv.array[i] = lines[Math.round(uv.array[i] * n)];
+  const template = new RoundedGrid().setIndex(box.index);
+  template.setAttribute('position', position);
+  template.setAttribute('normal', normal);
+  template.setAttribute('uv', uv);
   grids.set(segments, template);
   return template;
 }

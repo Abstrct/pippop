@@ -173,7 +173,7 @@ export function travellingFriends() {
     return {
       position: () => body?.visible ? pos : undefined,
       arriving: () => body?.visible && flight<2,
-      tick(dt:number,demo:boolean) {
+      tick(dt:number,demo:boolean,guideDue:boolean) {
         if (!active || reducedMotion()) {
           if (body) body.visible=false;
           return;
@@ -181,7 +181,9 @@ export function travellingFriends() {
         since+=dt;
         if (!body) {
           timer-=dt;
-          if (timer>0 || moving || demo) return;
+          // Duck invited from home gets the first turn. Spontaneous
+          // visits wait for a gap between demonstrations.
+          if (timer>0 || moving || demo || (!invited && guideDue)) return;
           visit(invited ?? (last==='duck'||!last?'wings':'duck'));
         }
         bounds();

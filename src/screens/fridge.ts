@@ -16,6 +16,7 @@ import { audio } from '../core/audio';
 import { clubColor, clubName, fmtJuice, fmtStars, oops, short } from '../lore';
 import type { Ctx, Screen } from './types';
 import './fridge.css';
+import { observeRoom, roomSpace } from '../ui/room-space';
 
 interface Well { r: RawReactor; grid: Grid; cut: number }
 
@@ -25,12 +26,12 @@ export function fridge(_ctx: Ctx): Screen {
   // Guests start on the eggs. A late roster must never swap out a toy under
   // a finger, even for a returning player who taps an egg while jars load.
   let page = guest() ? -1 : 0;
-  const stage = fridgeStage({ pick: choose, page: turn, eggs: () => { page = -1; } });
+  const stage = world.renderer ? fridgeStage({ pick: choose, page: turn, eggs: () => { page = -1; } }) : null;
   world.use(stage);
   const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Jar', hidden: true });
   const cupCard = h('section', { class: 'card panel left stack', 'aria-label': 'Cup' });
-  const prev = h('button',{type:'button',class:'round','aria-label':'Back',onclick:()=>turn(-1)},icon('back',36));
-  const next = h('button',{type:'button',class:'round','aria-label':'Next',onclick:()=>turn(1)},icon('go',36));
+  const prev = h('button',{type:'button',class:'round turn-prev','aria-label':'Back',onclick:()=>turn(-1)});
+  const next = h('button',{type:'button',class:'round turn-next','aria-label':'Next',onclick:()=>turn(1)});
   const tray = h('button',{type:'button',class:'pill sun hatch-button','aria-label':'Eggs',onclick:()=>{
     if(!wells.length)return;
     switchShelf(page===-1?0:-1);
@@ -63,11 +64,11 @@ export function fridge(_ctx: Ctx): Screen {
     paint();
   }
 
-  const wide = () => matchMedia('(orientation: landscape) and (min-width: 460px)').matches;
+  const wide = () => matchMedia('(orientation: landscape), (max-height:460px)').matches;
   function switchShelf(index:number) {
     page=index;
     sel=null;
-    stage.select(null);
+    stage?.select(null);
     audio.chime('whoosh');
     paint();
   }
@@ -86,13 +87,13 @@ export function fridge(_ctx: Ctx): Screen {
     // Number keys follow the same nine spots across every shelf.
     const i = Number(e.key) - 1;
     const id = page === -1 ? 'egg-' + i : wells[page * perPage + i]?.r.id;
-    if (id && stage.pickables().length) stage.onPick?.(id);
+    if (id && stage?.pickables().length) stage.onPick?.(id);
   };
   window.addEventListener('keydown',keys);
   function choose(id: string | null) {
     if (id && !wells.some(w=>w.r.id===id)) return;
     sel = id;
-    stage.select(id);
+    stage?.select(id);
     audio.chime(id ? 'squeak' : 'boop');
     paint();
     if (id) {
@@ -100,16 +101,14 @@ export function fridge(_ctx: Ctx): Screen {
       card.querySelector<HTMLElement>('.x')?.focus({ preventScroll:true });
     }
   }
-  const top = document.querySelector('.top')!, dock = document.querySelector('.dock')!;
   function frame() {
     if (!el.isConnected) return;
     cupCard.hidden = !card.hidden && (!wide() || innerWidth < 1080);
-    el.style.setProperty('--above',Math.ceil(top.getBoundingClientRect().bottom+10)+'px');
-    el.style.setProperty('--below',Math.ceil(innerHeight-dock.getBoundingClientRect().top+12)+'px');
+    roomSpace(el);
     const r = opening.getBoundingClientRect();
     world.frameInset(r.top,innerHeight-r.bottom);
     world.frame0(Math.round((innerWidth-r.left-r.right)/2));
-    stage.fit(r.width,r.height);
+    stage?.fit(r.width,r.height);
   }
   // The insets change the size of the opening we observe. Apply them on
   // the next frame so WebKit never has to resize it mid-notification.
@@ -117,8 +116,7 @@ export function fridge(_ctx: Ctx): Screen {
   const resize = () => {
     if (!reframe) reframe = requestAnimationFrame(() => { reframe = 0; frame(); });
   };
-  const observer = new ResizeObserver(resize);
-  for (const part of [cupCard,card,opening,top,dock]) observer.observe(part);
+  const observer = observeRoom(resize, cupCard, card, opening);
   window.addEventListener('resize', resize);
   resize();
 
@@ -144,7 +142,7 @@ export function fridge(_ctx: Ctx): Screen {
     else if (page>=count) page=0;
     const eggs=!count || page===-1;
     const visible=eggs?[]:wells.slice(page*perPage,(page+1)*perPage);
-    stage.set(visible.map((w) => ({ id: w.r.id, color: clubColor(w.r.guildId), fill: Number((big(w.grid.fuel) * 1000n) / maxFuel) / 1000, ours: w.r.id === ourWell, mine: fills.has(w.r.id), label: name(w.r.guildId) })), cap > 0n ? Number(((cap - (load > cap ? cap : load)) * 100n) / cap) / 100 : 0, {guest:!p,eggs});
+    stage?.set(visible.map((w) => ({ id: w.r.id, color: clubColor(w.r.guildId), fill: Number((big(w.grid.fuel) * 1000n) / maxFuel) / 1000, ours: w.r.id === ourWell, mine: fills.has(w.r.id), label: name(w.r.guildId) })), cap > 0n ? Number(((cap - (load > cap ? cap : load)) * 100n) / cap) / 100 : 0, {guest:!p,eggs});
     turns.hidden = !count;
     prev.hidden = next.hidden = count<2;
     const label = eggs?'Jars':'Eggs';
@@ -178,7 +176,7 @@ export function fridge(_ctx: Ctx): Screen {
     card.hidden = !w;
     cupCard.hidden = !!w && (!wide() || innerWidth < 1080);
     if (!w) {
-      if (sel) { sel = null; stage.select(null); }
+      if (sel) { sel = null; stage?.select(null); }
       if (card.childElementCount) card.replaceChildren();
       return;
     }
@@ -246,7 +244,7 @@ export function fridge(_ctx: Ctx): Screen {
             // read fresh, right before queueing: the vault first, the key's own address for any shortfall
             const msgs = out ? takeMsgs(p, w.r.validator, await stakeIn(p, w.r.id), u) : await fillMsgs(p, w.r.validator, u);
             const job = txq.enqueue(msgs, { account: p.account, playerId: p.playerId, label: out ? 'Take' : 'Fill', source: 'you' });
-            stage.pour(w.r.id, out); audio.chime(out ? 'boop' : 'pop');
+            stage?.pour(w.r.id, out); audio.chime(out ? 'boop' : 'pop');
             const off = txq.onSettled((j) => { if (j.id !== job.id) return; off(); if (j.status === 'success' && !left) setTimeout(() => { if (!left) void load(); }, 1200); });
             offs.push(off);
           } catch (e) { const ww = oops((e as Error).message); bubble(ww.w, ww.i, 'uh'); }

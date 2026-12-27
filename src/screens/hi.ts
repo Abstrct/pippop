@@ -1,5 +1,5 @@
-/* The parcel, bells and Play are available immediately. New starts setup
- * with a local key, a name and a club. Words brings back a returning pet. */
+/* The parcel, bells and Play are available immediately. New previews a
+ * name and a club. Words brings back a returning pet. */
 import { h, clear, bubble } from '../core/dom';
 import { icon } from '../ui/icons';
 import { world } from '../world/world';
@@ -31,6 +31,9 @@ export function hi(ctx: Ctx): Screen {
     const split = getComputedStyle(el).getPropertyValue('--split')==='1';
     const edge = bottom.getBoundingClientRect();
     const below = split ? 0 : innerHeight-edge.top;
+    // When a phone keyboard leaves only a sliver, keep a tiny drum
+    // from showing through the controls. It returns with the open space.
+    if (stage) stage.group.visible = split || el.dataset.step === 'start' || edge.top-above >= 64;
     stage?.fit(split ? edge.left-6 : innerWidth);
     world.frame0(split ? Math.round((innerWidth-edge.left)/2) : 0);
     // Leave air between the round bottom of the drum and the buttons.
@@ -39,17 +42,17 @@ export function hi(ctx: Ctx): Screen {
   const observer = new ResizeObserver(frame);
   for (const item of [top, bottom, el]) observer.observe(item);
 
-  function welcome(busy: boolean, makeNew: () => void, back: () => void) {
+  function welcome(busy: boolean, begin: () => void, back: () => void, resume = false) {
     top.append(h('img', { class: 'wordmark', src: logo, alt: 'Pip Pop', draggable: false }));
     bottom.append(
       h('div', { class: 'welcome-actions' },
-        h('button', { type: 'button', class: 'pill big sun new-btn', disabled: busy, 'aria-label': 'New', onclick: () => void makeNew() },
-          icon('kid', 38), h('span', null, busy ? '…' : 'New')),
+        h('button', { type: 'button', class: 'pill big sun new-btn', disabled: busy, 'aria-label': resume ? 'Continue setup' : 'New', onclick: begin },
+          icon('kid', 38), h('span', null, busy ? '…' : resume ? 'Continue' : 'New')),
         h('a', { class: 'pill huge red start-btn', href: '#/play/4' },
           h('span', { class: 'play-mark', 'aria-hidden': 'true' }), 'Play'),
         h('a', { class: 'pill big look-btn', href: '#/sky', 'aria-label': 'Look' },
-          h('i',{class:'ic room-art','aria-hidden':'true',style:{'--room':'33.3333%'}}), h('span', null, 'Look'))),
-      h('button', { type: 'button', class: 'pill return-btn', disabled: busy, 'aria-label': 'Words (I have a pet)', onclick: back }, icon('words', 30), 'Words'));
+          h('i',{class:'ic room-art','aria-hidden':'true',style:{'--room':'33.3333%'}}), h('span', null, 'Look'))));
+    if (!resume) bottom.append(h('button', { type: 'button', class: 'pill return-btn', disabled: busy, 'aria-label': 'Words (I have a pet)', onclick: back }, icon('words', 30), 'Words'));
   }
 
   let detach: (() => void) | undefined;
@@ -66,7 +69,12 @@ export function hi(ctx: Ctx): Screen {
     if (waiting || left || detach) return;
     const hash = location.hash;
     waiting = true;
-    if (!player) start();
+    // Keep the wordmark and controls mounted while the helpers load.
+    // Rebuilding them here can feed back into WebKit's resize observer.
+    if (!player) for (const button of bottom.querySelectorAll('button')) {
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+    }
     try {
       const tools = player ?? await loadPlayer();
       if (!left && hash === location.hash) {

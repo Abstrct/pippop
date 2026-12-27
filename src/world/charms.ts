@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { CLUB_COLORS } from '../lore';
+import { small } from './small';
 import { P, geo, part, plastic } from './kit';
 import { cast, cord, cutout, joint, oval, sides, turned } from './craft';
 
@@ -11,11 +12,15 @@ type Pet = keyof typeof coats;
 const pets = Object.keys(coats) as Pet[];
 const ink = 0x291b39, blush = 0xff7089, cocoa = 0x482132, gold = 0xffba13;
 
+// Offset successive trays so turning a page never yields the same lineup.
+export function petAt(index:number) {
+  return pets[(index + 3 * Math.floor(index / pets.length)) % pets.length];
+}
+
 /** Cache the little figures separately from their stands, so every club can
  * share the same moulds, including the ones with closed eyes. */
 export function charm(index: number, clubColor: string, sleepy: boolean, rich: boolean, me: boolean) {
-  // Offset successive trays so turning a page never yields the same lineup.
-  const pet = pets[(index + 3 * Math.floor(index / pets.length)) % pets.length];
+  const pet = petAt(index);
   const color = clubColor.toUpperCase();
   const club = CLUB_COLORS.find(c => c === color) ?? CLUB_COLORS[0];
   const toy = new T.Group();
@@ -63,7 +68,47 @@ function crown(g: T.Group) {
   for (const s of [-1, 0, 1]) cap.add(oval(0xffda35, s * .166, s ? .142 : .203, 0, .031));
 }
 
-function animal(g: T.Group, pet: Pet, sleepy: boolean) {
+/** The playroom has the same faces as Sky, this time without a seat.
+ * Keep both pupils on one hinge so a blink never needs a second head. */
+export function mobileCharm(kind: Pet | 'cub') {
+  const pet=kind==='cub'?'bear':kind;
+  const root=new T.Group();
+  const face=cast('mobile-'+pet, g=>{
+    animal(g,pet,false,true);
+    g.add(oval(P.cream,0,.349,0,.073),oval(P.peach,0,.472,0,.065));
+  });
+  face.geometry=small(face.geometry);
+  root.add(face);
+  const eyes=cast('mobile-eyes-'+(pet==='frog'||pet==='panda'?pet:'pair'),g=>{
+    for(const s of sides) pupil(socket(g,pet,s),false,pet==='panda');
+  });
+  eyes.castShadow=false;
+  const y=pet==='frog'?.243:.027;
+  const hinge=joint(root,0,y);
+  eyes.position.y=-y;
+  hinge.add(eyes);
+  return {root,eyes:hinge,colour:pet==='panda'?ink:coats[pet]};
+}
+
+function socket(g:T.Group, pet:Pet, s:number) {
+  const eye=pet==='frog'?joint(g,s*.227,.243,.258):joint(g,s*.166,.027,pet==='panda'?.347:.3);
+  eye.rotation.y=s*.27;
+  return eye;
+}
+
+function pupil(eye:T.Group, sleepy:boolean, panda:boolean) {
+  if (sleepy) {
+    eye.add(cord(panda ? P.cream : ink, .017, [
+      [-.062, .01, .002], [-.036, -.016, .009], [0, -.025, .012], [.036, -.016, .009], [.062, .01, .002],
+    ], 10));
+  } else {
+    eye.add(oval(ink, 0, 0, 0, .06, .078, .044),
+      oval(P.white, -.015, .026, .039, .019, .021, .009, 10),
+      oval(P.white, .019, -.027, .039, .01, .01, .006, 8));
+  }
+}
+
+function animal(g: T.Group, pet: Pet, sleepy: boolean, blinking=false) {
   const fur = coats[pet];
   g.add(oval(fur, 0, -.019, 0, .452, .359, .322, 32));
   for (const s of sides) {
@@ -72,20 +117,11 @@ function animal(g: T.Group, pet: Pet, sleepy: boolean) {
     ears(g, pet, s);
 
     const frog = pet === 'frog', panda = pet === 'panda';
-    const eye = frog ? joint(g, s * .227, .243, .258) : joint(g, s * .166, .027, panda ? .347 : .3);
-    eye.rotation.y = s * .27;
+    const eye = socket(g,pet,s);
     if (panda) {
       eye.add(oval(0x483e63, s * .012, -.001, -.062, .108, .133, .067, 20).rotateZ(s * .56));
     }
-    if (sleepy) {
-      eye.add(cord(panda ? P.cream : ink, .017, [
-        [-.062, .01, .002], [-.036, -.016, .009], [0, -.025, .012], [.036, -.016, .009], [.062, .01, .002],
-      ], 10));
-    } else {
-      eye.add(oval(ink, 0, 0, 0, .06, .078, .044),
-        oval(P.white, -.015, .026, .039, .019, .021, .009, 10),
-        oval(P.white, .019, -.027, .039, .01, .01, .006, 8));
-    }
+    if (!blinking) pupil(eye,sleepy,panda);
     const cheek = joint(g, s * (panda ? .295 : .265), frog ? -.01 : -.078, pet === 'fox' ? .28 : panda ? .231 : .25);
     cheek.rotation.set(.21, s * .53, 0);
     cheek.add(oval(blush, 0, 0, 0, .074, .042, .019));

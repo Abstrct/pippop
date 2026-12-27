@@ -10,13 +10,13 @@ import { Daylight } from '../world/clouds';
 import { reducedMotion } from '../world/kit';
 import { drumStage } from '../world/drum';
 import { icon } from '../ui/icons';
-import { portrait } from '../ui/portrait';
+import { playPortraits } from '../ui/portrait';
 import logo from '../ui/wordmark.svg';
 import { primeSound, soundBox } from '../play/sound';
 import { travellingFriends } from '../play/travellers';
 import { showGesture, touchFeedback } from '../play/gesture';
-import { tray, picture } from '../play/tray';
-import { toys, family, choice } from '../play/catalog';
+import { tray, picture, stepToy, trayFor } from '../play/tray';
+import { toys, family, choice, mobilePets } from '../play/catalog';
 import type { Activity, Hint, Point, Touch } from '../play/types';
 import type { Ctx, Screen } from './types';
 import '../play/play.css';
@@ -31,7 +31,6 @@ const skies = [
   new Daylight(0x7861ed, 0xc7aaff),
   new Daylight(0x2997fe, 0x77e2ff),
   new Daylight(0xf9a337, 0xffe28b),
-  new Daylight(0x179af4, 0x91fae7),
 ];
 
 export function play(ctx: Ctx): Screen {
@@ -63,10 +62,16 @@ export function play(ctx: Ctx): Screen {
   // Drawings are ready instantly. On a slow connection let the first
   // tap's recording finish before fetching the optional photo sheet.
   const recording = world.renderer ? primeSound(choice(ctx.param).num) : undefined;
-  const bunch = h('span',{class:'play-bunch'}, ...[2,11,1].map(n => portrait(n,36,recording)));
+  const bunch = h('span',{class:'play-bunch'}, ...playPortraits(recording));
   const choose = button('All toys','play-choose',() => drawer.hidden ? open() : close(),bunch,grid);
-  const next = button('Next toy','play-next',() => drawer.hidden ? select(id%toys.length+1) : picker.turn(1), h('i',{class:'play-arrow'}));
-  const prev = button('Previous toy','play-prev',() => drawer.hidden ? select(id===1 ? toys.length : id-1) : picker.turn(-1), h('i',{class:'play-arrow'}));
+  let showedTray = false, showedStep = false;
+  function turn(step: 1 | -1) {
+    if (!drawer.hidden) return picker.turn(step);
+    showedStep = true;
+    void select(stepToy(id,step));
+  }
+  const next = button('Next toy','play-next turn-next',() => turn(1));
+  const prev = button('Previous toy','play-prev turn-prev',() => turn(-1));
   const surprise = button('Surprise','play-dice',roll,icon('dice',40));
   const nav = h('nav',{class:'play-nav','aria-label':'Playroom'},prev,choose,next,surprise);
   const picker = tray(n => { void select(n); surface.focus({preventScroll:true}); },close);
@@ -122,8 +127,10 @@ export function play(ctx: Ctx): Screen {
     ][id-1] ?? 10.42;
     // Lift shorter scenes away from the controls, keeping the lens angle.
     const lift = [1,4,5,6,7,8,9,12,16,17,18,19,20,23,27,29,31,33,35,36,38,39,41,47].includes(id) ? .77 : .27;
-    view.look.y = 2.02-lift;
-    view.pos.y = 4.4-lift;
+    // Leave air between the mobile's rainbow and the wordmark.
+    const offset = id===37 ? -.03 : lift;
+    view.look.y = 2.02-offset;
+    view.pos.y = 4.4-offset;
   }
   function frame() {
     if (!el.isConnected) return;
@@ -136,8 +143,14 @@ export function play(ctx: Ctx): Screen {
       view.fitHeight = Math.max(10.93,10.25*(innerHeight-8)/gap);
       world.frameInset(4,4);
     } else {
-      view.fitHeight = 9.98;
+      view.fitHeight = id===37 ? 10.29 : 9.98;
       world.frameInset(top.bottom+6,innerHeight-rail.top+11);
+    }
+    // After rotation, the controls are live at their new locations immediately.
+    // Fit their toys in the same frame, even under a paused drawer.
+    if (world.current?.view===view) {
+      world.aim(view.pos,view.look,true);
+      if (extras?.patch) world.current.onFit = extras.patch.fit;
     }
     wake(); delay = 2.5;
   }
@@ -162,6 +175,7 @@ export function play(ctx: Ctx): Screen {
     fingers.clear(); wake();
   }
   function trayMode(visible: boolean) {
+    el.classList.toggle('choosing',visible);
     exits.inert = visible;
     if (extras?.patch) extras.patch.button.disabled=visible;
     surface.inert = visible || !!retry;
@@ -173,6 +187,7 @@ export function play(ctx: Ctx): Screen {
   function open(at = id) {
     cancel(); voice?.stop();
     if (retry) retry.hidden = true;
+    showedTray = true;
     picker.open(at);
     trayMode(true);
     audio.chime('boing');
@@ -188,12 +203,27 @@ export function play(ctx: Ctx): Screen {
   function guide() {
     if (fingers.size || keyboard || !drawer.hidden || time-last < delay || !world.ok || visitor?.arriving() || extras?.patch?.busy || extras?.duck?.active) return;
     wake();
-    const cheeks = !showedStretch && time > 7 && active?.cheekHint?.();
+    // A pause can mean "what else can I do?". Introduce each control
+    // once, even after a single pat that didn't finish the toy's big trick.
+    // Space the later invitations out so the child can watch in peace.
+    delay = reducedMotion() ? 9 : hints < 1 ? 5 : hints < 3 ? 7 : 12;
+    const rest = time-released;
+    const ready = rest >= 10 || active?.canExplore?.();
+    const control = played && ready && (!showedTray ? choose : !showedStep && rest>=18 ? next : undefined);
+    if (control) {
+      if (control===choose) showedTray = true; else showedStep = true;
+      const r = control.getBoundingClientRect();
+      demo = showGesture(el,{x:r.left+r.width/2,y:r.top+r.height/2});
+      demo?.classList.add('play-control-hint');
+      hints++;
+      return;
+    }
+    const cheeks = !showedStretch && (time > 7 || played) && active?.cheekHint?.();
     if (cheeks) {
       const [a,b] = cheeks.map(project);
       const pull = Math.min(62, a.x-26, innerWidth-b.x-26);
       if (b.x > a.x + 24 && pull > 30) {
-        showedStretch=true;
+        showedStretch=true; hints++;
         demo=h('div',{class:'play-stretch','aria-hidden':'true'});
         el.append(demo);
         showGesture(demo,a,{x:a.x-pull,y:a.y-7});
@@ -203,10 +233,11 @@ export function play(ctx: Ctx): Screen {
     }
     // Model a real tuck. The next room can then show how to take it out.
     const patch = extras?.patch;
-    if (patch && (patch.full ? !takeShown : !tuckShown && played && time-released>4)) {
+    if (patch && (patch.full ? !takeShown : !tuckShown && played && hints>0 && rest>4)) {
       const lip = patch.hint();
       const toy = lip && active?.hint()?.[0];
       if (lip && toy) {
+        hints++;
         if (patch.full) {
           takeShown = true;
           demo = showGesture(el,lip,project(toy));
@@ -218,16 +249,10 @@ export function play(ctx: Ctx): Screen {
       }
     }
     const path = active?.hint();
-    if (!path?.length) return;
-    // Give the toy the first two turns after each interaction. Let Bear
-    // finish the rolling laugh before teaching how to open the full tray.
-    const explore = played && (active?.canExplore?.() ?? time-released>=14);
-    const target = explore && hints%3===0 ? (hints%2 ? next : choose) : undefined;
-    if (explore) hints++;
-    const rect = target?.getBoundingClientRect();
-    const points = rect ? [{x:rect.left+rect.width/2,y:rect.top+rect.height/2}] : path.map(project);
+    if (!path?.length) { delay = 1; return; }
+    const points = path.map(project);
+    hints++;
     demo = showGesture(el,points[0],points[1],points.length>2 ? points : undefined);
-    if (reducedMotion()) delay = 7;
   }
   // The die explores the whole box. Count toys opened with the arrows
   // and trays too. Nothing is stored when the child leaves the playroom.
@@ -253,7 +278,7 @@ export function play(ctx: Ctx): Screen {
   function showChoice(num:number,lead?:number) {
     id = num;
     visited.add(num);
-    link = '#/play/'+(lead?'show-'+lead:num);
+    link = '#/play/'+(!lead ? num : num===37 ? 'mobile-'+mobilePets[lead-1] : 'show-'+lead);
     history.replaceState(null,'',link);
     el.dataset.toy = String(num);
     el.dataset.toyIcon = toys[num-1][1];
@@ -290,7 +315,7 @@ export function play(ctx: Ctx): Screen {
       if (mounted) clearStage();
       compose(num);
       const sounds = soundBox();
-      const day = skies[Math.floor((num-1)/8)] ?? normal;
+      const day = skies[trayFor(num)] ?? normal;
       world.scene.background = day;
       const group = new T.Group(), root = new T.Group();
       const drum = drumStage();
@@ -304,8 +329,12 @@ export function play(ctx: Ctx): Screen {
         tick(_,dt) {
           if (!activity) return;
           time += dt; stepKey(dt); activity.tick(time,dt);
-          friend?.tick(dt,!!demo || !!playmates?.patch?.busy || !!playmates?.duck?.active);
-          playmates?.tick(dt,!demo && !keyboard && !fingers.size && !friend?.position() && time-released>1,fingers);
+          const soon = delay>=2 && time-last>delay-1.9;
+          friend?.tick(dt,!!demo || !!playmates?.patch?.busy || !!playmates?.duck?.active,soon || (num===4 && !showedStretch && time<10));
+          // Give the toy time to answer. After a first pat in the box,
+          // leave the child a chance to find the drawer before Duck visits.
+          const quiet=!demo && !keyboard && !fingers.size && !friend?.position();
+          playmates?.tick(dt,quiet && (!played || showedTray) && time-released>3.25,fingers);
           if (pointingAtDuck && !playmates?.duck?.invitation()) wake();
           if (demo && time-last > 3) { demo.remove(); demo = undefined; }
           if (!duckShown && !demo && !keyboard && !fingers.size && time-released>1) {
@@ -320,11 +349,17 @@ export function play(ctx: Ctx): Screen {
         },
         pickables:() => activity?.targets?.() ?? [root,drum],
         dispose() { activity?.dispose?.(); playmates?.dispose(); friend?.dispose(); sounds.dispose(); },
-      },{instant:true});
+      }, {
+        instant: true,
+        // Hats, Train and Show bring several different toys on together.
+        // Queue their shaders in parallel before drawing the first frame.
+        preparePrograms: [22, 35, 48].includes(num),
+      });
       activity = active = make({
         root,drum,id:num,lead,gone:()=>world.current?.group!==group,
         paused:()=>!active || !world.ok || document.hidden || !drawer.hidden,
         visitor:() => playmates?.duck?.point() ?? friend?.position(),
+        guiding:()=>!!demo,
         sky: color => { if (world.current?.group===group) world.scene.background = color == null ? day : tint.setHex(color); },
         sound: sounds.sound,
       });
@@ -362,21 +397,20 @@ export function play(ctx: Ctx): Screen {
 
   let voice: ReturnType<typeof soundBox> | undefined;
   const ray = new T.Raycaster(), cursor = new T.Vector2(), plane = new T.Plane(new T.Vector3(0,0,1)), hit = new T.Vector3();
-  function onStage(x: number,y: number) {
-    // The dynamic viewport can change a frame before the canvas catches
-    // up. Match the rectangle used by world.hit and world.toScreen.
-    const r = world.renderer.domElement.getBoundingClientRect();
+  // Keep taps and keyboard projections aligned with hit tests even when
+  // the canvas and viewport disagree for a frame during rotation.
+  function onStage(x: number,y: number,r = world.renderer.domElement.getBoundingClientRect()) {
     cursor.set((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2);
     ray.setFromCamera(cursor,world.camera); ray.ray.intersectPlane(plane,hit);
     return {x:hit.x,y:hit.y};
   }
-  const point = (e: PointerEvent) => onStage(e.clientX,e.clientY);
+  const point = (e: PointerEvent) => onStage(e.clientX,e.clientY,e.type === 'pointermove' ? world.dragBounds() : undefined);
   function projectHint(h: Hint) {
     const {x,y} = project(h);
     return onStage(x,y);
   }
   function down(p: Touch) {
-    wake(); played = true; released = time; if (id === 36) voice?.sound('parade');
+    wake(); played = true; hints = 0; released = time; if (id === 36) voice?.sound('parade');
     active?.down?.(p);
   }
   surface.onpointerdown = e => {

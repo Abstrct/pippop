@@ -17,6 +17,8 @@ export const toys = [
   ['Pippop Express','choo','paint'], ['Animal factory','funny','duck'], ['Flood','cloud','tub'],
   ['Everything machine','cog','marbles'], ['Giant behind the glass','bear','cloud'],
 ];
+// Clockwise around the hoop. The cub is the hanging charm, distinct from Bear.
+export const mobilePets = ['fox','mouse','frog','bunny','kitten','chick','panda','cub'] as const;
 const individual = ['blocks','marbles','gears','treat','face','beads','garden','stage',
   'mess','express','factory','flood','machine','giant'];
 export const sets = ['bear','bubble','gift','music','choo','make'];
@@ -56,6 +58,8 @@ export function family(id: number) {
 export function choice(param?: string) {
   const show = /^show-([1-9]|1[0-9]|2[0-2])$/.exec(param ?? '');
   if (show) return { num: 48, lead: +show[1] };
+  const guest=mobilePets.findIndex(kind=>param==='mobile-'+kind);
+  if (guest>=0) return { num: 37, lead: guest+1 };
   const n = Number(param);
   return { num: Number.isInteger(n) && n >= 1 && n <= toys.length ? n : 4 };
 }

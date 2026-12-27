@@ -6,7 +6,7 @@ import { small } from './small';
 import type { ToyCtl } from './toys';
 import { PICK_ONLY, world } from './world';
 
-interface Toy { ctl: ToyCtl; u: { hidden: boolean }; hearts?: T.Group }
+interface Toy { ctl: ToyCtl; u?: { hidden: boolean }; hearts?: T.Group }
 interface Size { id: string; toy: ToyCtl; close: boolean }
 interface Piece { mesh: T.Mesh; mask: number; owner?: Size }
 interface Draw { proxy: T.Mesh; pieces: Piece[] }
@@ -32,10 +32,10 @@ export class Crowd extends T.Group {
 
   /** Repack only on a change of cast, a hide/reveal or a new row of hearts.
    * Leave transparent toys, tags, progress and selection rings independent. */
-  arrange(toys: ReadonlyMap<string, Toy>, ...decorations: (T.Object3D | null)[]) {
+  arrange(toys: ReadonlyMap<string | number, Toy>, ...decorations: (T.Object3D | null)[]) {
     if (!world.ok || toys.size < 8) { this.release(); return; }
     let layout = '';
-    for (const t of toys.values()) if (!t.u.hidden) layout += t.ctl.body.id+'.'+(t.hearts?.id ?? 0)+',';
+    for (const t of toys.values()) if (!t.u?.hidden) layout += t.ctl.body.id+'.'+(t.hearts?.id ?? 0)+',';
     for (const o of decorations) if (o) layout += o.id+'-'+o.children.length+',';
     if (layout === this.layout) return;
     this.release();
@@ -51,8 +51,8 @@ export class Crowd extends T.Group {
         bins.get(key)!.push({ mesh: o, mask: o.layers.mask, owner });
       });
     };
-    for (const [id, t] of toys) if (!t.u.hidden) {
-      const owner = { id, toy: t.ctl, close: false };
+    for (const [id, t] of toys) if (!t.u?.hidden) {
+      const owner = { id: String(id), toy: t.ctl, close: false };
       this.sizes.push(owner);
       collect(t.ctl.body, owner);
       if (t.hearts) collect(t.hearts, owner);

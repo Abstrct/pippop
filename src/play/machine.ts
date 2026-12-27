@@ -143,7 +143,7 @@ export function make(ctx:PlayContext):Activity {
     saved.every(n=>[0,1,2].includes(n))?saved:[0,1,2];
   let age=0, direction=0, presses=0, push=0, clicked=0;
   let swap:Swap|undefined, changed=0, changedSide=0, forward=0, reverse=0;
-  let scrub:Scrub|undefined;
+  let scrub:Scrub|undefined, scrubbed=false;
   const from=at(0,0), destination=at(padX,padY,lane);
   let highlight=0,returnTrip=false;
   let winding=0, impulse=0, pat=0, lastPart=-1;
@@ -248,6 +248,7 @@ export function make(ctx:PlayContext):Activity {
     if(scrub?.id===p.id){
       if(!cancelled)move(p);
       if(!scrub.started&&!cancelled&&p.key==='candy'&&scrub.previous===duration(parts[0]))start(0);
+      if(scrub.started&&!cancelled)scrubbed=true;
       if(scrub.started&&cancelled){
         age=scrub.previous;direction=scrub.direction;impulse=0;
       }
@@ -359,10 +360,15 @@ export function make(ctx:PlayContext):Activity {
   pose(0,reducedMotion());
   return s.finish({
     down,move,up,targets:()=>targets,
-    canExplore:()=>!!changedSide&&!!reverse&&direction===0,
+    canExplore:()=>!!changedSide&&!!reverse&&scrubbed&&direction===0,
     hint(){
       if(direction!==0)return null;
       if(!forward)return [mark(ball)];
+      if(reverse && !scrubbed && age===0){
+        const end=at(0,0);
+        trajectory(end,parts[0],rollTime*.81);
+        return [mark(ball),end];
+      }
       if(!changedSide||presses%4===0){
         highlight=3;
         const slot=changedSide===1?2:1;

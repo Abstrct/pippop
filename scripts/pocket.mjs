@@ -112,6 +112,91 @@ try {
     `),'give and take at toy '+id);
   }
   console.log('Every pocket can give and take a present');
+  // Lacing beads and bricks can change their place on the bench. The
+  // pocket must copy the actual piece, not the index of its current slot.
+  const tuck=async (key,y=0)=>{
+    const source=await p.eval(`let piece;game.current.group.traverseVisible(o=>{
+      if(o.userData.pick==='${key}')piece=o;
+    });const s=game.toScreen(piece.localToWorld(piece.position.clone().set(0,${y},0)));
+    return [s.x,s.y]`);
+    await touch('Start',source);
+    await touch('Move',await p.eval('button()'));
+    await touch('End');
+    await p.eval('advance(25)');
+  };
+  const held=()=>p.eval('JSON.parse(localStorage.getItem("pippop.play.keepsake"))');
+  await p.eval('localStorage.removeItem("pippop.play.beads")');
+  await room(46,true);
+  for (const i of [5,4,3,2,1,0]) {
+    await tuck('pick'+i);
+    await wait(`let stock=game.current.pickables().find(o=>o.userData.pick==='pick${i}');
+      return thing("bead")?.children[0].geometry===stock.children[0].geometry;`);
+  }
+  await p.eval('localStorage.setItem("pippop.play.beads","[5,2]")');
+  await room(46,true);
+  await p.eval('advance(40)');
+  await tuck('strung0');
+  await sleep(190);
+  assert.deepEqual(await held(),{kind:'bead',tint:0x9742f1});
+  await room(34,true);
+  await p.clickSel('.play-choose');
+  assert.ok(await p.eval('getComputedStyle(document.querySelector(".play-pocket")).visibility==="visible" && !!thing("bead")'));
+  const aligned=()=>p.eval(`
+    const [x,y]=point(thing('bead')),r=document.querySelector('.play-pocket').getBoundingClientRect();
+    return Math.hypot(x-r.x-.5*r.width,y-r.y-.148*r.height);
+  `);
+  await view(768,342);
+  assert.ok(await aligned()<1,'rotate a paused pocket');
+  await p.key('Escape');
+  await view(375,667);
+  assert.ok(await aligned()<1,'rotate back while playing');
+  await room(41);
+  await tuck('well2');
+  await sleep(190);
+  assert.equal((await held()).kind,'brick');
+  assert.ok(await p.eval('!!thing("brick").children[0].isGroup'),'a real carved roof');
+  console.log('Matched all six bead shapes, a threaded bead, tray retention, reload and carved roof');
+  const keep=async (part,kind,y=0)=>{
+    await tuck(part,y);
+    await wait(`kind()==="${kind}" && !!thing("${kind}")`);
+    await wait(`JSON.parse(localStorage.getItem("pippop.play.keepsake"))?.kind==="${kind}"`);
+  };
+  await room(21);
+  for(const [key,kind] of [['bug0','ladybird'],['bug1','snail'],['bump0','mushroom']])await keep(key,kind);
+  await room(37);
+  await p.emulateMedia({'prefers-reduced-motion':'reduce'});
+  await p.eval('advance(16)');
+  const pet=await p.eval(`
+    const kinds=['fox','mouse','frog','bunny','kitten','chick','panda','cub'];
+    return kinds.map((kind,i)=>{
+      const m=find('mobile-'+kind);
+      const [x,y]=point(m);
+      return {i,kind,x,y,z:m.getWorldPosition(m.position.clone()).z};
+    }).sort((a,b)=>b.z-a.z)[0]`);
+  await touch('Start',[pet.x,pet.y]);await touch('Move',await p.eval('button()'));await touch('End');
+  await wait(`kind()==="${pet.kind}" && !!thing("${pet.kind}")?.children[0].isGroup`);
+  assert.ok(await p.eval(`thing("${pet.kind}").children[0].children[0].geometry===find("mobile-${pet.kind}").children[0].geometry`));
+  await room(23);
+  await keep('chest','spring',1.52);
+  await keep('piece1','bowling ball');
+  await room(7);
+  await p.eval('advance(24)');
+  await keep('truck','truck',.25);
+  await keep('duck','duck',.38);
+  await p.emulateMedia({'prefers-reduced-motion':'no-preference'});
+  await room(47,true);
+  await p.eval('advance(34)');
+  await keep('pot0','carrot',2.8);
+  await release();
+  await p.eval('advance(84)');
+  const pot=await p.eval('const v=game.toScreen(game.camera.position.clone().set(-2.7,2.8,0));return [v.x,v.y]');
+  await touch('Start',pot);await touch('End');await p.eval('advance(87)');
+  assert.ok(await p.eval('!find("little-theatre")?.visible'),'the harvest row stays clear for picking');
+  await keep('picked0','carrot');
+  await room(4,true);
+  assert.equal(await p.eval('kind()'),'carrot');
+  await release();
+  console.log('Garden friends, loose treasure, driver and passenger, a home-grown carrot for Bear');
   await room(12);
   const pig=await p.eval(`
     let target;

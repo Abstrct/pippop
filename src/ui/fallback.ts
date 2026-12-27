@@ -25,12 +25,12 @@ function seated(art:Element,tile=0) {
     if (margin===undefined) {
       const c = document.createElement('canvas');
       c.width=c.height=48;
-      const x = c.getContext('2d');
-      if (!x) return;
       const size = image.naturalWidth/(tile?6:1), i=Math.max(0,tile-1);
       // Sample over the plinth, ignoring accessories off to one side.
       let pixels: Uint8ClampedArray;
       try {
+        const x = c.getContext('2d');
+        if (!x) return;
         x.drawImage(image,i%6*size,Math.floor(i/6)*size,size,size,0,0,48,48);
         pixels=x.getImageData(9,0,30,48).data;
       } catch { return; } // A failed device or privacy setting can disable canvas reads.
@@ -71,9 +71,10 @@ export function paperStage(screen: HTMLElement) {
     const scale = Math.min(devicePixelRatio || 1, 2, 2048 / Math.max(innerWidth,innerHeight));
     const w = Math.round(innerWidth*scale), height = Math.round(innerHeight*scale);
     if (sky.width===w && sky.height===height) return;
-    const c = sky.getContext('2d',{alpha:false});
+    let c;
+    try { c = sky.getContext('2d',{alpha:false}); } catch { return; }
     if (!c) return;
-    paintSky(sky,w,height);
+    paintSky(c,w,height);
     c.fillStyle = '#ffffffc4';
     for (let i=1;i<=55;i++) {
       const x=w*((i*.618+.147)%1), y=height*((i*.376249+.222)%1);

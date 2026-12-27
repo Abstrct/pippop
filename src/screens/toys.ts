@@ -3,6 +3,7 @@ import { playPhoto } from '../ui/play-photo';
  * shows what it is in symbols. Make draws its spot on your mat (MsgStructBuildInitiate); the shake
  * engine then finishes it by itself. */
 import './toys.css';
+import { observeRoom, roomSpace } from '../ui/room-space';
 import { h, clear, bubble, keepFocus } from '../core/dom';
 import { icon } from '../ui/icons';
 import { portrait } from '../ui/portrait';
@@ -24,7 +25,7 @@ const levelsOf = (mask: number): Realm[] => { const o: Realm[] = []; if (mask & 
 
 export function toys(ctx: Ctx): Screen {
   let sel: number | null = ctx.param ? Number(ctx.param) || null : null;
-  const stage = shelfStage({ pick: (t) => choose(t) });
+  const stage = world.renderer ? shelfStage({ pick: (t) => choose(t) }) : null;
   world.use(stage);
   const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Toy', hidden: true });
   const row = h('div', { class: 'toy-row', role: 'listbox', 'aria-label': 'Toys' });
@@ -35,15 +36,15 @@ export function toys(ctx: Ctx): Screen {
     row.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   const turns = h('div', { class: 'shelf-turns', hidden: true },
-    h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: () => cycle(-1) }, icon('back', 38)),
-    h('button', { type: 'button', class: 'round', 'aria-label': 'Next', onclick: () => cycle(1) }, icon('go', 38)));
+    h('button', { type: 'button', class: 'round turn-prev', 'aria-label': 'Back', onclick: () => cycle(-1) }),
+    h('button', { type: 'button', class: 'round turn-next', 'aria-label': 'Next', onclick: () => cycle(1) }));
   const opening = h('div', { class: 'cubby-window' }, turns);
   const el = h('div', { class: 'toy-room' }, opening, strip, card);
 
   function choose(t: number | null) {
     const was = sel;
     const fromStrip = row.contains(document.activeElement);
-    sel = t; stage.select(t); card.scrollTop = 0;
+    sel = t; stage?.select(t); card.scrollTop = 0;
     history.replaceState(null,'',t?'#/toys/'+t:'#/toys');
     if (t) audio.chime('squeak'); else audio.chime('boop');
     paint();
@@ -58,7 +59,7 @@ export function toys(ctx: Ctx): Screen {
   function keys(e:KeyboardEvent) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.veil,dialog[open]')) return;
     if (!sel && (e.key==='1' || e.key==='2')) {
-      stage.wave(e.key==='1' ? 0 : 1);
+      stage?.wave(e.key==='1' ? 0 : 1);
       return;
     }
     const horizontal = e.key==='ArrowRight' || e.key==='ArrowLeft';
@@ -143,10 +144,10 @@ export function toys(ctx: Ctx): Screen {
   let lastSig = '', lastRow = '';
   function paint() {
     const p = empire.commander;
-    stage.idlePacing = wallet.state === 'empty';
+    if (stage) stage.idlePacing = wallet.state === 'empty';
     const items = ORDER.map((id) => ({ type: id, can: !p || (!!typeOf(id) && !why(p, typeOf(id)!)), have: !!p && owned(p,id)>0 }));
     const sig = JSON.stringify(items);
-    if (sig !== lastSig) { lastSig = sig; stage.set(items); }
+    if (sig !== lastSig) { lastSig = sig; stage?.set(items); }
     // the strip is rebuilt only when it would look different, and keyboard focus stays where it was
     const rowSig = sig + '|' + sel;
     if (rowSig !== lastRow) {
@@ -164,11 +165,9 @@ export function toys(ctx: Ctx): Screen {
     keepFocus(card, () => paintCard(p));
     if (el.isConnected) frameShelf();
   }
-  const top = document.querySelector('.top')!, dock = document.querySelector('.dock')!;
   function frameShelf() {
     if (!el.isConnected) return;
-    el.style.setProperty('--above', Math.ceil(top.getBoundingClientRect().bottom + 10)+'px');
-    el.style.setProperty('--below', Math.ceil(innerHeight - dock.getBoundingClientRect().top + 15)+'px');
+    roomSpace(el,15);
     strip.hidden = sel!==null && (innerWidth<=760 || innerHeight<=620);
     const r=opening.getBoundingClientRect();
     // If the arrows would cover the toy, put them in their own row.
@@ -177,14 +176,15 @@ export function toys(ctx: Ctx): Screen {
     world.frame0(Math.round((innerWidth-r.left-r.right)/2));
     world.frameInset(r.top,innerHeight-r.bottom + (below ? 54 : 0));
     // Fit the cabinet and the close-up to the actual space between controls.
+    turns.style.width = Math.min(r.width, Math.max(280,r.height+150))+'px';
+    overflow();
+    if (!stage) return;
     const width = innerWidth / Math.max(1,r.width);
     if (!sel) {
       const ratio=r.width/Math.max(1,r.height);
       stage.layout(ratio<1.03 ? 4 : ratio<1.92 ? 6 : 8);
       stage.view.fitWidth! *= width;
     } else stage.view.fitWidth = 9.1 * width;
-    turns.style.width = Math.min(r.width, Math.max(280,r.height+150))+'px';
-    overflow();
   }
   function overflow() {
     card.classList.toggle('more-facts', card.scrollHeight - card.scrollTop > card.clientHeight + 3);
@@ -194,13 +194,12 @@ export function toys(ctx: Ctx): Screen {
   const resize=()=>{
     if (!pending) pending=requestAnimationFrame(()=>{ pending=0; frameShelf(); });
   };
-  const observer = new ResizeObserver(resize);
-  for (const part of [opening,strip,card,top,dock]) observer.observe(part);
+  const observer = observeRoom(resize, opening, strip, card);
   window.addEventListener('resize', resize);
   window.addEventListener('keydown', keys);
   const offs = [empire.onChange(paint), wallet.onChange(paint)];
   paint();
-  if (sel) stage.select(sel);
+  if (sel) stage?.select(sel);
   if (sel && ctx.from?.startsWith('#/play/')) queueMicrotask(()=>{
     if (card.isConnected) card.querySelector<HTMLElement>('[data-key="show"]')?.focus({preventScroll:true});
   });

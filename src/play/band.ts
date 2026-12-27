@@ -406,7 +406,11 @@ function piano(s:Scene):Activity {
     const jewel=at(key,0,.29,2.504);
     hits.add(key,''+i,0,0,1.533,1,.463,3.482,region);
     const color=new T.Color(c);
-    return {key,color,lit:color.clone().multiplyScalar(1.68),jewel,life:0};
+    // One rising note per bar, reused across chords and fast sweeps.
+    const symbol=note(g,0,0,c);
+    symbol.visible=false;
+    symbol.name='piano-note-'+i;
+    return {key,color,lit:color.clone().multiplyScalar(1.68),jewel,life:0,symbol,echo:0};
   });
   const walkers=[s.toy(11,1.43),s.toy(1,1.343)];
   const shadows=walkers.map((toy,i)=>{
@@ -443,10 +447,20 @@ function piano(s:Scene):Activity {
   const button=slider(g,hits);
   let marching=false, phase=0, beat=0, lift=0, swept=false;
   const step=(n:number)=>7-Math.abs(7-n%14);
-  const strike=(i:number)=>{
+  const nod=[0,0];
+  const strike=(i:number,manual=false)=>{
     const k=keys[i];
     if(k.life<.76) audio.bell(bars[i],.147,1.33);
     k.life=1;
+    // Answer the child's touch above their hand, even with sound off.
+    // The automatic march leaves the arch clear for the next finger.
+    if(manual) {
+      k.echo=1;
+      const x=i-3.5;
+      const friend=Math.abs(walkers[0].root.position.x-x)<Math.abs(walkers[1].root.position.x-x)?0:1;
+      if(nod[friend]<.67)walkers[friend].squash(.462);
+      nod[friend]=1;
+    }
   };
   const keysDown=glissando(8,p=>{
     // Intersect the pitched keyboard, rather than the plane through its
@@ -456,7 +470,7 @@ function piano(s:Scene):Activity {
     const pitch=base.rotation.x;
     const f=(.735+(base.position.y-p.y)*cos(pitch))/((y-p.y)*cos(pitch)+z*sin(pitch));
     return Math.floor(p.x+(x-p.x)*clamp(f,-1.57/z,1.826/z)+4);
-  },strike);
+  },i=>strike(i,true));
   function toggle() {
     marching=!marching; swept=false;
     audio.chime('pop');
@@ -467,7 +481,7 @@ function piano(s:Scene):Activity {
     receive: kind=>({
       action:'bounce',size:.679,beats:kind==='marble'?5:3,
       to(out,i) { keys[1+i].key.localToWorld(out.set(0,.591,2.13)); },
-      onLand:i=>strike(1+i),
+      onLand:i=>strike(1+i,true),
     }),
     ...keysDown,
     targets:hits.targets,
@@ -496,6 +510,16 @@ function piano(s:Scene):Activity {
       pedestal.scale.y=1+.571*lift;
       let left=0,right=0;
       keys.forEach((k,i)=>{
+        k.echo=Math.max(0,k.echo-dt*1.171);
+        const symbol=k.symbol;
+        symbol.visible=k.echo>0;
+        if(symbol.visible){
+          const u=still?.598:1-k.echo;
+          const x=i-3.5;
+          symbol.position.set(x*(.92-.33*u),1.736+.551*lift+(3.29-.51*lift)*u-.72*u*u,-.96);
+          symbol.rotation.z=still?-.159:.214*sin(u*TAU+i*.379);
+          symbol.scale.setScalar(still?1:1.13*Math.min(1,.4+u*4,k.echo*4.8));
+        }
         k.life=Math.max(0,k.life-dt*3.3);
         const spring=still?0:k.life;
         if(i<4)left=Math.max(left,spring);else right=Math.max(right,spring);
@@ -533,8 +557,10 @@ function piano(s:Scene):Activity {
         const pinZ=h*sin(tilt)-1.53*cos(tilt);
         const contact=pinY+.231/cos(angle)-(z-pinZ)*Math.tan(angle);
         const hop=sin(u*PI);
-        toy.root.position.set(x,contact+.446*hop,z);
-        toy.root.rotation.z=.15*sin(2*PI*u);
+        nod[i]=Math.max(0,nod[i]-dt*1.846);
+        const bounce=still?0:sin(nod[i]*PI);
+        toy.root.position.set(x,contact+.446*hop+.335*bounce,z);
+        toy.root.rotation.z=.15*sin(2*PI*u)+(i?.163:-.163)*bounce;
         toy.root.rotation.y=.231*(b-a)*hop;
         const shadow=shadows[i];
         shadow.position.set(x,contact+.015,z);

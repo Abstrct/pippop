@@ -73,11 +73,16 @@ export function pocket(id:number, root:T.Group, layer:T.Group, head:HTMLElement,
     button.animate([{transform:'scale(1)'},{transform:'scale(1.22,.82) rotate(6deg)',offset:.27},
       {transform:'scale(.91,1.13) rotate(-6deg)',offset:.56},{transform:'scale(1)'}],{duration:410});
   }
-  function take(key='',from?:Point) {
+  function gift(p?:Touch) {
+    const key=p ? activity.pocketKey?.(p.id) ?? p.key : '';
+    const toy=copyOf(id,key,root);
+    toy.tint=activity.pocketTint?.(p?.id) ?? toy.tint;
+    return toy;
+  }
+  function take(p?:Touch,from?:Point) {
     if (grip) return;
-    const gift=copyOf(id,key,root);
     if (item) { item.dispose();item=undefined; }
-    stored=gift;
+    stored=gift(p);
     remember('keepsake',stored);
     label(); ensure(); rect();
     delivery=undefined;
@@ -100,7 +105,7 @@ export function pocket(id:number, root:T.Group, layer:T.Group, head:HTMLElement,
     const dest=at?under(v(),at.x,at.y,2.5):v().set(0,2.25,2.5);
     dest.x=T.MathUtils.clamp(dest.x,-3.29,3.29);
     dest.y=T.MathUtils.clamp(dest.y,.45,3.85);
-    delivery=activity.receive?.(kind)??{
+    delivery=activity.receive?.(kind==='daisy'?'flower':kind==='pink feather'?'feather':kind)??{
       action:'bounce',beats:3,
       to(p,i) {
         p.set(T.MathUtils.clamp(dest.x+(i-1)*.91,-3,3),Math.max(.32,dest.y-i*.95),dest.z);
@@ -134,7 +139,7 @@ export function pocket(id:number, root:T.Group, layer:T.Group, head:HTMLElement,
     if (!grip.moved) {
       if (!stored) {
         item?.dispose();item=undefined;
-        stored=copyOf(id,'',root);remember('keepsake',stored);label();
+        stored=gift();remember('keepsake',stored);label();
       }
       ensure(); opening(); pos.copy(lip);
       phase='held';t=0;grip.moved=true;
@@ -206,6 +211,12 @@ export function pocket(id:number, root:T.Group, layer:T.Group, head:HTMLElement,
   }
   return {
     button,tick,cancel,
+    fit() {
+      // The stage can be paused behind the tray when the phone turns.
+      // Reproject the lip without advancing or completing a delivery.
+      frame=undefined;
+      if(phase==='peek'||phase==='store')tick(0);
+    },
     get full() { return !!stored; },
     get busy() { return !!grip || phase==='flight' || phase==='store'; },
     hint() {
@@ -223,7 +234,7 @@ export function pocket(id:number, root:T.Group, layer:T.Group, head:HTMLElement,
     tuck(p:Touch,x:number,y:number,sx:number,sy:number) {
       button.classList.remove('hungry');
       if (grip || !over(x,y)) return false;
-      take(p.key,{x:sx,y:sy});return true;
+      take(p,{x:sx,y:sy});return true;
     },
     dispose() { cancel();cleanup?.();item?.dispose();button.remove(); },
   };

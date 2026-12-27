@@ -4,7 +4,7 @@
 :where(body:not([data-room="hi"],[data-room="play"])) #hud .top.player {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "pet meters sound play";
+  grid-template-areas: "pet meters play sound";
   align-items: center;
   gap: 8px;
   padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
@@ -174,4 +174,75 @@ body:not([data-busy]) #hud .busy { display: none; }
   #hud .top.player .meters { gap:4px; }
   #hud .top.player .meters .meter { gap:2px; font-size:14px; padding-right:5px; }
   #hud .top.player .meters .ic { width:22px; height:22px; }
+}
+
+/* Always keep Sound at the far edge, just as it is on the welcome
+   screen. The guest header shares this order with the player's grid. */
+:where(body:not([data-room="hi"],[data-room="play"])) #hud .top:not(.player) {
+  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+}
+:where(body:not([data-room="hi"],[data-room="play"])) #hud .top:not(.player) .top-l { margin-right:auto; }
+:where(body:not([data-room="hi"],[data-room="play"])) #hud .top:not(.player) button.meter { order:3; }
+
+/* A second row of counters can leave nothing of the toy on a sideways
+   phone. Keep the counters scrollable and move the flower beside Play. */
+@media (max-height:460px) {
+  /* Let the room observer detect a cutout changing after the viewport. */
+  body:not([data-room="hi"],[data-room="play"]) #hud .top {
+    inset-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right));
+    padding:max(9px,env(safe-area-inset-top)) 0 0;
+    align-items:center; gap:7px;
+  }
+  :where(body:not([data-room="hi"],[data-room="play"])) #hud .top.player {
+    grid-template:"pet meters work play sound" auto / auto minmax(0,1fr) auto auto auto;
+  }
+  #hud .top.player .top-l { min-width:0; }
+  :where(body:not([data-room="hi"],[data-room="play"])) #hud :is(.top.player .brand,.top .kid-chip .nm) { display:none; }
+  :where(body:not([data-room="hi"],[data-room="play"])) #hud .top .kid-chip { padding:3px; }
+  :where(body:not([data-room="hi"],[data-room="play"])) #hud .top .kid-chip .face { width:40px; height:40px; }
+  :where(body:not([data-room="hi"],[data-room="play"])) #hud .top :is(.kid-chip,.play-launch,button.meter) {
+    width:46px; height:46px; min-height:46px;
+  }
+  :where(body:not([data-room="hi"],[data-room="play"])) #hud .top .busy {
+    position:static; grid-area:work; width:clamp(46px, 100vw - 490px, 23vw);
+    gap:4px; max-width:100%; margin-block:-3px -7px; padding-block:3px 7px;
+  }
+  #hud .top .busytab { width:46px; height:46px; }
+  #hud .top .busytab .busy-flower { width:34px; height:34px; }
+  #hud .top.player .meters { gap:4px; container: counters / inline-size; }
+  #hud .top.player .meters .meter { gap:2px; min-height:37px; font-size:15px; padding:2px 6px 2px 4px; }
+  #hud .top.player .meters .ic { width:24px; height:24px; }
+  #hud .top.player .meters :is(.sub,.pips) { display:none; }
+  #hud .dock { gap:4px; padding:5px; }
+  #hud .dock a { width:clamp(44px,calc((100vw - 40px)/6),51px); height:auto; aspect-ratio:1; font-size:10px; }
+}
+
+/* Stack the icon and value when four full chips would be cropped. */
+@container counters (width < 246px) {
+  #hud .top.player .meters .meter {
+    flex:1 0 auto; flex-direction:column; justify-content:center;
+    gap:0; padding:3px; font-size:14px; line-height:1;
+  }
+  #hud .top.player .meters .ic { width:22px; height:22px; }
+}
+
+/* Give the toy the full height below the header on a wide, shallow
+   screen. The same six pictures turn into three pairs, still in order.
+   The rooms use this tray's measured bounds for their camera and cards. */
+@media (min-width:548px) and (max-height:440px) {
+  :where(body:not([data-room="hi"],[data-room="play"])) #hud .dock {
+    --key:clamp(44px,min(9vw,calc((100dvh - max(9px,env(safe-area-inset-top)) - max(14px,env(safe-area-inset-bottom)) - 80px) / 3)),62px);
+    /* WebKit can stretch auto rows again on each room change. Each
+       row is exactly one square tall, even in the three-column tray. */
+    display:grid; grid-template-columns:repeat(2,var(--key)); grid-auto-rows:var(--key);
+    gap:6px; padding:5px;
+    inset:calc(max(9px,env(safe-area-inset-top)) + 57px) max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) auto;
+    height:max-content; margin-block:auto; transform:none;
+  }
+  #hud .dock a { width:var(--key); height:var(--key); font-size:clamp(10px,calc(var(--key) * .205),13px); }
+  #hud .dock a.on { transform:translateY(-2px) scale(1.055); box-shadow:inset 0 -4px var(--lip),0 3px var(--lip); }
+  #hud .dock a:active { transform:translateY(2px) scale(.97); }
+}
+@media (min-width:548px) and (max-height:230px) {
+  #hud .dock { grid-template-columns:repeat(3,var(--key)); }
 }

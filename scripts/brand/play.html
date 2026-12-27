@@ -15,6 +15,7 @@ import { world } from '/src/world/world';
 import { drumStage } from '/src/world/drum';
 import { disposeTree } from '/src/world/kit';
 import { toys, factories, family } from '/src/play/catalog';
+import { trayFriends, storyFriends } from '/src/ui/portrait';
 
 const studio = document.querySelector('#studio');
 studio.getContext('webgl2', { alpha:true, antialias:true });
@@ -193,6 +194,16 @@ window.renderPortraits = async () => {
   sheet.width=6*size; sheet.height=4*size;
   const dst=sheet.getContext('2d');
   dst.imageSmoothingQuality='high';
+  // The Play button and first Book page each need three pictures.
+  // Render both strips from the same high-resolution studio passes.
+  const side=100;
+  const strips=[trayFriends,storyFriends].map(ids=>{
+    const strip=document.createElement('canvas');
+    strip.width=ids.length*side; strip.height=side;
+    const small=strip.getContext('2d');
+    small.imageSmoothingQuality='high';
+    return { ids,strip,small };
+  });
   const scan=document.createElement('canvas');
   scan.width=scan.height=buffer;
   const pixels=scan.getContext('2d',{willReadFrequently:true});
@@ -219,13 +230,18 @@ window.renderPortraits = async () => {
     }
     if(r<=l||b<=t||l===0||t===0||b===buffer-1||r===buffer-1)throw new Error('Bounds '+(i+1));
     const width=Math.max(r-l,b-t)*1.07;
-    dst.drawImage(scan,(l+r-width)*.5,(t+b-width)*.5,width,width,(i%6)*size,Math.floor(i/6)*size,size,size);
+    const crop=[(l+r-width)*.5,(t+b-width)*.5,width,width];
+    dst.drawImage(scan,...crop,(i%6)*size,Math.floor(i/6)*size,size,size);
+    for(const {ids,small} of strips) {
+      const slot=ids.indexOf(i+1);
+      if(slot!==-1) small.drawImage(scan,...crop,slot*side,0,side,side);
+    }
     scene.remove(toy.root);toy.dispose();disposeTree(toy.root);
   }
   const item=new Image();
   item.style.cssText='grid-column: 1/-1; width:864px; border-radius:0';
   item.src=sheet.toDataURL('image/webp',.886);
   document.body.append(item);await item.decode();
-  return [item.src];
+  return [item.src,...strips.map(({strip})=>strip.toDataURL('image/webp',.886))];
 };
 </script>

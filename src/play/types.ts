@@ -5,7 +5,7 @@ import type * as THREE from 'three';
 // x = -4.3 to 4.3, y = 0 to 6, z = -2.2 to 2.2 (nearer = larger).
 export interface PlayContext {
   id: number; // 1..54
-  lead?: number; // A visitor from the shelf takes centre stage in Show.
+  lead?: number; // One-based visiting toy in Show or pet on the mobile.
   root: THREE.Group; // attach all your content here, auto disposed on exit
   drum: THREE.Group; // optional .visible = false if replacing entirely
   // Tint the background (night, underwater, etc). Omit colour to restore sky.
@@ -16,6 +16,8 @@ export interface PlayContext {
   gone(): boolean;
   // Live listeners should be quiet while choosing a toy or in a hidden tab.
   paused?(): boolean;
+  /** Keep an idle flourish from moving a prop under the helping hand. */
+  guiding?(): boolean;
   /** Centre of a passing friend, on the same plane as a touch. */
   visitor?(): Point | undefined;
 }
@@ -37,6 +39,12 @@ export interface Touch extends Point {
 export interface Activity {
   /** Borrow Bear's crown for Duck's brief visit. */
   lendCrown?(borrowed: boolean): THREE.Object3D | undefined;
+  /** A drag can reveal a new piece after touching a chest, pot or path.
+   * Leave the original hit alone so release and cancellation still work. */
+  pocketKey?(finger: number): string | undefined;
+  /** Colour of the piece in this hand, including loose and pooled pieces.
+   * With no finger, use the first available sample from the toy. */
+  pocketTint?(finger?: number): number;
   /** A visiting keepsake can hitch a ride or wake a real part of this toy.
    * The pocket asks for world coordinates on each frame of the catch. */
   receive?(kind: string): {

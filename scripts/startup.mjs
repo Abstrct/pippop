@@ -71,6 +71,12 @@ try {
       await p.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:195,y:422}]});
       await p.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await p.waitFor('first.tap');
+      if (hash==='#/play/4') {
+        await p.waitFor(`const faces=[...document.querySelectorAll('.play-bunch img')];
+          return faces.length===3 && faces.every(i=>!i.hidden && i.naturalWidth===300 && i.naturalHeight===100)`);
+        assert.equal(p.requests.filter(r=>r.url.endsWith('/play/bunch.webp')).length,1,'shared tray strip');
+      }
+      assert.ok(!p.requests.some(r=>r.url.endsWith('/toys.webp')), 'Play downloaded the full shelf');
     }
     const stats = await p.eval(`
       const files = performance.getEntriesByType('resource').filter(f=>f.startTime<first.built);
@@ -124,11 +130,13 @@ try {
   await p.send('Fetch.enable',{patterns:[{urlPattern:'*/assets/player-*.js'}]});
   await p.clickSel('.return-btn');
   await p.waitFor('!!document.querySelector(".return-btn:disabled")');
+  await p.send('Network.setBlockedURLs',{urls:['https://*','wss://*','*/play/bunch.webp']});
   await p.clickSel('.start-btn');
   await p.waitFor('!!document.querySelector(".play-surface:not([aria-busy])")');
   assert.ok(requested);
   await p.send('Fetch.disable');
   await p.waitFor('!!document.querySelector(".kid-chip")');
+  assert.equal(await p.eval('document.querySelectorAll(".play-bunch svg").length'),3,'draw all three faces without pictures');
   assert.equal(await p.eval('document.querySelectorAll("button[aria-label=Sound]").length'),1);
   assert.equal(await p.eval('document.querySelector("button[aria-label=Sound]").ariaPressed'),'false');
   assert.ok(await p.eval('!document.querySelector("#words-in") && location.hash==="#/play/4"'));

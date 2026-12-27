@@ -5,14 +5,13 @@ import * as T from 'three';
 import { P, geo, heartGeo, part, plastic, sharedGeometry, sharedMaterial, starGeo } from '../world/kit';
 import { block, cast, joint, oval, tau } from '../world/craft';
 import { maple } from './network-finish';
-import { recall } from './memory';
+import { blockColours, recall } from './memory';
 
 export const pitch = 1.29;
 export const columns=5, rows=4;
 export const blocks = [[0,5],[1,8],[2,6],[3,4,7]];
 export const roof = (kind: number) => kind===2 || kind===6;
 export const friend = (kind: number) => kind===3 || kind===4 || kind===7;
-const colours = [0x00ae96,0x248afe,0xf2234a,0xb96633,0xffb70e,0xff6fa0,0x7942d9,0xff7e98,0x5ec33d];
 const ink = 0x361c43;
 const natural = 0xffdfa3;
 export const timber = () => sharedMaterial('blocks:maple', maple);
@@ -50,7 +49,7 @@ function shape(isRoof: boolean, size: number, depth: number) {
 }
 
 function facade(kind:number) {
-  const color=colours[kind];
+  const color=blockColours[kind];
   return cast('village:facade:'+kind,g=>{
     if (kind===0 || roof(kind)) {
       const triangle=roof(kind);

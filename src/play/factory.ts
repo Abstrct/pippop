@@ -6,14 +6,14 @@ import { audio } from '../core/audio';
 import { blob, ease, geo, heartGeo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { cast, cutout, joint, oval, sides, tau, turned } from '../world/craft';
 import { small } from '../world/small';
-import { head, middle, feet, voices, type Pose } from './factory-parts';
-import { recall, remember } from './memory';
+import { head, middle, feet, seats, voices, type Pose } from './factory-parts';
+import { factoryChoice, remember } from './memory';
 import type { Activity, PlayContext, Point, Touch } from './types';
 
 const { abs, sin, cos, PI } = Math;
 const { clamp, lerp } = T.MathUtils;
 const pulse = (x: number) => x>0 && x<1 ? sin(x*PI) : 0;
-const rail = 3.292, windows = [4.484,2.776,1.132], seats = [3.875,2.063,.667];
+const rail = 3.292, windows = [4.484,2.776,1.132];
 const mini = [.368,.326,.393], names = ['head','body','feet'];
 const ink = 0x313974, honey = 0xffb41e, cream = 0xfffaeb, ruby = 0xff1546;
 const colours = [0xff5386,0x008aff,0x7942e4];
@@ -82,9 +82,7 @@ export function make(ctx: PlayContext): Activity {
     root.add(hit); targets.push(hit); return hit;
   }
   handle('play',0,.103,4.967,.917,.811);
-  const saved = recall('factory');
-  const selected: number[] = Array.isArray(saved) && saved.length===3 &&
-    saved.every(k=>Number.isInteger(k) && k>=0 && k<4) ? saved : [0,0,0];
+  const selected = factoryChoice() ?? [0,0,0];
   const rows = [head,middle,feet].map((build,i) => {
     const parts = [0,1,2,3].map(k => {
       const piece = build(k);

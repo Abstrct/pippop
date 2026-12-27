@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { world, type Stage } from './world';
 import { P, plastic, felt, glass, geo, part, starGeo, wordSprite, reducedMotion, blob, confetti, tween, ease } from './kit';
 import { makeToy, type ToyCtl } from './toys';
+import { Crowd } from './crowd';
 import { audio } from '../core/audio';
 import { dial, detail, maple, printMap, screw, turned } from '../play/network-finish';
 import { hatchery } from './hatch';
@@ -395,7 +396,7 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
   });
   const backs = [0x98eaff, 0xffbbce, 0xb4ef96, 0xffe68a, 0xd7beff, 0xffbe84]
     .map(color => new THREE.Color(color).multiplyScalar(1.18));
-  const shelf = new THREE.Group(), cabinet = new THREE.Group();
+  const shelf = new Crowd(), cabinet = new THREE.Group();
   group.add(shelf); shelf.add(cabinet);
   const slots: THREE.Mesh[] = [];
   // At cabinet scale the shadows under all 22 toys fit in one draw. Restore
@@ -593,6 +594,9 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
         x.badge.children[0].visible = !it.can && !it.have;
         x.badge.children[1].visible = it.have;
       }
+      // Keep all 22 original models. The turntable inherits the full
+      // detail and shadow casters when a toy leaves the shelf.
+      shelf.arrange(toys);
     },
     select(type) {
       if (sel === type) {
@@ -623,7 +627,7 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
         pick.ctl.look({}); pick.ctl.squash(.82);
       }
     },
-    dispose() { contacts.dispose(); panels.dispose(); wood.map?.dispose(); lining.dispose(); for (const { ctl } of toys.values()) ctl.dispose(); },
+    dispose() { shelf.release(); contacts.dispose(); panels.dispose(); wood.map?.dispose(); lining.dispose(); for (const { ctl } of toys.values()) ctl.dispose(); },
   };
   return stage;
 }

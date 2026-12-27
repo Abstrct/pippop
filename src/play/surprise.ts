@@ -58,11 +58,13 @@ function squish(s:Scene):Activity {
     return {g,value:0,speed:0,hold:new Set<number>(),press:0};
   });
   const fingers=new Map<number,number>();
+  let last=-1;
   function poke(p:Touch,first=false) {
     const i=first && /^[0-3]$/.test(p.key)?+p.key:p.x<-1.6?0:p.x>1.57?2:p.y<.66?3:1;
     if (fingers.get(p.id)===i) return;
     for (const a of springs) a.hold.delete(p.id);
     fingers.set(p.id,i); springs[i].hold.add(p.id);
+    last=i;
     springs[i].speed=7.6;
     springs[i].press=.211;
     if(i===0)s.ctx.sound('duck');
@@ -91,7 +93,12 @@ function squish(s:Scene):Activity {
       });
       items[2].rotation.z=.07*sin(3*t);
     },
-    hint:()=>[{x:-2.7,y:1.3}],
+    hint() {
+      const duck={x:-2.7,y:1.31,z:.05};
+      if(last<0)return [duck];
+      if(last!==3)return [{x:0,y:.88,z:2.51}];
+      return [duck,{x:2.84,y:2.34,z:.1}];
+    },
   };
 }
 

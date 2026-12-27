@@ -1,9 +1,10 @@
 /* Three pop-up stories and a picture dictionary share a stage with
  * a carousel of all the toys. */
 import './book.css';
+import { observeRoom, roomSpace } from '../ui/room-space';
 import { h } from '../core/dom';
 import { icon, hasIcon } from '../ui/icons';
-import { portrait } from '../ui/portrait';
+import { portrait, storyPortrait } from '../ui/portrait';
 import { world } from '../world/world';
 import { carousel } from '../world/book';
 import { reducedMotion } from '../world/kit';
@@ -17,15 +18,26 @@ const PAGE_KEY = 'pippop.book.page';
 const PICK_KEY = 'pippop.book.pick';
 
 export function book(_ctx: Ctx): Screen {
-  const stage = carousel((id) => showToy(id));
-  const pace = () => { stage.idlePacing = wallet.state === 'empty'; };
+  const stage = world.renderer ? carousel((id) => showToy(id)) : null;
+  const pace = () => { if (stage) stage.idlePacing = wallet.state === 'empty'; };
   pace();
   const unwatch = wallet.onChange(pace);
   world.use(stage);
   const bit = (e: string, size: number) => (e === '>' ? h('span', { class: 'small-word' }, '›') : hasIcon(e) ? icon(e, size) : h('span', { class: 'small-word' }, e));
+  // The actors match the moving stage, and rooms use their dock pictures.
+  // Keep the action symbols common to the rest of the toy box.
+  const picture = (name:string, size:number) => {
+    if (name==='bear') return storyPortrait(1,size);
+    if (name==='digger') return storyPortrait(14,size);
+    if (name==='popper') return storyPortrait(15,size);
+    if (name==='mat'||name==='fridge') return h('span', {
+      class:'ic room-art', 'aria-hidden':'true', style:{'--room':name==='mat'?'0%':'66.6667%'},
+    });
+    return icon(name,size);
+  };
   // a card answers a tap: it wiggles, squeaks and says its word (unless the sound is off)
-  const w = (ic: string, word: string, ...eq: string[]) => h('button', { type: 'button', class: 'wcard', 'aria-label': word, onclick: (e: Event) => poke(e.currentTarget as HTMLElement, word) },
-    icon(ic, 56), h('b', null, word), eq.length ? h('span', { class: 'eq' }, ...eq.map((e) => bit(e, 22))) : null);
+  const w = (ic: string | Node, word: string, ...eq: string[]) => h('button', { type: 'button', class: 'wcard', 'aria-label': word, onclick: (e: Event) => poke(e.currentTarget as HTMLElement, word) },
+    typeof ic==='string' ? picture(ic,56) : ic, h('b', null, word), eq.length ? h('span', { class: 'eq' }, ...eq.map((e) => bit(e, 22))) : null);
   // a flow reads left to right; "a+b" is two symbols that go together (bonk the Bear, grab rocks)
   const flow = (story:number,...xs: string[]) => h('button', { type: 'button', class: 'flow', 'aria-label': xs.filter((x) => x !== '>').join(' then ').replace(/\+/g, ' '),
     onclick: (e: Event) => {
@@ -33,7 +45,7 @@ export function book(_ctx: Ctx): Screen {
       if(at!==0)return;
       const row = e.currentTarget as HTMLElement;
       row.classList.add('explored');
-      if(world.ok) {
+      if(stage && world.ok) {
         stage.tell(story,n=>{
           row.classList.toggle('telling',n>=0);
           [...row.children].forEach((el,i)=>el.classList.toggle('playing',i===2*n));
@@ -47,12 +59,11 @@ export function book(_ctx: Ctx): Screen {
         item.animate([{ transform: 'none' }, { transform: 'translateY(-4px) scale(1.2)' }, { transform: 'none' }], { duration: 340, delay: i * 125 });
       });
     } },
-    ...xs.map((x) => (x === '>' ? h('span', { class: 'arrow', 'aria-hidden': 'true' }, '›') : x.includes('+') ? h('span', { class: 'pair' }, ...x.split('+').map((y) => icon(y, 44))) : icon(x, 52))));
+    ...xs.map((x) => (x === '>' ? h('span', { class: 'arrow', 'aria-hidden': 'true' }, '›') : x.includes('+') ? h('span', { class: 'pair' }, ...x.split('+').map((y) => picture(y,44))) : picture(x,52))));
   const grid = (...kids: Node[]) => h('div', { class: 'words-grid' }, ...kids);
   const toyCards = () => Object.entries(TOYS).map(([id, t]) => {
-    const c = w(t.icon, t.word, t.icon, isMatToy(Number(id)) ? 'mat' : 'wagon');
+    const c = w(portrait(+id,56), t.word, t.icon, isMatToy(Number(id)) ? 'mat' : 'wagon');
     c.dataset.toy = id;
-    c.firstElementChild!.replaceWith(portrait(+id,56));
     return c;
   });
 
@@ -83,10 +94,10 @@ export function book(_ctx: Ctx): Screen {
   const title = h('h2', { class: 'book-title' });
   const page = h('div', { class: 'book-page', id: 'book-page', role: 'tabpanel', tabindex: '0' });
   const more = h('button', { type: 'button', class: 'round book-more', 'aria-label': 'More' }, icon('go', 30));
-  const prev2 = h('button', { type: 'button', class: 'round book-turn2', 'aria-label': 'Back', onclick: () => turn(at - 1) }, icon('back', 30));
-  const next2 = h('button', { type: 'button', class: 'round book-turn2', 'aria-label': 'Next', onclick: () => turn(at + 1) }, icon('go', 30));
-  const prev = h('button', { type: 'button', class: 'round book-turn', 'aria-label': 'Back', onclick: () => turn(at - 1) }, icon('back', 34));
-  const next = h('button', { type: 'button', class: 'round book-turn', 'aria-label': 'Next', onclick: () => turn(at + 1) }, icon('go', 34));
+  const prev2 = h('button', { type: 'button', class: 'round turn-prev book-turn2', 'aria-label': 'Back', onclick: () => turn(at - 1) });
+  const next2 = h('button', { type: 'button', class: 'round turn-next book-turn2', 'aria-label': 'Next', onclick: () => turn(at + 1) });
+  const prev = h('button', { type: 'button', class: 'round turn-prev book-turn', 'aria-label': 'Back', onclick: () => turn(at - 1) });
+  const next = h('button', { type: 'button', class: 'round turn-next book-turn', 'aria-label': 'Next', onclick: () => turn(at + 1) });
   const body = h('div', { class: 'book-body' }, prev, h('div', { class: 'book-leaf' }, title, page, h('div', { class: 'book-foot' }, prev2, more, next2)), next);
   const el = h('div', { class: 'book', role: 'region', 'aria-label': 'Book' }, h('div', { class: 'book-tabs', role: 'tablist' }, ...tabs), body);
 
@@ -109,7 +120,7 @@ export function book(_ctx: Ctx): Screen {
   function turn(i: number, toy = '') {
     if (i === at) { page.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' }); return; }
     if (i < 0 || i >= pages.length) return;
-    stage.close();
+    stage?.close();
     const dir = i > at ? 1 : -1;
     flip?.cancel();
     pendingToy = toy;
@@ -174,7 +185,7 @@ export function book(_ctx: Ctx): Screen {
   function poke(c: HTMLElement, word: string) {
     c.classList.remove('wiggle-once'); void c.offsetWidth; c.classList.add('wiggle-once');
     audio.chime('squeak');
-    if (c.dataset.toy) { stage.poke(c.dataset.toy); highlight(c.dataset.toy, false); }
+    if (c.dataset.toy) { stage?.poke(c.dataset.toy); highlight(c.dataset.toy, false); }
     if (audio.quiet || !('speechSynthesis' in window)) return;
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(word.replace(/!$/, '')); u.rate = 0.85; u.pitch = 1.3; speechSynthesis.speak(u); } catch { /* no voice */ }
   }
@@ -200,13 +211,17 @@ export function book(_ctx: Ctx): Screen {
   /** The carousel rides in the sky the book leaves open. */
   function frame() {
     if (!el.isConnected) return;
-    const top = (document.querySelector('.top') as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0;
-    const dock = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
+    const {above,below} = roomSpace(el);
     const book = el.getBoundingClientRect();
-    const side = book.left > innerWidth * 0.3;
-    world.frame0(side ? (innerWidth - book.left) / 2 : 0);
-    stage.view.fitWidth = side ? 12.8 * innerWidth / book.left : 13;
-    world.frameInset(top + 4, innerHeight - (side ? dock : book.top) + 8);
+    // On small landscape screens the tabs can extend past the paper.
+    // Let the carousel sit next to the page and below the tabs.
+    const side = getComputedStyle(el).transform === 'none';
+    const tabs = el.firstElementChild!.getBoundingClientRect();
+    const top = side && tabs.left < book.left-1 ? tabs.bottom+4 : above-6;
+    const edge = document.querySelector('.top-l')!.getBoundingClientRect().left;
+    world.frame0(side ? (innerWidth - book.left - edge) / 2 : 0);
+    if (stage) stage.view.fitWidth = side ? 12.8 * innerWidth / Math.max(1,book.left-edge) : 13;
+    world.frameInset(top,side ? below+8 : innerHeight - book.top + 8);
     // A sideways phone may fit a single row. Carry the story and its
     // highlighted picture together through a change of orientation.
     const row=page.querySelector('.flow.telling');
@@ -218,8 +233,7 @@ export function book(_ctx: Ctx): Screen {
     hint();
   }
   window.addEventListener('resize', frame);
-  const observer = new ResizeObserver(frame);
-  for (const part of [el, page, document.querySelector('.top'), document.querySelector('.dock')]) if (part) observer.observe(part);
+  const observer = observeRoom(frame, el, page);
   fill();
   queueMicrotask(frame);
   requestAnimationFrame(frame);

@@ -1,6 +1,6 @@
 .fridge-room {
   position:fixed;
-  inset:var(--above,90px) max(10px,env(safe-area-inset-right)) var(--below,105px) max(10px,env(safe-area-inset-left));
+  inset:var(--above,90px) max(10px,env(safe-area-inset-right),var(--tray,0px)) var(--below,105px) max(10px,env(safe-area-inset-left));
   display:grid;
   grid-template:"cup fridge jar" minmax(0,1fr) / auto minmax(0,1fr) auto;
   align-items:center;
@@ -36,7 +36,6 @@
 @media (orientation:portrait), (max-height:609px), (max-width:1099px) {
   .fridge-room .panel:is(.left,.right) { padding:9px; border-radius:23px; gap:7px; }
   .fridge-turns .round { width:46px; height:46px; }
-  .fridge-turns .round .ic { width:31px; height:31px; }
   .fridge-room .hatch-button, .fridge-room .cup-fill { padding:4px 13px; min-height:46px; gap:4px; }
   .fridge-room .hatch-button :is(.ic,.tray-jar), .fridge-room .cup-fill .ic { width:31px; height:31px; }
   .fridge-room .guest .big { min-height:50px; padding:5px 13px; font-size:23px; }
@@ -49,7 +48,7 @@
   .fridge-room .facts .ic { width:24px; height:24px; }
   .fridge-room .acts .pill { min-height:44px; font-size:18px; }
 }
-@media (orientation:portrait), (max-width:459px) {
+@media (orientation:portrait) and (min-height:461px) {
   .fridge-room { grid-template:"fridge" minmax(0,1fr) "bar" auto / minmax(0,1fr); }
   .fridge-room .panel:is(.left,.right) {
     grid-area:bar; justify-self:center; width:min(500px,100%);
@@ -83,7 +82,7 @@
   .fridge-room .toy-head .stack .big-word { font-size:22px; }
   .fridge-room .panel.right .x { width:45px; height:45px; }
 }
-@media (orientation:landscape) and (min-width:460px) and (max-height:460px) {
+@media (max-height:460px) {
   .fridge-room .panel:is(.left,.right) { padding:6px 8px 9px; gap:5px; border-radius:20px; }
   .fridge-room .panel .facts .fact { min-height:28px; font-size:15px; }
   .fridge-room .panel .facts .ic { width:22px; height:22px; }
@@ -166,15 +165,14 @@
   .jar-total { justify-content:center; }
 }
 @media (orientation:landscape) and (min-width:460px) and (max-height:345px) {
-  .fridge-room .panel.left:not(.guest) { width:255px; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:center; }
+
   .fridge-room .panel.left .fridge-turns { gap:4px; }
-  .fridge-room .panel .facts { flex-basis:100%; }
   .fridge-room .panel.left .facts .fact { min-height:25px; padding-block:0; }
   .fridge-room .fridge-turns .hatch-button { padding:3px 8px; }
   .fridge-room .panel .cup-fill { padding-inline:3px; gap:0; border:0; }
   .fridge-room .panel .cup-fill .ic { width:21px; height:21px; }
 }
-@media (orientation:landscape) and (min-width:460px) and (max-height:360px) {
+@media (max-height:360px) {
   .fridge-room .panel.right { gap:4px; padding:4px 7px 6px; }
   .fridge-room .panel.right .toy-head { gap:4px; padding-right:48px; }
   .fridge-room .panel.right .toy-head .state { display:none; }
@@ -185,4 +183,25 @@
   .fridge-room .panel.right .facts .ic { width:19px; height:19px; }
   .fridge-room .panel .acts .pill { padding-block:0; }
   .fridge-room .panel.right .acts { margin-bottom:1px; }
+}
+
+@media (max-height:460px) {
+  .fridge-room .panel:is(.left,.right) { width:clamp(165px,(100vw - var(--tray,0px)) * .415,255px); }
+  .fridge-room .panel.left { flex-direction:column; flex-wrap:nowrap; }
+  .fridge-room .panel.left .fridge-turns { gap:4px; }
+  .fridge-room .hatch-button { min-width:44px; padding:4px; }
+  .fridge-room .guest .pill.big { min-height:46px; }
+  .fridge-room .cup-info .facts .fact { flex-wrap:wrap; }
+  .fridge-room .cup-info .cup-fill { min-height:44px; }
+  .fridge-room .panel.right .toy-head { padding-right:46px; }
+}
+@media (max-width:519px) and (max-height:460px) {
+  .fridge-room .panel:is(.left,.right) { padding-inline:7px; }
+  .fridge-room .panel.right .toy-head .jar-mark { display:none; }
+  .fridge-room .panel.right .toy-head .stack .big-word { font-size:18px; }
+  .fridge-room .panel.right .x { width:44px; height:44px; }
+  .fridge-room .panel.right .x .ic { width:32px; height:32px; }
+}
+@media (max-width:547px) and (max-height:300px) {
+  .fridge-room .panel.left { padding-block:2px 6px; gap:4px; }
 }

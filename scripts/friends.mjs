@@ -91,6 +91,23 @@ try {
   assert.equal(await p.eval('document.querySelectorAll(".play-stretch").length'),0);
   await p.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await wait('!findToy("bead-butterfly").visible');
+  // One experimental pat is enough to discover the tray, even if the
+  // child never fills all five hearts. Following the hand really opens it.
+  const tip=await p.eval(`
+    for(let n=0;n<1400;n++){
+      game.current.tick(0,1/60);
+      const hand=document.querySelector('.play-control-hint .play-hand');
+      if(hand){
+        const m=new DOMMatrix(hand.style.transform);
+        const x=m.m41+31,y=m.m42+11;
+        if(document.elementFromPoint(x,y)?.closest('.play-choose'))return [x,y];
+      }
+    }
+  `);
+  assert.ok(tip,'a single pat introduces the picture tray');
+  await tap(tip);
+  await wait('document.querySelector(".play-choose").ariaExpanded==="true"');
+  assert.equal(await p.eval('document.querySelectorAll(".play-key").length'),9);
   assert.deepEqual(p.exceptions,[]);
   console.log('Tickles · paired hands, butterfly, dismissing help and live reduced motion');
 } finally {

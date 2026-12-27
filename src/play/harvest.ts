@@ -2,7 +2,7 @@
  * Assemble it in the parent's cast, including the tiny eyes and cheeks. */
 import type * as T from 'three';
 import { geo, part, plastic, P } from '../world/kit';
-import { cord, oval, sides, turned } from '../world/craft';
+import { cast, cord, oval, sides, turned } from '../world/craft';
 
 const ink = 0x34203a, cream = 0xfff9df;
 const { PI } = Math;
@@ -14,6 +14,17 @@ export function smile(g: T.Object3D, r: number, y: number, z: number) {
       oval(0xff8173,s*.66*r,y-.17*r,z-.061*r,.139*r,.078*r,.051*r,12));
   }
   g.add(part(geo.smile(),plastic(ink),0,y-.082*r,z+.035*r,.207*r,.171*r,.196*r).rotateZ(PI));
+}
+
+export function pocketCrop(root:T.Group, kind:number) {
+  const crop=cast('pocket-crop-'+kind,g=>{
+    cropShape(g,kind);
+    for (const side of [-1,0,1]) {
+      g.add(oval(side===0?0x77d524:0x14bc56,side*.192,.728,.034,.112,.342,.097).rotateZ(-.696*side));
+    }
+  });
+  crop.scale.setScalar(.68);
+  root.add(crop);
 }
 
 export function cropShape(g: T.Group, kind: number) {

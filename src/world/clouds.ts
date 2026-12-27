@@ -2,9 +2,8 @@
  * fitting a room can't bring a cloud in front of a toy. All the moving glints share one draw. */
 import * as THREE from 'three';
 
-export function paintSky(c: HTMLCanvasElement, w: number, h: number) {
-  c.width = w; c.height = h;
-  const x = c.getContext('2d', { alpha: false })!;
+export function paintSky(x: CanvasRenderingContext2D, w: number, h: number) {
+  x.canvas.width = w; x.canvas.height = h;
   const u = Math.min(w, h);
   const sky = x.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, '#408ffc');
@@ -83,8 +82,8 @@ export class Daylight extends THREE.Color {
   }
 }
 
-export function backdrop(scene: THREE.Scene) {
-  const c = document.createElement('canvas');
+export function backdrop(scene: THREE.Scene, brush: CanvasRenderingContext2D) {
+  const c = brush.canvas;
   const sky = new THREE.CanvasTexture(c);
   sky.colorSpace = THREE.SRGBColorSpace;
   sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter;
@@ -178,7 +177,7 @@ export function backdrop(scene: THREE.Scene) {
       if (c.width === w && c.height === h) return;
       // A WebGL texture's allocated dimensions cannot be changed by a sub-image upload.
       sky.dispose();
-      paintSky(c,w,h);
+      paintSky(brush,w,h);
       sky.needsUpdate = true;
     },
   };

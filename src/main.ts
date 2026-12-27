@@ -151,9 +151,12 @@ async function boot() {
   }
   const canvas = document.getElementById('world') as HTMLCanvasElement;
   world.mount(canvas);
-  // Brief GPU interruptions usually recover before the paper toy is needed.
-  canvas.addEventListener('webglcontextlost', () => { afterLoss = window.setTimeout(showPaper, 600); });
-  canvas.addEventListener('webglcontextrestored', hidePaper);
+  // Only a renderer that finished mounting can take over from the
+  // picture toy. Some browsers lose the context during construction.
+  if (world.renderer) {
+    canvas.addEventListener('webglcontextlost', () => { afterLoss = window.setTimeout(showPaper, 600); });
+    canvas.addEventListener('webglcontextrestored', hidePaper);
+  }
   live.start();
   app.append(hud.root);
   window.addEventListener('storage', e => {

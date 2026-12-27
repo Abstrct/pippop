@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
-import { cutout } from '../world/craft';
+import { mobileCharm } from '../world/charms';
+import { mobilePets } from './catalog';
 import { live } from '../chain/live';
 import { audio } from '../core/audio';
 import { P, confetti, felt, geo, part, plastic, reducedMotion } from '../world/kit';
@@ -23,12 +24,13 @@ export function network(ctx: PlayContext): Activity {
 
 const radius = 3.589;
 const hoopY = 4.383;
-const coats = [0xff9345, 0xff97ae, 0x72d26b, 0xb094fc, 0x51bce6, 0xffcb28, 0xf383ac, 0x42cfbb];
-
 function cloudTop(parent: THREE.Group) {
   const crown = at(parent, 0, 5.237, .138, 'star');
   const hanger = at(parent, 0, 6.421, 0, 'star');
   detail(hanger, 'rainbow-cloud', p => {
+    disc(p, 0xffdfa1, 0, 6.57, -.12, .046, 12);
+    orb(p, P.sun, 0, .795, -.1, .156);
+    orb(p, P.cream, 0, 1.071, -.1, .118);
     ring(p, P.peach, 0, -.453, 0, .243, .076);
     for (let i = 0; i < 4; i++) {
       const band = part(geo.smile(), felt([0xff5b7e, 0xff9f26, 0xffdf4d, 0x40e1c0][i]),
@@ -85,81 +87,26 @@ function frame(parent: THREE.Group) {
   return wheel;
 }
 
-/** Fox, pig, frog, rabbit, kitten, chick, panda and cub. The coloured
- * wooden clips correspond to their coats all the way round the hoop. */
-function friend(wheel: THREE.Group, color: number, i: number) {
+/** Only the small clip moves with the hoop. Each face hangs upright
+ * under its own piece of cord, with the knot just between its ears. */
+function friend(wheel: THREE.Group, kind: typeof mobilePets[number], i: number) {
   const angle = i * pi / 4;
   const drop = at(wheel, Math.cos(angle) * radius, 0, Math.sin(angle) * radius, String(i));
-  const string = disc(drop, P.cream, 0, 0, 0, .018, 1);
-  string.material = plastic(0xffecbc, { opacity: .53 });
+  const string = disc(drop, P.cream, 0, 0, 0, .034, 1);
+  string.material=plastic(0xffe4af,{opacity:.82});
   // A face passing behind a fine thread should still be reachable.
   string.raycast = () => {};
   const pet = at(drop);
-  const fox = i === 0, pig = i === 1, frog = i === 2, rabbit = i === 3;
-  const cat = i === 4, chick = i === 5, panda = i === 6;
+  const charm = mobileCharm(kind);
+  charm.root.name='mobile-'+kind;
+  charm.root.scale.setScalar(1.47);
+  pet.add(charm.root);
   detail(drop, 'mobile-clip-' + i, p => {
-    orb(p, color, 0, 0, 0, .212);
+    orb(p, charm.colour, 0, 0, 0, .212);
     orb(p, P.cream, 0, -.248, 0, .104);
+    orb(p, P.peach, 0, -.414, 0, .078);
   });
-  detail(pet, 'mobile-friend-' + i, p => {
-    orb(p, panda ? P.cream : color, 0, 0, 0, .618, .552, .535);
-    for (const s of [-1, 1]) {
-      if (fox || cat) {
-        const ear = at(p, s * .374, .419);
-        ear.rotation.z = -s * .382;
-        const point = cutout(color, [[-.202, -.105], [0, .315], [.208, -.105]], .207, .051);
-        ear.add(point);
-        const lining = cutout(fox ? P.cream : 0xffbca2, [[-.116, -.073], [0, .193], [.117, -.073]], .046, .022);
-        lining.position.z = .097;
-        ear.add(lining);
-      } else if (frog) {
-        orb(p, color, s * .307, .386, .103, .229);
-        orb(p, P.cream, s * .307, .401, .226, .163);
-        bead(p, 0x188736, s * .094, .112, .521, .028);
-      } else if (chick) {
-        const tuft = orb(p, 0xffa122, s * .068, .579, 0, .081, .153, .081);
-        tuft.rotation.z = -s * .385;
-      } else {
-        const tilt = -s * (pig ? .64 : .254);
-        orb(p, color, s * .359, rabbit ? .542 : .42, 0, .204, rabbit ? .396 : .217, .169).rotation.z = tilt;
-        orb(p, panda ? P.cream : 0xffd9ba, s * .397, rabbit ? .596 : .458, .114,
-          .117, rabbit ? .275 : .116, .066).rotation.z = tilt;
-      }
-      if (fox) orb(p, P.cream, s * .193, -.151, .432, .247, .18, .106).rotation.z = s * .372;
-      if (cat) {
-        orb(p, 0x0d83c4, s * .137, .367, .382, .044, .111, .047).rotation.z = -s * .342;
-        for (const y of [-.126, -.203])
-          orb(p, P.ink, s * .41, y, .416, .13, .015, .014).rotation.z = s * (y + .153) * 5;
-      }
-      if (panda) orb(p, color, s * .224, .045, .456, .158, .186, .09).rotation.z = s * .331;
-      if (!cat) orb(p, fox || pig ? 0xfb6479 : 0xff8891, s * .39, -.091, .407, .108, .064, .05);
-      orb(p, P.cream, s * .116, -.476, .226, .133, .081, .076).rotation.z = s * .39;
-    }
-    orb(p, P.red, 0, -.472, .286, .074);
-    orb(p, P.cream, 0, .575, 0, .104);
-    orb(p, P.peach, 0, .749, 0, .092);
-    if (pig) {
-      orb(p, 0xff607c, 0, -.089, .528, .179, .136, .093);
-      for (const s of [-1, 1]) bead(p, 0x872841, s * .063, -.081, .612, .029, .043, .027);
-    } else if (chick) {
-      orb(p, 0xee5e17, 0, -.147, .567, .142, .079, .123);
-      orb(p, 0xff8331, 0, -.065, .567, .178, .079, .158);
-    } else {
-      if (!(frog || fox || cat)) orb(p, P.cream, 0, -.101, .484, .239, .172, .093);
-      if (!frog) orb(p, rabbit || cat ? 0xda4464 : P.ink, 0, -.042, .565, .073, .047, .052);
-      p.add(part(geo.smile(), plastic(P.ink), 0, frog ? -.026 : -.104, frog ? .535 : .573,
-        frog ? .149 : .082).rotateZ(pi));
-    }
-  }, 'plush').castShadow = true;
-  const eyes = at(pet, 0, frog ? .414 : .067, frog ? .338 : panda ? .539 : .488);
-  detail(eyes, frog ? 'frog-beads' : 'pet-beads', p => {
-    for (const s of [-1, 1]) {
-      const x = s * (frog ? .304 : .226);
-      orb(p, P.ink, x, 0, 0, .079, .102, .066);
-      bead(p, P.white, x - .021, .039, .058, .024);
-    }
-  });
-  return { drop, string, pet, eyes, angle, held: false, pull: 0, velocity: 0, sway: 0 };
+  return { drop, string, pet, eyes:charm.eyes, angle, held: false, pull: 0, velocity: 0, sway: 0 };
 }
 
 /** The frame spins independently of the little faces. As each string
@@ -170,17 +117,20 @@ function mobile(ctx: PlayContext): Activity {
   root.scale.setScalar(.937);
   const { crown, hanger } = cloudTop(root);
   const wheel = frame(root);
-  const pets = coats.map((color, i) => friend(wheel, color, i));
+  const pets = mobilePets.map((kind, i) => friend(wheel, kind, i));
   const hands = new Map<number, {
     index: number; mode: 'undecided' | 'spin' | 'pull'; sign: number;
     x: number; age: number; pull: number;
   }>();
   let still = reducedMotion();
-  let wave = 2, start = 0, spin = 0, spinning = -1, turns = 0, selected = -1;
+  // A guest from Sky arrives at the very front and starts one wave.
+  const visitor=(ctx.lead??0)-1;
+  let wave = visitor<0?2:0, start = Math.max(0,visitor), spin = 0, spinning = -1, turns = 0, selected = visitor;
   let stopBurst: (() => boolean) | undefined;
   const point = new V();
   // The resting phase separates the near and far strings on narrow screens.
-  wheel.rotation.y = still ? .045 : live.now() % (pi * 20) * .1;
+  wheel.rotation.y = visitor>=0 ? pets[visitor].angle - pi/2 + .045
+    : still ? .045 : live.now() % (pi * 20) * .1;
   function ripple(i: number, tapped: boolean) {
     wave = 0;
     start = i;

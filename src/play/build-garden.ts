@@ -240,6 +240,11 @@ export function make(ctx: PlayContext): Activity {
     if (action==='pour') pour(i);
   }
   return {
+    pocketKey(id) {
+      if(hand?.id!==id || hand.action==='pour')return;
+      const plant=pots[hand.index];
+      return 'crop'+(hand.action==='pull' ? plant.kind : plant.saved);
+    },
     receive:kind=>{
       const i=dry()===-1?1:dry();
       return {action:'drop',size:.76,to(out){out.set((i-1)*2.71,1.31,.27);},

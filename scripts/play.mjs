@@ -15,14 +15,23 @@ const browser = await launchChrome();
 let status = 1;
 try {
   const page = await browser.newPage({ isolated: true });
+  await page.send('Page.addScriptToEvaluateOnNewDocument',{source:'window.WebSocket = class {}'});
+  await page.send('Network.setBlockedURLs',{urls:['https://*','wss://*']});
   const allowed = [/\[network\].*(?:ERR_|404|cors)/i,/WebSocket connection to 'wss:/i,/GL Driver Message \(OpenGL, Performance/i];
   const ready = id => page.waitFor('document.querySelector(".play-room")?.dataset.toy === "'+id+
     '" && !!document.querySelector(".play-surface:not([aria-busy])")', { every: 45, timeout: 9000 });
   const touch = (type, ...points) => page.send('Input.dispatchTouchEvent', { type, touchPoints:points.map(([x,y],id)=>({x,y,id})) });
   const pictures = () => page.waitFor(`document.querySelectorAll('.play-key img').length===9 &&
     [...document.querySelectorAll('.play-key img')].every(i=>i.complete && i.naturalWidth===224)`);
-  const targets = async selector => assert.deepEqual(await page.eval(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(el=>{
+  const targets = async selector => assert.deepEqual(await page.eval(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter((el,i,buttons)=>{
     const r = el.getBoundingClientRect();
+    // Checking only the centre missed the entire bottom row slipping
+    // beneath the arrows in square windows.
+    if (buttons.slice(i+1).some(other=>{
+      const b=other.getBoundingClientRect();
+      return Math.min(b.right,r.right)-Math.max(b.left,r.left)>1 &&
+        Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1;
+    })) return true;
     return r.width<42 || r.height<42 || r.top<0 || r.left<0 || r.bottom>innerHeight || r.right>innerWidth ||
       !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
   }).map(el=>el.getAttribute("aria-label"))`), []);
@@ -70,11 +79,13 @@ try {
   await sleep(125);
   await touch('touchEnd');
   await page.waitFor(`document.querySelector('${make}').getAttribute('aria-pressed') === 'true'`);
+  const order = [];
   for (let n=0;n<6;n++) {
     await page.clickSel('.play-pages button',{index:n});
     await pictures();
     const ids = await page.eval('[...document.querySelectorAll(".play-key")].map(b=>Number(b.dataset.toy))');
     assert.deepEqual(ids,n===3?[25,26,27,28,29,30,31,49,32]:[...Array.from({length:8},(_,i)=>8*n+i+1),[54,52,51,49,50,53][n]]);
+    order.push(...ids);
     await targets('.play-key, .play-pages button');
   }
   await page.clickSel('.play-key[data-toy="41"]');
@@ -130,16 +141,17 @@ try {
   await touch('touchStart',[195,470]); await touch('touchEnd');
   await page.waitFor(actor+'>0',{every:24,timeout:4000,what:'the puppet to replay the sweep'});
   await page.clickSel('.play-next');
-  await ready(49);
-  await page.eval('location.hash="#/play/54"');
-  await ready(54);
+  // The arrows must walk pictures in tray order, not link-number order.
+  const last=order.at(-1);
+  assert.equal(new Set(order).size,54);
+  await ready(last);
   const keys = '.play-nav button,.play-head button,button[aria-label=Sound]';
   for (const [w,h,mobile] of [[1280,800,false],[390,844,true]]) {
     await page.setViewport(w,h,{mobile,scale:mobile?2:1});
     await sleep(170);
     await targets(keys);
     const stats=[];
-    for (let id=1;id<=54;id++) {
+    for (const id of order) {
       await page.clickSel('.play-next');
       await ready(id);
       await sleep(130);
@@ -202,16 +214,23 @@ try {
           await touch('touchStart',[x,464]); await touch('touchEnd');
         }
       }
-      if(id===20) {
-        for(let n=0;n<3;n++) await page.click(x,y);
-        assert.ok(await page.eval('document.body.classList.contains("land-ducks")'));
+      if(id===20 || id===34) {
+        if(id===20) {
+          for(let n=0;n<3;n++) await page.click(x,y);
+          assert.ok(await page.eval('document.body.classList.contains("land-ducks")'));
+        }
+        const paint=()=>page.eval(`const c=getComputedStyle(document.querySelector('.play-next'));
+          return c.backgroundColor`);
+        const theme=await paint();
         await page.clickSel('.play-choose');
         assert.ok(await page.eval(`await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
           const key=document.querySelector('.play-choose');
           const a=getComputedStyle(key,'::before'),b=getComputedStyle(key,'::after');
           return document.querySelector('.play-exits').inert &&
             ['width','height','top','left'].every(k=>a[k]===b[k])`),'tray close icon split');
+        assert.equal(await paint(),'rgb(250, 33, 72)','the tray keeps the red Next key');
         await page.key('Escape');
+        assert.equal(await paint(),theme);
       }
       if(id===21) assert.ok(!await page.eval('document.body.classList.contains("land-ducks")'));
       if(id===30) assert.equal(await page.eval('JSON.parse(localStorage.getItem("pippop.music.pegs")).length'),12);
@@ -230,7 +249,7 @@ try {
   await page.emulateMedia({'prefers-reduced-motion':'reduce'});
   // Allow for the address bar and tab strip. At these short heights
   // the top button in the rail used to disappear underneath Sound.
-  for(const [w,h] of [[320,402],[320,568],[320,245],[360,260],[568,320],[812,245],[844,390]]) {
+  for(const [w,h] of [[320,402],[320,568],[390,390],[460,560],[540,532],[320,245],[360,260],[568,320],[812,245],[844,390]]) {
     await page.setViewport(w,h,{mobile:true});
     await sleep(200); await targets(keys);
     await page.clickSel('.play-choose'); await sleep(360);
@@ -245,7 +264,7 @@ try {
   // Cold-starts and quick switches matter as much as settled frames. Run each
   // room with the motion preference set before mounting and change again rapidly.
   const saved = await page.eval('localStorage.getItem("pippop.music.pegs")');
-  await page.eval(`for (let id=1;id<=54;id++) {
+  await page.eval(`for (const id of ${JSON.stringify(order)}) {
     document.querySelector('.play-next').click();
     while (document.querySelector('.play-surface[aria-busy]')) await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
@@ -254,11 +273,11 @@ try {
   } return true;`,{timeout:30000});
   assert.equal(await page.eval('localStorage.getItem("pippop.music.pegs")'),saved);
   await page.eval('for (let n=0;n<54;n++) document.querySelector(".play-next").click(); return true;');
-  await ready(54);
+  await ready(last);
   assert.ok(await page.eval('!document.body.classList.contains("land-ducks") && !document.querySelector(".play-drawer:not([hidden])")'));
   assert.deepEqual(page.errors(allowed).slice(0,3),[]);
   await page.key('ArrowRight'); await ready(1);
-  await page.key('ArrowLeft'); await ready(54);
+  await page.key('ArrowLeft'); await ready(last);
   // After the complete pass above the die starts a new round. Rapid
   // rolls must still visit each of the 53 other toys exactly once.
   const rolls=await page.eval(`const picks=[];
@@ -267,7 +286,7 @@ try {
       picks.push(Number(document.querySelector('.play-room').dataset.toy));
     }
     return picks;`);
-  assert.deepEqual([...rolls].sort((a,b)=>a-b),Array.from({length:53},(_,i)=>i+1));
+  assert.deepEqual([...rolls].sort((a,b)=>a-b),order.filter(n=>n!==last).sort((a,b)=>a-b));
   await ready(rolls.at(-1));
   await page.clickSel('.play-dice');
   const again=await page.eval('Number(document.querySelector(".play-room").dataset.toy)');

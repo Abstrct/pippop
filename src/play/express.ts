@@ -50,6 +50,8 @@ export function make(ctx:PlayContext):Activity {
   let elapsed=0,offset=0,step=0,pull=0,whistled=false;
   let speed=0,distance=0,bend=0,driven=false,pressureTime=2,pressed=-1,lastClack=-1;
   let entry=1,visited=false,next=0;
+  const explored=new Set<Stop>();
+  let returned=false;
 
   function prepare() {
     controls??=cab(s);
@@ -159,9 +161,12 @@ export function make(ctx:PlayContext):Activity {
       return;
     }
     if(grip==='engine'||grip==='depart'){
+      if(stop && visited)explored.add(stop);
       travel(true);
       ctx.sound('train');
     } else if(grip==='platform'){
+      returned=true;
+      explored.clear();
       travel(false);
       offset=0;
     } else if(grip==='key'){
@@ -182,12 +187,13 @@ export function make(ctx:PlayContext):Activity {
     }
     if(!whistled)return [mark(controls.whistle),mark(controls.whistle,0,-1.284)];
     if(!driven)return [at(-1.956,2.482),at(1.859,3.36)];
+    if(explored.size===stations.length)return [mark(controls.platform)];
     return [mark(controls.keys[next])];
   }
   const exterior=[hit];
   return s.finish({
     targets:()=>aboard?controls!.hits:exterior,
-    hint,down,move,up,canExplore:()=>visited&&!!stop,
+    hint,down,move,up,canExplore:()=>returned&&!aboard,
     tick(t,dt) {
       const still=reducedMotion();
       elapsed+=dt;

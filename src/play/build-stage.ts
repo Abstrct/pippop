@@ -7,10 +7,10 @@ import { confetti, ease, geo, part, plastic, reducedMotion } from '../world/kit'
 import { makeToy, type ToyCtl } from '../world/toys';
 import { clamp, group, handle, mark, mix, shade } from './land-kit';
 import { theatre } from './theatre';
-import { recall, remember } from './memory';
+import { factoryChoice, recall, remember } from './memory';
 import type { Activity, PlayContext, Point, Touch } from './types';
 
-const troupes=[
+const regular=[
   [11,1,18], [13,12,11], [9,8,14], [7,5,6],
   [4,2,22], [17,18,20], [10,16,19], [3,21,15],
 ];
@@ -25,12 +25,15 @@ interface Take {
   start:Point;
   moves:Pose[];
 }
+export type Puppet = Pick<ToyCtl,'typeId'|'root'|'height'|'tick'|'squash'|'dispose'> & {
+  voice?: Parameters<PlayContext['sound']>[0];
+};
 interface Player {
   i:number;
   stage:T.Group;
   rod:T.Mesh;
   shadow:T.Mesh;
-  toy:ToyCtl;
+  toy:Puppet;
   height:number;
   take?:Take;
   routine:Pose[];
@@ -55,11 +58,22 @@ function pose(p:Player,t:number) {
 export function make(ctx:PlayContext):Activity {
   const {root}=ctx;
   const stage=theatre(root);
-  const rack=new Map<number,ToyCtl>();
+  // Slot zero belongs only to the child's own creation. Append this cast so
+  // old choices keep their meanings and a shelf visit never loses its lead.
+  const troupes=regular.slice();
+  const animal=ctx.lead ? undefined : factoryChoice();
+  let guest:(()=>Puppet)|undefined;
+  if(animal) {
+    // Open immediately, even if these optional parts take a long time.
+    void import('./factory-puppet').then(({puppet})=>{
+      guest=()=>puppet(animal);
+    },()=>{ /* The original eight troupes still work offline. */ });
+  }
+  const rack=new Map<number,Puppet>();
   function puppet(type:number,parent:T.Group) {
     let toy=rack.get(type);
     if(!toy) {
-      toy=makeToy(type);
+      toy=type===0 && guest ? guest() : makeToy(type);
       rack.set(type,toy);
     }
     parent.add(toy.root);
@@ -70,9 +84,10 @@ export function make(ctx:PlayContext):Activity {
     return toy;
   }
   const saved=recall('cast'), lead=ctx.lead;
-  let set=typeof saved==='number' && Number.isInteger(saved) && troupes[saved]?saved:0;
+  const regularCast=typeof saved==='number' && Number.isInteger(saved) && !!regular[saved];
+  let set=regularCast ? saved : 0;
   if(lead)set=Math.max(0,troupes.findIndex(group=>group.includes(lead)));
-  const opening=set;
+  let opening=set;
   const first=troupes[set].slice();
   if(lead) {
     const slot=first.indexOf(lead);
@@ -90,8 +105,10 @@ export function make(ctx:PlayContext):Activity {
     return {i,stage:stand,rod,shadow,toy,height:toy.root.scale.x*toy.height,routine:[],bounce:0,elapsed:0,duration:0};
   });
   let playing=0, change=0, flipped=false, turn=0, cue=0;
-  if(ctx.lead)players[1].bounce=1;
+  let centre=!!lead, touched=false;
+  if(centre)players[1].bounce=1;
   function call(actor:Player){
+    if(actor.toy.voice)return ctx.sound(actor.toy.voice);
     switch(actor.toy.typeId) {
       case 1: ctx.sound('giggle');break;
       case 8: ctx.sound('train');break;
@@ -102,6 +119,7 @@ export function make(ctx:PlayContext):Activity {
   }
   function start(actor:Player,delay:number) {
     if(actor.take)return;
+    if(actor.toy.voice)actor.toy.squash();
     actor.elapsed=-delay;
     actor.duration=clamp(actor.routine.at(-1)?.time??1.133,.776,3.62);
     actor.bounce=1;
@@ -112,13 +130,15 @@ export function make(ctx:PlayContext):Activity {
     playing=Math.max(...players.map((actor,i)=>actor.duration+i*.16))+.227;
     cue=0; turn++; audio.chime('make');
   }
-  function cast() {
-    set=(set+1)%troupes.length;
+  function cast(next:number) {
+    set=next;
     stage.paint(set%4);
     // After a full circuit the toy picked on the shelf still has the lead.
-    const lineup=set===opening ? first : troupes[set];
+    const lineup=lead && set===opening ? first : troupes[set];
+    // Bear and Duck can switch places between two consecutive shows.
+    // Clear the entire old cast before reparenting a single reused puppet.
+    players.forEach(a=>a.toy.root.visible=false);
     players.forEach(a=>{
-      a.toy.root.visible=false;
       a.toy=puppet(lineup[a.i],a.stage);
       a.height=a.toy.root.scale.x*a.toy.height;
       a.bounce=1;
@@ -135,6 +155,7 @@ export function make(ctx:PlayContext):Activity {
     audio.material('paper',.78);
   }
   function down(p:Touch) {
+    touched=true;
     if(change)return;
     if(p.key==='curtain' || !p.key && Math.abs(p.x)>3.55) { changeCast();return; }
     if(p.key==='play' || p.y<1.114) { perform();return; }
@@ -185,12 +206,22 @@ export function make(ctx:PlayContext):Activity {
     down,move,up,
     targets:()=>stage.targets.concat(players.map(a=>a.stage)),
     tick(t,dt) {
+      // Never swap a puppet under a finger, during a curtain change, or
+      // after the first demonstration. Late guests join the next rotation.
+      if(guest && troupes.length===regular.length && !change) {
+        troupes.push([11,0,1]);
+        if(!regularCast && !touched && t<2.2) {
+          centre=true;
+          opening=regular.length;
+          cast(opening);
+        }
+      }
       const still=reducedMotion();
       if(still)t=0;
       const curtainSpeed=still?1:dt*.886;
       if(change) {
         change=Math.max(0,change-curtainSpeed);
-        if(change<=.5 && !flipped)cast();
+        if(change<=.5 && !flipped)cast((set+1)%troupes.length);
         if(!change) {audio.chime('pop');players.forEach(a=>a.bounce=1);}
       }
       const closed=ease.inOut(Math.min(1,Math.min(change,1-change)*2.33));
@@ -247,7 +278,7 @@ export function make(ctx:PlayContext):Activity {
     hint() {
       if(players.some(a=>a.routine.length) && turn%2===1) return [mark(stage.play)];
       if(set===opening && turn>=3)return [mark(stage.top)];
-      const a=players[(turn+(ctx.lead?1:0))%3];
+      const a=players[(turn+(centre?1:0))%3];
       return [mark(a.stage,0,.7),{x:a.i===1?1.74:-seat(a.i)*.723,y:3.81,z:.344}];
     },
     dispose(){ stage.dispose(); for(const toy of rack.values())toy.dispose(); },

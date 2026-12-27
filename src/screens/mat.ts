@@ -4,6 +4,7 @@ import { h, bubble, confirmBox, keepFocus, holdButton, morph } from '../core/dom
 import { icon } from '../ui/icons';
 import { portrait } from '../ui/portrait';
 import './mat.css';
+import { observeRoom, roomSpace } from '../ui/room-space';
 import { shout } from '../ui/hud';
 import { world } from '../world/world';
 import { matStage } from '../world/mat';
@@ -39,7 +40,7 @@ export function mat(ctx: Ctx): Screen {
   let note: { sid: string; w: string; i: string } | null = null;
   let raiders: { fleetId: string; owner: string }[] = [];
   let raidAt = 0;
-  const stage = matStage({ pick: (id) => pick(id) });
+  const stage = world.renderer ? matStage({ pick: (id) => pick(id) }) : null;
   world.use(stage);
 
   const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Toy', hidden: true });
@@ -66,26 +67,20 @@ export function mat(ctx: Ctx): Screen {
   });
   grid.addEventListener('cancel', e => { e.preventDefault(); closeGrid(); });
   grid.addEventListener('click', e => { if (e.target===grid) closeGrid(); });
-  stage.paused = () => grid.open;
+  if (stage) stage.paused = () => grid.open;
   const opening = h('div',{class:'mat-window','aria-hidden':true});
   const el = h('div', { class: 'mat-room' }, signs, opening, strip, card, fab, peek, grid);
-  const header=document.querySelector('.top')!;
-  const dock=document.querySelector('.dock')!;
   // The box and the camera use the same rectangle. In landscape the strip
   // runs up the side and the cards live beside the mat, even on a phone.
   function frame() {
     if (!el.isConnected) return;
-    const high=Math.ceil(header.getBoundingClientRect().bottom)+10;
-    const low=Math.ceil(innerHeight-dock.getBoundingClientRect().top)+12;
-    el.style.setProperty('--above',high+'px');
-    el.style.setProperty('--below',low+'px');
+    roomSpace(el);
     const rect=opening.getBoundingClientRect();
-    stage.fit(rect.width);
+    stage?.fit(rect.width);
     world.frameInset(rect.top,innerHeight-rect.bottom);
     world.frame0(Math.round((innerWidth-rect.left-rect.right)/2));
   }
-  const observer = new ResizeObserver(frame);
-  for (const part of [opening,header,dock,strip,signs,card,peek]) observer.observe(part);
+  const observer = observeRoom(frame, opening, strip, signs, card, peek);
   const openedAt = Date.now();
   let left = false;
   const timeout = watching ? setTimeout(() => { if (!player()) paint(); }, 8200) : undefined;
@@ -142,14 +137,14 @@ export function mat(ctx: Ctx): Screen {
 
   function pick(id: string | null) {
     if (grid.open) return;
-    if (id && id.startsWith('deco:')) { stage.boing(id); audio.chime(id.startsWith('deco:suds:') ? 'pop' : id === 'deco:wagon' ? 'squeak' : 'boing'); return; }
+    if (id && id.startsWith('deco:')) { stage?.boing(id); audio.chime(id.startsWith('deco:suds:') ? 'pop' : id === 'deco:wagon' ? 'squeak' : 'boing'); return; }
     if (id && sel === id) {
-      stage.select(id);
+      stage?.select(id);
       audio.chime('squeak');
       return;
     }
     const was = sel;
-    sel = id; stage.select(id); note = null;
+    sel = id; stage?.select(id); note = null;
     if (id) audio.chime('squeak'); else audio.chime('boop');
     paint();
     if (id && id!==was) {
@@ -264,7 +259,7 @@ export function mat(ctx: Ctx): Screen {
     const state: [string, string] = !s.built ? ['make', 'Make'] : !s.online ? (day?.block === 'done' ? ['check', 'Done'] : ['nap', 'Nap']) : s.hidden ? ['hide', 'Hide'] : s.protectedStructIndex ? ['hug', 'Hug'] : ['wake', 'On'];
     const hearts = h('span', { class: 'hearts', role: 'img', 'aria-label': `${s.health} of ${t.maxHealth}` }, ...Array.from({ length: t.maxHealth }, (_, i) => icon(i < s.health ? 'heart' : 'heart0', 26)));
     card.append(
-      h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => pick(null), style: { width: '52px', height: '52px' } }, icon('close', 34)),
+      h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => pick(null) }, icon('close', 34)),
       h('div', { class: 'toy-head' }, portrait(s.typeId,64), h('div', { class: 'stack', style: { gap: '6px' } }, h('h2', { class: 'big-word' }, T.word), hearts)),
       h('div', { class: 'row', style: { gap: '8px' } },
         h('span', { class: 'state' }, icon(state[0], 26), state[1]),
@@ -415,9 +410,9 @@ export function mat(ctx: Ctx): Screen {
     for (const s of p.structs.values()) {
       if (s.destroyed) continue;
       const shake = shakeOf(s.id);
-      if (!shake) { stage.progress(s.id, null); continue; }
+      if (!shake) { stage?.progress(s.id, null); continue; }
       const e = pow.eta(shake);
-      stage.progress(s.id, e.frac, shake.waits === 'juice' ? '#FF8FB1' : KIND[shake.kind][1], pow.say(shake));
+      stage?.progress(s.id, e.frac, shake.waits === 'juice' ? '#FF8FB1' : KIND[shake.kind][1], pow.say(shake));
     }
   }
 
@@ -429,7 +424,7 @@ export function mat(ctx: Ctx): Screen {
     if (bear && !bear.built && !CAME_BACK.has(bear.id)) {
       CAME_BACK.add(bear.id);
       try { sessionStorage.setItem('pippop.bearback', [...CAME_BACK].join(',')); } catch { /* fine */ }
-      setTimeout(() => { if (!el.isConnected) return; stage.comeback(bear.id); audio.chime('whoosh'); setTimeout(() => { if (left) return; audio.chime('yay'); shout('Bear!', 'bear'); }, 2600); }, 700);
+      setTimeout(() => { if (!el.isConnected) return; stage?.comeback(bear.id); audio.chime('whoosh'); setTimeout(() => { if (left) return; audio.chime('yay'); shout('Bear!', 'bear'); }, 2600); }, 700);
     }
     const making = txq.active.some((j) => j.msgs.some((m) => m.typeUrl.endsWith('MsgStructBuildInitiate') && Number((m.value as Record<string, unknown>).structTypeId) === 1));
     if (!bear && !making && p.planetId && wallet.unlocked && !buildBlock(p, typeOf(1)) && Date.now() - autoMake > 60_000) {
@@ -449,7 +444,7 @@ export function mat(ctx: Ctx): Screen {
     const changed = (p?.playerId ?? null) !== shownFor;
     const chosen = sel && p ? p.structs.get(sel) : undefined;
     if (sel && (changed || !chosen?.type || chosen.destroyed)) {
-      stage.select(null);
+      stage?.select(null);
       sel = null;
       note = null;
     }
@@ -461,7 +456,7 @@ export function mat(ctx: Ctx): Screen {
       const units = unitsOf(p);
       const shield = num(p.planet?.planetAttributes?.planetaryShield);
       bearBack(p);
-      stage.sync(units, { playerId: p.playerId, ground: num(p.planet?.gridAttributes?.ore), rocks: p.ore, fort: Math.min(1, shield / 120), wagonHome: p.fleet?.status !== 'away', name: kidName(p), club: clubColor(p.guildId), empty: !p.planetId });
+      stage?.sync(units, { playerId: p.playerId, ground: num(p.planet?.gridAttributes?.ore), rocks: p.ore, fort: Math.min(1, shield / 120), wagonHome: p.fleet?.status !== 'away', name: kidName(p), club: clubColor(p.guildId), empty: !p.planetId });
       paintProgress(p);
       if (!hatchDone && !watching) {
         hatchDone = true;
@@ -481,23 +476,23 @@ export function mat(ctx: Ctx): Screen {
     // a day's step; the last one of a rock or a star pays out
     const paid = (type: string) => !!j.events?.some((e) => e.type === type);
     const step = () => { const d = j.events?.find((e) => e.type === 'EventProduction')?.data as { creditedStep?: number; production?: { required?: number } } | undefined; return d?.creditedStep ? `${d.creditedStep}/${d.production?.required ?? '?'}` : null; };
-    if (/OreMinerComplete/.test(urls)) { stage.rite('dig', sid); audio.chime('dig'); if (paid('EventOreMine')) shout('+1', 'rock'); else bubble(step() ?? 'Dig', 'dig', 'yay', { toy: 'digger' }); }
+    if (/OreMinerComplete/.test(urls)) { stage?.rite('dig', sid); audio.chime('dig'); if (paid('EventOreMine')) shout('+1', 'rock'); else bubble(step() ?? 'Dig', 'dig', 'yay', { toy: 'digger' }); }
     if (/OreRefineryComplete/.test(urls)) {
-      stage.rite('pop', sid); audio.chime('pop');
+      stage?.rite('pop', sid); audio.chime('pop');
       if (paid('EventAlphaRefine')) { setTimeout(() => audio.chime('pop'), 140); setTimeout(() => audio.chime('pop'), 300); shout('Pop!', 'star'); }
       else bubble(step() ?? 'Pop', 'pop', 'yay', { toy: 'popper' });
     }
-    if (/GeneratorInfuse/.test(urls)) { stage.rite('feed', sid); audio.chime('yay'); }
-    if (/PlanetExplore/.test(urls)) { stage.rite('find'); audio.chime('whoosh'); shout('New mat!', 'mat'); }
-    if (/DefenseSet/.test(urls)) { stage.rite('hug', sid); audio.chime('hug'); }
-    if (/StructBuildComplete/.test(urls)) { stage.rite('make', sid); audio.chime('make'); const s = p.structs.get(sid); if (s) shout(toy(s.typeId).word + '!', toy(s.typeId).icon); }
+    if (/GeneratorInfuse/.test(urls)) { stage?.rite('feed', sid); audio.chime('yay'); }
+    if (/PlanetExplore/.test(urls)) { stage?.rite('find'); audio.chime('whoosh'); shout('New mat!', 'mat'); }
+    if (/DefenseSet/.test(urls)) { stage?.rite('hug', sid); audio.chime('hug'); }
+    if (/StructBuildComplete/.test(urls)) { stage?.rite('make', sid); audio.chime('make'); const s = p.structs.get(sid); if (s) shout(toy(s.typeId).word + '!', toy(s.typeId).icon); }
     if (/StructActivate$/.test(urls)) audio.chime('wake');
     if (/StructDeactivate$/.test(urls)) audio.chime('nap');
   }));
   offs.push(live.onTx((tx) => {
     const p = player(); if (!p) return;
     const raid = tx.events.find((e) => e.type === 'EventRaid');
-    if (raid && JSON.stringify(raid.data).includes(p.planetId)) stage.rite('grab');
+    if (raid && JSON.stringify(raid.data).includes(p.planetId)) stage?.rite('grab');
   }));
   offs.push(empire.onChange(paint), wallet.onChange(paint), live.onBlock(() => { const p = player(); paintProgress(p); tickCard(); }));
   // Refresh a tile's little badge when work starts or ends, never for

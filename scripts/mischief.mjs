@@ -58,6 +58,28 @@ try {
   }
   assert.ok(!await p.eval('localStorage.getItem("pippop.pats")||localStorage.getItem("pippop.play.village")'));
   console.log('Underlying toys left untouched');
+  // The little house used to land on top of a toy or inside the floor.
+  for(const id of [10,23,34,35,37,47]) {
+    await p.eval('location.hash="#/play/'+id+'"');
+    await wait('document.querySelector(".play-room")?.dataset.toy==="'+id+'" && !!document.querySelector(".play-pocket:enabled")');
+    assert.ok(await p.eval('for(let i=0;i<600;i++){advance();if(thief()?.visible)return false;}return true;'),
+      'leave the front of toy '+id+' clear');
+  }
+  // Start afresh with a single pat. The drawer should get its turn
+  // before a long visit, even if the child never taps again.
+  await p.eval('location.hash="#/play/17"');
+  await wait('document.querySelector(".play-room")?.dataset.toy==="17" && !!document.querySelector(".play-pocket:enabled")');
+  await touch('Start',[195,420]);await touch('End');
+  assert.ok(await p.eval(`
+    let found=false;
+    for(let i=0;i<700;i++){
+      advance();
+      if(document.querySelector('.play-control-hint'))found=true;
+      if(thief()?.visible)return found;
+    }
+    return false;
+  `),'a first pat reveals the drawer before Duck visits');
+  console.log('Clear landing areas and unhurried first pat');
   await p.eval('location.hash="#/play/9"');
   await wait('document.querySelector(".play-room")?.dataset.toy==="9" && !!document.querySelector(".play-pocket:enabled")');
   const pair=[[65,446],[325,448]];

@@ -1,0 +1,98 @@
+/* Keep Home and Sound in their playroom corners while choosing a pet. */
+body[data-room="hi"] #hud .top .play-launch { order: -1; }
+.hello .setup-home {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  top: max(20px, env(safe-area-inset-top));
+  width: 52px;
+  height: 52px;
+  border: 3px solid white;
+  box-shadow: inset 0 -4px #20448a12, 0 5px #add7f5, 0 10px #1f4b8526;
+}
+.hello .setup-home:active { box-shadow: inset 0 -3px #20448a12, 0 2px #add7f5; }
+.hello .steps {
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 44px;
+  background: #145dbe66;
+  box-shadow: inset 0 2px 3px #14499955, 0 2px #c8fbff8c;
+}
+.hello .steps .st {
+  width: clamp(36px, 4.8vw, 46px);
+  height: auto;
+  aspect-ratio: 1;
+  opacity: 1;
+  background: #ffffff6b;
+  box-shadow: none;
+}
+.hello .steps .st .ic { width: 68%; height: auto; }
+.hello .steps .st.done { background: #e6f8df; }
+.hello .steps .st.now {
+  background: var(--sun);
+  box-shadow: inset 0 0 0 2px white, inset 0 -4px #ff9416;
+  animation: none;
+}
+.hello-card .setup-back { padding: 6px 12px; }
+.hello-card .pill.setup-join {
+  --paint: #008647;
+  --edge: #046338;
+  border: 3px solid white;
+  padding-inline: clamp(8px, 2.6vw, 21px);
+  gap: 6px;
+  min-height: 58px;
+  font-size: clamp(21px, 5.5vw, 28px);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.hello-card .setup-join .hold-ic { opacity: 1; }
+.hello-card .setup-join .hold-ic .ic { width: 24px; height: 24px; }
+.hello-card .pill.setup-join::before { background: #045532; }
+.hello-card .chips .flag { max-width: 100%; overflow-wrap: anywhere; }
+.hello-card .chips .sw { flex: none; }
+@media (max-width: 760px) {
+  .hello .setup-home { top: max(14px, env(safe-area-inset-top)); width: 46px; height: 46px; }
+  .hello:has(.steps) { padding-top: max(14px, env(safe-area-inset-top)); }
+}
+@media (max-width: 570px) {
+  .hello:is([data-step="name"],[data-step="club"],[data-step="wait"]) .hello-top {
+    padding-left: 0;
+    margin-right: 54px;
+    justify-self: center;
+  }
+  .hello .steps .st { width: clamp(21px, calc((100vw - 220px) / 3), 38px); }
+}
+@media (max-height: 540px) {
+  .hello:has(.steps) { padding-top: max(8px, env(safe-area-inset-top)); }
+  .hello .steps .st { width: clamp(21px, calc((100vw - 220px) / 3), 35px); }
+  .hello-top:has(.steps) { min-height: 56px; align-content: center; }
+  .hello-card .chips { max-height: 106px; min-height: 56px; }
+  .hello-card .chips .flag { min-height: 44px; }
+  .hello-card .note { padding: 2px 8px; font-size: 16px; gap: 6px; }
+  .hello-card .note .ic { width: 20px; height: 20px; }
+  .hello-card .row.between .pill:not(.setup-join) { min-height: 48px; padding-inline: 12px; }
+  .hello-card .pill.setup-join { min-height: 48px; font-size: 21px; }
+}
+@media (min-width: 520px) and (max-height: 540px) {
+  .hello:not([data-step="start"]) { padding-right: max(12px, env(safe-area-inset-right)); }
+  .hello .hello-top { margin-left: env(safe-area-inset-left); }
+  .hello .hello-top:has(.setup-home) { margin: 0 0 0 calc(56px + 2 * env(safe-area-inset-left)); }
+  .hello .hello-word { font-size: 42px; }
+}
+@media (max-width: 348px), (max-height: 365px) {
+  .hello-card .pill.setup-join { font-size: 19px; gap: 4px; }
+  .hello-card .setup-join .hold-ic .ic { width: 19px; height: 19px; }
+  .hello-card .row.between { gap: 6px; }
+  .hello-card .row.between .pill:not(.setup-join) { padding-inline: 9px; }
+}
+/* Leave the exit visible above a phone's keyboard or browser bars. The
+   progress strip still shows which part of setup we're on. */
+@media (max-height: 315px), (max-width: 519px) and (max-height: 390px) {
+  .hello-card.stack { padding: 9px 12px 14px; }
+  .hello-card.stack:has(.note) { padding-block: 6px 9px; }
+  .hello-card .setup-title { position: absolute; clip-path: inset(50%); }
+  .hello-card .field textarea { min-height: 60px; height: 60px; padding-block: 4px; }
+  .hello-card:has(.note) .field textarea { min-height: 48px; height: 48px; }
+  .hello-card .chips { flex-wrap: nowrap; scroll-snap-type: x proximity; overflow-x: auto; }
+  .hello-card .chips .flag { flex: none; }
+}
