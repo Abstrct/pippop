@@ -4,7 +4,8 @@ import type * as THREE from 'three';
 // a flat top at y=0 and radius 4.65 is supplied. Keep the main action within
 // x = -4.3 to 4.3, y = 0 to 6, z = -2.2 to 2.2 (nearer = larger).
 export interface PlayContext {
-  id: number; // 1..40
+  id: number; // 1..48
+  lead?: number; // A visitor from the shelf takes centre stage in Show.
   root: THREE.Group; // attach all your content here, auto disposed on exit
   drum: THREE.Group; // optional .visible = false if replacing entirely
   // Tint the background (night, underwater, etc). Omit colour to restore sky.
@@ -13,6 +14,8 @@ export interface PlayContext {
   sound(name: 'giggle' | 'sneeze' | 'duck' | 'train' | 'boing' | 'pop' | 'cat' | 'moo' | 'roar'): void;
   // True after leaving this activity
   gone(): boolean;
+  // Live listeners should be quiet while choosing a toy or in a hidden tab.
+  paused?(): boolean;
 }
 export interface Point { x: number; y: number }
 /** Supply world depth to line up the hand with a handle in front of the stage. */

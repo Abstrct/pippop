@@ -45,29 +45,63 @@ try {
   await ready(15);
   await page.waitFor('!!document.querySelector(".play-hand.sliding")');
   await page.eval(`const entry=await import(document.querySelector('script[type=module][src]').src);
-    window.slide = Object.values(entry).find(x=>x?.toScreen && x?.renderer).current.pickables().find(x=>x.userData.pick==='pull');`);
+    window.stage = Object.values(entry).find(x=>x?.toScreen && x?.renderer);
+    window.slide = stage.current.pickables().find(x=>x.userData.pick==='pull');`);
   assert.ok(await page.eval('slide.position.x < -3'));
   await page.key('Enter');
   await page.waitFor('slide.position.x > 3');
   await page.eval('delete window.slide;');
   await page.clickSel('.play-choose');
   await sleep(350);
-  for (let n=0;n<5;n++) {
+  for (let n=0;n<6;n++) {
     await page.clickSel('.play-pages button',{index:n});
     await pictures();
     const ids = await page.eval('[...document.querySelectorAll(".play-key")].map(b=>Number(b.dataset.toy))');
     assert.deepEqual(ids,Array.from({length:8},(_,i)=>8*n+i+1));
     await targets('.play-key, .play-pages button');
   }
-  await page.clickSel('.play-key[data-toy="40"]');
-  await ready(40);
+  await page.clickSel('.play-key[data-toy="41"]');
+  await ready(41);
+  // Pull an arch out of its well, drop it into the empty lane, then
+  // interrupt another drag. The saved village must keep the first brick.
+  const village = () => page.eval('JSON.parse(localStorage.getItem("pippop.play.village"))');
+  const dragArch = async end => {
+    const [x,y] = await page.eval(`const well=stage.current.pickables().find(m=>m.parent?.userData.pick==='well0');
+      const point=stage.toScreen(well.localToWorld(well.position.clone().set(0,0,0)));
+      return [point.x,point.y];`);
+    await touch('touchStart',[x,y]);
+    for(let i=1;i<=9;i++) await touch('touchMove',[x+(255-x)*i/9,y-i*12]);
+    await touch(end);
+  };
+  await sleep(200);
+  await dragArch('touchEnd');
+  const built=await village();
+  assert.deepEqual(built[3],[0]);
+  await dragArch('touchCancel');
+  assert.deepEqual(await village(),built);
+  await page.clickSel('.play-choose'); await sleep(350);
+  await page.clickSel('.play-key[data-toy="48"]');
+  await ready(48);
+  await sleep(180);
+  // Record one sweep. If playback only bounced the puppets in place, the
+  // left actor could never cross the middle of the proscenium.
+  await touch('touchStart',[113,409]);
+  for(let i=1;i<=12;i++) {
+    await touch('touchMove',[113+i*12,409-i*5]);
+    await sleep(29);
+  }
+  await touch('touchEnd'); await sleep(400);
+  const actor='stage.current.pickables().find(m=>m.userData.pick==="player0").position.x';
+  assert.ok(await page.eval(actor+'<-1.8'));
+  await touch('touchStart',[195,470]); await touch('touchEnd');
+  await page.waitFor(actor+'>0',{every:24,timeout:4000,what:'the puppet to replay the sweep'});
   const keys = '.play-nav button,.play-head button,button[aria-label=Sound]';
   for (const [w,h,mobile] of [[1280,800,false],[390,844,true]]) {
     await page.setViewport(w,h,{mobile,scale:mobile?2:1});
     await sleep(170);
     await targets(keys);
     const stats=[];
-    for (let id=1;id<=40;id++) {
+    for (let id=1;id<=48;id++) {
       await page.clickSel('.play-next');
       await ready(id);
       await sleep(130);
@@ -111,7 +145,7 @@ try {
       assert.deepEqual(errors.slice(0,3),[], 'toy '+id+' '+JSON.stringify(errors.slice(0,3)));
     }
     stats.sort((a,b)=>a-b);
-    console.log(w+'×'+h+' · 40 scenes · '+stats.length+' intervals · median '+stats[stats.length>>1].toFixed(1)+'ms · p95 '+stats[Math.floor(.95*stats.length)].toFixed(1)+'ms');
+    console.log(w+'×'+h+' · 48 scenes · '+stats.length+' intervals · median '+stats[stats.length>>1].toFixed(1)+'ms · p95 '+stats[Math.floor(.95*stats.length)].toFixed(1)+'ms');
   }
   await page.emulateMedia({'prefers-reduced-motion':'reduce'});
   for(const [w,h] of [[320,568],[568,320],[844,390]]) {
@@ -127,7 +161,7 @@ try {
   // Cold-starts and quick switches matter as much as settled frames. Run each
   // room with the motion preference set before mounting and change again rapidly.
   const saved = await page.eval('localStorage.getItem("pippop.music.pegs")');
-  await page.eval(`for (let id=1;id<=40;id++) {
+  await page.eval(`for (let id=1;id<=48;id++) {
     document.querySelector('.play-next').click();
     while (document.querySelector('.play-surface[aria-busy]')) await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
@@ -135,12 +169,12 @@ try {
     if (id!==30) document.querySelector('.play-surface').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   } return true;`,{timeout:30000});
   assert.equal(await page.eval('localStorage.getItem("pippop.music.pegs")'),saved);
-  await page.eval('for (let n=0;n<40;n++) document.querySelector(".play-next").click(); return true;');
-  await ready(40);
+  await page.eval('for (let n=0;n<48;n++) document.querySelector(".play-next").click(); return true;');
+  await ready(48);
   assert.ok(await page.eval('!document.body.classList.contains("land-ducks") && !document.querySelector(".play-drawer:not([hidden])")'));
   assert.deepEqual(page.errors(allowed).slice(0,3),[]);
   await page.key('ArrowRight'); await ready(1);
-  await page.key('ArrowLeft'); await ready(40);
+  await page.key('ArrowLeft'); await ready(48);
   await page.clickSel('.play-head button');
   await page.waitFor('!!document.querySelector(".start-btn")');
   assert.deepEqual(server.outside,[]);

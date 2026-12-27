@@ -43,7 +43,7 @@ Omit `--card-only` to regenerate the app icons too. For browser checks, `pnpm sm
 
 ## Playroom
 
-The red triangle opens the playroom at `#/play/4`. The pictures in the middle open five trays of eight toys. Arrows cycle through every toy. The die always finds a different one. Home returns a guest to the welcome screen and a player to their mat. Each toy has a direct link at `#/play/1` through `#/play/40`. Changing toys replaces the link so a single Back returns to the previous room.
+The red triangle opens the playroom at `#/play/4`. The pictures in the middle open six trays of eight toys. Arrows cycle through every toy. The die always finds a different one. Home returns a guest to the welcome screen and a player to their mat. Each toy has a direct link at `#/play/1` through `#/play/48`. Changing toys replaces the link so a single Back returns to the previous room.
 
 | Tray | Left to right, top row then bottom row |
 |---|---|
@@ -52,24 +52,27 @@ The red triangle opens the playroom at `#/play/4`. The pictures in the middle op
 | Gift · 17–24 | Red button, nesting gifts, hidden workshop, duck world, garden visitors, hat stack, bottomless chest, cheese moon |
 | Music · 25–32 | Toy orchestra, singing rings, copy my rhythm, walking piano, mixed-up voices, peg music box, bath plug, snow globe |
 | Train · 33–40 | Bedtime, jelly mat, train, parade, mobile, travelling Duck, Bonk machine, chain reaction |
+| Make · 41–48 | Village blocks, marble run, gears, ice cream cart, funny faces, threading beads, watering can, puppet theatre |
 
 Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. On a keyboard, focus the play surface and use Enter or Space for the demonstrated tap or pull. Left and right change toys. With the drawer open, swipe across the pictures or use the arrows to turn a whole tray. Escape closes the drawer or goes home. The same sound control works in every room. Reduced motion follows the system preference.
 
-Playroom gestures never spend, sign or send a move. The last four toys listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. Bear's pats and spins and the peg pattern stay in this browser. The rhythm game listens to taps only. No microphone or motion sensors are needed.
+Playroom gestures never spend, sign or send a move. Toys 37–40 listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. Bear's pats and spins, the peg pattern and the block village stay in this browser. The rhythm game listens to taps only. No microphone or motion sensors are needed.
+
+In Show, drag one or more puppets. The red triangle plays back their latest movements. Tap the curtains or the gold star to change casts. The movements last until you leave. Guests can press Play on a shelf card to put that toy centre stage at `#/play/show-1` through `#/play/show-22`. Back returns to its card.
 
 Run `pnpm smoke:sky` to test the hanging pets against an offline roster in Chrome. It covers touch, swiping, both viewing distances, pet cards, Find and Dice, and checks that browsing sends no POST requests.
 
-Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 40 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
+Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 48 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
 
 `pnpm soak:play` loops through the toys in a single guest session, measuring GPU resources, event listeners and frame times. Set `PLAY_ROUNDS` for the number of circuits and `PLAY_DWELL` for milliseconds per toy.
 
-The tray pictures are rendered from the game models. Run `LAB_GPU=1 pnpm play:icons --proof` to inspect the contact sheet in `.smoke/play-icons.png`. Omit `--proof` to refresh the WebP files in `public/play`.
+The tray pictures are rendered from the game models. Run `LAB_GPU=1 pnpm play:icons --proof` to inspect the contact sheet in `.smoke/play-icons.png`. Omit `--proof` to refresh the WebP files in `public/play`. Add `--shelf` to render the 22 toy portraits together for the shelf and picture book.
 
 ## Rooms
 
 | Symbol | Room | What it does on the chain |
 |---|---|---|
-| play triangle | **Play** `#/play/<number>` | 40 toys with no setup or signed actions |
+| play triangle | **Play** `#/play/<number>` | 48 toys with no setup or signed actions |
 | gift | **Hi** `#/hi` | makes a key in this browser, rolls a name, joins a club and finds a mat (`MsgPlanetExplore`) |
 | mat | **Mat** `#/` · `#/mat/<pet>` | your planet: tap a toy for Wake / Nap / Hide / Peek / Hug / Free / Feed / Toss, the Bear's Hop, Find a new mat |
 | blocks | **Toys** `#/toys/<type>` | spin and inspect every toy, then Make (`MsgStructBuildInitiate`) |

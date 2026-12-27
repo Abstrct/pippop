@@ -37,7 +37,7 @@
   animation:pop .29s ease-out;
 }
 .play-pages {display:flex; justify-content:space-around; align-items:center; gap:1%; margin-bottom:4%;}
-.play-pages .play-round { --size:clamp(46px,min(14vw,12dvh),74px); }
+.play-pages .play-round { --size:clamp(42px,min(12vw,11dvh),74px); }
 .play-pages .ic {width:80%; height:auto;}
 .play-pages [aria-pressed=true] { background-color:#ffcf1b; --lip:#f08913; }
 .play-pages [aria-pressed=true]::before { content:''; position:absolute; inset:-7px; border-radius:50%; border:3px solid #ffae18; }
@@ -67,8 +67,8 @@
   .play-nav { bottom:max(28px,env(safe-area-inset-bottom)); }
 }
 @media (orientation:portrait) and (min-height:680px) and (max-width:640px) {
-  .play-tray { width:min(91vw,44dvh); padding:14px; }
-  .play-pages .play-round { --size:clamp(43px,11.5vw,6dvh); }
+  .play-tray { width:min(95vw,47dvh); padding:14px; }
+  .play-pages .play-round { --size:clamp(42px,11.5vw,6dvh); }
   .play-keys {grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:14px; gap:14px;}
   .play-key {height:min(12dvh,27vw); aspect-ratio:auto; border-radius:22% / 30%;}
   .play-key .play-art {position:absolute; width:auto; height:94%;}
@@ -82,7 +82,7 @@
   .play-choose .play-art {display:none;}
   .play-grid {width:68%;}
   .play-dice {order:-1;}
-  .play-tray {width:min(65vw,105dvh); padding:12px;}
+  .play-tray {width:max(300px,min(65vw,105dvh)); padding:12px;}
   .play-round.play-choose[aria-expanded=true]::after,.play-round.play-choose[aria-expanded=true]::before {width:54%;}
   .play-keys {gap:14px;}
   .play-pages {margin-bottom:14px;}

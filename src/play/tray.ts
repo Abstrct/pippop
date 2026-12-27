@@ -19,7 +19,7 @@ export function picture(n: number) {
 
 export function tray(select: (id: number) => void, dismiss: () => void) {
   let current = 0, shelf = 0;
-  const tabs = ['Bear','Touch','Surprises','Sounds','Worlds'];
+  const tabs = ['Bear','Touch','Surprises','Sounds','Worlds','Make'];
   const pages = h('div',{class:'play-pages'});
   const keys = h('div',{class:'play-keys'});
   const drawer = h('div',{class:'play-drawer live',hidden:true,role:'group','aria-label':'All toys'},

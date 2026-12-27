@@ -54,7 +54,7 @@ export function play(ctx: Ctx): Screen {
     view.fitHeight = wide ? 10.93 : 9.98;
     // Stationary scenes can use more of the narrow dimension. Leave a gutter
     // for characters arriving from the sides and for the widest instruments.
-    view.fitWidth = [1,2,3,4,5,6,7,8,9,14,16,17,18,19,22,23,24,26,27,31,32,33].includes(id) ? 9.78 : 10.42;
+    view.fitWidth = [1,2,3,4,5,6,7,8,9,14,16,17,18,19,22,23,24,26,27,31,32,33,41,42,43,44,45,46,47,48].includes(id) ? 9.78 : 10.42;
     world.frameInset(wide ? 4 : head.getBoundingClientRect().bottom + 6, wide ? 4 : innerHeight-nav.getBoundingClientRect().top + 11);
     wake(); delay = 2.5;
   }
@@ -98,12 +98,12 @@ export function play(ctx: Ctx): Screen {
     demo = showGesture(el,a,b);
     if (reducedMotion()) delay = 7;
   }
-  async function select(num:number) {
+  async function select(num:number,lead?:number) {
     const ticket = ++version;
     cancel(); close();
     if (id) audio.chime('tap');
     id = num;
-    history.replaceState(null,'','#/play/'+num);
+    history.replaceState(null,'','#/play/'+(lead?'show-'+lead:num));
     el.dataset.toy = String(num);
     surface.setAttribute('aria-label',toys[num-1][0]);
     surface.setAttribute('aria-busy','true');
@@ -133,7 +133,8 @@ export function play(ctx: Ctx): Screen {
         dispose() { activity?.dispose?.(); sounds.dispose(); },
       },{instant:true});
       activity = active = make({
-        root,drum,id:num,gone:()=>version!==ticket,
+        root,drum,id:num,lead,gone:()=>version!==ticket,
+        paused:()=>!world.ok || document.hidden || !drawer.hidden,
         sky: color => { if (ticket === version) world.scene.background = color == null ? normal : tint.setHex(color); },
         sound: sounds.sound,
       });
@@ -162,7 +163,7 @@ export function play(ctx: Ctx): Screen {
     active?.down?.(p);
   }
   surface.onpointerdown = e => {
-    if (!active || e.button!==0 || fingers.size >= 10) return;
+    if (!active || !world.ok || e.button!==0 || fingers.size >= 10) return;
     surface.setPointerCapture(e.pointerId);
     stopKey();
     feedback.begin(e.pointerId,e.clientX,e.clientY);
@@ -247,12 +248,16 @@ export function play(ctx: Ctx): Screen {
   document.addEventListener('visibilitychange',visibility);
   window.addEventListener('keydown',key);
   window.addEventListener('blur',cancel);
+  window.addEventListener('webglcontextlost',cancel,true);
   const n = Number(ctx.param);
-  void select(Number.isInteger(n) && n>=1 && n<=toys.length ? n : 4);
+  const show = /^show-([1-9]|1[0-9]|2[0-2])$/.exec(ctx.param ?? '');
+  if (show) void select(48,+show[1]);
+  else void select(Number.isInteger(n) && n>=1 && n<=toys.length ? n : 4);
   return {el,title:'Play',leave() {
     version++; cancel(); observer.disconnect();
     document.removeEventListener('visibilitychange',visibility);
     window.removeEventListener('keydown',key); window.removeEventListener('blur',cancel);
+    window.removeEventListener('webglcontextlost',cancel,true);
     world.use(null,{instant:true}); world.scene.background=normal; world.frameInset(0,0);
   }};
 }

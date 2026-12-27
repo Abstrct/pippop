@@ -19,9 +19,9 @@ try {
   await p.send('Network.enable');
   await p.send('Network.setBlockedURLs',{urls:['https://*']});
   await p.setViewport(390,844,{mobile:true,scale:2});
-  await p.goto(server.origin+site.BASE+'#/play/40');
+  await p.goto(server.origin+site.BASE+'#/play/48');
   const ready = id => p.waitFor('!document.getElementById("boot") && !!document.querySelector(".play-surface:not([aria-busy])") && document.querySelector(".play-room")?.dataset.toy==="'+id+'"',{timeout:9000,every:45});
-  await ready(40);
+  await ready(48);
   await p.eval(`const entry = await import(document.querySelector('script[type=module][src]').src);
     window.game=Object.values(entry).find(x=>x?.toScreen && x?.renderer);
     window.frames=[];
@@ -42,7 +42,7 @@ try {
     const x=w*.5,y=h*.5;
     await p.setViewport(w,h,{mobile:true,scale:2});
     await p.emulateMedia({'prefers-reduced-motion':n%3===2?'reduce':'no-preference'});
-    for (let id=1;id<=40;id++) {
+    for (let id=1;id<=48;id++) {
       const begin=Date.now();
       await p.clickSel('.play-next');
       await ready(id);

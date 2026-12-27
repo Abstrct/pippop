@@ -1,0 +1,246 @@
+/* A child moves one or several rod puppets, then presses the big triangle
+ * to put on the show. Each actor remembers one short path in this room.
+ * No audio capture, permissions, storage or network are involved. */
+import * as T from 'three';
+import { audio } from '../core/audio';
+import { confetti, ease, geo, part, plastic, reducedMotion } from '../world/kit';
+import { makeToy, type ToyCtl } from '../world/toys';
+import { clamp, group, handle, mark, mix, shade } from './land-kit';
+import { theatre } from './theatre';
+import type { Activity, PlayContext, Point, Touch } from './types';
+
+const troupes=[
+  [11,1,18], [13,12,11], [9,8,14], [7,5,6],
+  [4,2,22], [17,18,20], [10,16,19], [3,21,15],
+];
+const {sin,cos,PI}=Math;
+const seat=(i:number)=>(i-1)*2.07;
+const rest=1.424;
+const spot=(i:number)=>({x:seat(i),y:rest});
+
+interface Pose extends Point { time:number }
+interface Take {
+  id:number;
+  start:Point;
+  moves:Pose[];
+}
+interface Player {
+  i:number;
+  stage:T.Group;
+  rod:T.Mesh;
+  shadow:T.Mesh;
+  toy:ToyCtl;
+  height:number;
+  take?:Take;
+  routine:Pose[];
+  bounce:number;
+  elapsed:number;
+  duration:number;
+}
+function pose(p:Player,t:number) {
+  const moves=p.routine;
+  if(!moves.length) {
+    const phase=PI*2*t;
+    return {x:seat(p.i)+.31*sin(phase),y:rest+.675*Math.abs(sin(phase))};
+  }
+  const step=t*moves.at(-1)!.time;
+  const index=moves.findIndex(a=>a.time>=step);
+  if(index<1)return moves[0];
+  const a=moves[index-1],b=moves[index];
+  const k=clamp((step-a.time)/Math.max(.001,b.time-a.time),0,1);
+  return {x:mix(a.x,b.x,k),y:mix(a.y,b.y,k)};
+}
+
+export function make(ctx:PlayContext):Activity {
+  const {root}=ctx;
+  const stage=theatre(root);
+  const rack=new Map<number,ToyCtl>();
+  function puppet(type:number,parent:T.Group) {
+    let toy=rack.get(type);
+    if(!toy) {
+      toy=makeToy(type);
+      rack.set(type,toy);
+    }
+    parent.add(toy.root);
+    toy.root.visible=true;
+    const cap=[5,6,7,9,12,19].includes(type)?1.172:type===1?1.55:1.396;
+    const scale=Math.min(cap,2.08/toy.height);
+    toy.root.scale.setScalar(scale);
+    return toy;
+  }
+  let set=Math.max(0,troupes.findIndex(group=>group.includes(ctx.lead??0)));
+  const first=troupes[set].slice();
+  if(ctx.lead) {
+    const slot=first.indexOf(ctx.lead);
+    if(slot!==-1) [first[slot],first[1]]=[first[1],first[slot]];
+    stage.paint(set%4);
+  }
+  const players:Player[]=first.map((type,i)=>{
+    const stand=group(root,seat(i),rest,i===1?.226:-.166,'player'+i);
+    const toy=puppet(type,stand);
+    const rod=part(geo.cyl(.061,.069,1,12),plastic(0xffc168),0,0,-.12);
+    rod.castShadow=false;
+    stand.add(rod);
+    const shadow=shade(root,.829,stand.position.x,1.169,stand.position.z);
+    handle(stand,0,.741,0,.88,.938,.668);
+    return {i,stage:stand,rod,shadow,toy,height:toy.root.scale.x*toy.height,routine:[],bounce:0,elapsed:0,duration:0};
+  });
+  let playing=0, change=0, flipped=false, turn=0, cue=0;
+  if(ctx.lead)players[1].bounce=1;
+  function call(actor:Player){
+    switch(actor.toy.typeId) {
+      case 1: ctx.sound('giggle');break;
+      case 8: ctx.sound('train');break;
+      case 11: ctx.sound('duck');break;
+      case 18: audio.chime('squeak');break;
+      default: ctx.sound('boing');
+    }
+  }
+  function start(actor:Player,delay:number) {
+    if(actor.take)return;
+    actor.elapsed=-delay;
+    actor.duration=clamp(actor.routine.at(-1)?.time??1.133,.776,3.62);
+    actor.bounce=1;
+  }
+  function perform() {
+    if(change)return;
+    players.forEach((actor,i)=>start(actor,i*.16));
+    playing=Math.max(...players.map((actor,i)=>actor.duration+i*.16))+.227;
+    cue=0; turn++; audio.chime('make');
+  }
+  function cast() {
+    set=(set+1)%troupes.length;
+    stage.paint(set%4);
+    players.forEach(a=>{
+      a.toy.root.visible=false;
+      a.toy=puppet(troupes[set][a.i],a.stage);
+      a.height=a.toy.root.scale.x*a.toy.height;
+      a.bounce=1;
+    });
+    flipped=true;
+  }
+  function changeCast() {
+    if(change || players.some(a=>a.take))return;
+    change=1;playing=cue=0;flipped=false;
+    players.forEach(a=>a.duration=0);
+    audio.chime('whoosh');
+  }
+  function down(p:Touch) {
+    if(change)return;
+    if(p.key==='curtain' || !p.key && Math.abs(p.x)>3.55) { changeCast();return; }
+    if(p.key==='play' || p.y<1.114) { perform();return; }
+    const i=p.key.startsWith('player')?Number(p.key.slice(-1)):clamp(Math.round(p.x/2.071)+1,0,2);
+    const actor=players[i];
+    if(!actor||actor.take)return;
+    const {x,y}=actor.stage.position;
+    actor.take={id:p.id,start:{x,y},moves:[{x,y,time:0}]};
+    actor.duration=0;
+    actor.bounce=1;
+    actor.toy.squash(.63);
+    call(actor);
+  }
+  function move(p:Touch) {
+    const a=players.find(a=>a.take?.id===p.id);
+    if(!a?.take)return;
+    const {start,moves}=a.take;
+    const x=clamp(start.x+p.dx,-2.435,2.435);
+    const y=clamp(start.y+p.dy,1.181,4.823-a.height);
+    a.stage.position.set(x,y,.413-.358*a.i);
+    const prev=moves.at(-1)!;
+    if(p.age-prev.time<.034 || Math.hypot(x-prev.x,y-prev.y)<.033)return;
+    // Thin older samples evenly rather than clipping the end of a long drag.
+    if(moves.length>=112) a.take.moves=moves.filter((_,i)=>!(i%2));
+    a.take.moves.push({x,y,time:p.age});
+  }
+  function up(p:Touch,cancelled:boolean) {
+    const a=players.find(a=>a.take?.id===p.id);
+    if(!a?.take)return;
+    if(!cancelled)move(p);
+    const moves=a.take.moves;
+    a.take=undefined;
+    if(cancelled)return;
+    if(moves.length>1 && (Math.hypot(p.dx,p.dy)>.28 || moves.length>6)){
+      // Come home after the child's last movement, ready to start again.
+      const tail=moves.at(-1)!;
+      moves.push({...spot(a.i),time:tail.time+.369});
+      a.routine=moves;
+      cue=1;
+      a.toy.squash(.48);
+      audio.chime('pop');
+    } else {
+      start(a,0);
+    }
+    turn++;
+  }
+  return {
+    down,move,up,
+    targets:()=>stage.targets.concat(players.map(a=>a.stage)),
+    tick(t,dt) {
+      const still=reducedMotion();
+      if(still)t=0;
+      const curtainSpeed=still?1:dt*.886;
+      if(change) {
+        change=Math.max(0,change-curtainSpeed);
+        if(change<=.5 && !flipped)cast();
+        if(!change) {audio.chime('pop');players.forEach(a=>a.bounce=1);}
+      }
+      const closed=ease.inOut(Math.min(1,Math.min(change,1-change)*2.33));
+      cue=Math.max(0,cue-dt*.759);
+      stage.tick(t,closed,playing,cue);
+      if(playing>0) {
+        playing=Math.max(0,playing-dt);
+        if(!playing) {
+          audio.chime('yay');
+          confetti(root,new T.Vector3(0,4.232,1.533),{n:23,stars:true,power:2.14});
+        }
+      }
+      for(const actor of players) {
+        const {i,stage:stand,toy,rod,shadow}=actor;
+        const v=stand.position;
+        actor.bounce=Math.max(0,actor.bounce-dt*2.21);
+        let tilt=0;
+        if(!actor.take){
+          let x=seat(i), y=rest;
+          if(actor.duration){
+            const prev=actor.elapsed;
+            actor.elapsed+=dt;
+            if(prev<=0 && actor.elapsed>0 && playing>0)call(actor);
+            const progress=clamp(actor.elapsed/actor.duration,0,1);
+            if(!still) {
+              const now=pose(actor,progress);
+              x=now.x;y=now.y;
+            } else if(progress>.2 && progress<.8) y=rest+.198;
+            if(progress>=1) actor.duration=0;
+          } else if(!still) {
+            y+=.054*sin(t*2.561+i)+.328*sin(PI*actor.bounce);
+          }
+          tilt=clamp((v.x-x)*.213,-.247,.247);
+          const k=still?1:1-Math.exp(-dt*22);
+          v.x+=k*(x-v.x);v.y+=k*(y-v.y);
+          v.z+=k*((i===1?.226:-.166)-v.z);
+        }
+        toy.tick(t,dt);
+        toy.root.rotation.set(0,-v.x*.153,still?0:tilt+.061*cos(t*2.221+i));
+        // The flying toys bob above their origins. Seat the stick inside
+        // each body rather than leaving a gap under a kite or saucer.
+        const reach=toy.typeId===6?.809:Math.min(.449,actor.height*.351);
+        rod.scale.y=v.y-.948+reach;
+        rod.position.y=reach-rod.scale.y/2;
+        shadow.position.set(v.x,1.169,v.z);
+        shadow.scale.setScalar(1.82/(1+Math.max(0,v.y-rest)*.48));
+        // Hide the cast behind the cloth during the hand-over.
+        stand.visible=closed<.982;
+        // Only the actor under a finger or performing a take is lit.
+        const light=!!actor.take || actor.duration>0 && actor.elapsed>=0;
+        stage.spot(i,v,light && !change);
+      }
+    },
+    hint() {
+      if(players.some(a=>a.routine.length) && turn%2===1) return [mark(stage.play)];
+      if(set===0 && turn>=3)return [mark(stage.top)];
+      const a=players[(turn+(ctx.lead?1:0))%3];
+      return [mark(a.stage,0,.7),{x:a.i===1?1.74:-seat(a.i)*.723,y:3.81,z:.344}];
+    },
+    dispose(){ for(const toy of rack.values())toy.dispose(); },
+  };
+}
