@@ -192,6 +192,20 @@ try {
   assert.deepEqual(page.errors(allowed).slice(0,3),[]);
   await page.key('ArrowRight'); await ready(1);
   await page.key('ArrowLeft'); await ready(48);
+  // After the complete pass above the die starts a new round. Rapid
+  // rolls must still visit each of the 47 other toys exactly once.
+  const rolls=await page.eval(`const picks=[];
+    for(let i=0;i<47;i++){
+      document.querySelector('.play-dice').click();
+      picks.push(Number(document.querySelector('.play-room').dataset.toy));
+    }
+    return picks;`);
+  assert.deepEqual([...rolls].sort((a,b)=>a-b),Array.from({length:47},(_,i)=>i+1));
+  await ready(rolls.at(-1));
+  await page.clickSel('.play-dice');
+  const again=await page.eval('Number(document.querySelector(".play-room").dataset.toy)');
+  assert.notEqual(again,rolls.at(-1));
+  await ready(again);
   await page.clickSel('.play-head button');
   await page.waitFor('!!document.querySelector(".start-btn")');
   assert.deepEqual(server.outside,[]);

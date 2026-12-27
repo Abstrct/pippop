@@ -28,7 +28,7 @@ export function play(ctx: Ctx): Screen {
   const choose = button('All toys','play-choose',() => drawer.hidden ? open() : close(),grid);
   const next = button('Next toy','play-next',() => drawer.hidden ? select(id%toys.length+1) : picker.turn(1), h('i',{class:'play-arrow'}));
   const prev = button('Previous toy','play-prev',() => drawer.hidden ? select(id===1 ? toys.length : id-1) : picker.turn(-1), h('i',{class:'play-arrow'}));
-  const surprise = button('Surprise','play-dice', () => select((id+Math.floor(Math.random()*(toys.length-1)))%toys.length+1),icon('dice',40));
+  const surprise = button('Surprise','play-dice',roll,icon('dice',40));
   const nav = h('nav',{class:'play-nav','aria-label':'Playroom'},prev,choose,next,surprise);
   const picker = tray(n => { void select(n); surface.focus({preventScroll:true}); },close);
   const {drawer} = picker;
@@ -123,8 +123,30 @@ export function play(ctx: Ctx): Screen {
     demo = showGesture(el,a,b);
     if (reducedMotion()) delay = 7;
   }
+  // The die explores the whole box. Count toys opened with the arrows
+  // and trays too. Nothing is stored when the child leaves the playroom.
+  const visited = new Set<number>();
+  function roll() {
+    if (visited.size===toys.length) {
+      visited.clear();
+      visited.add(id);
+    }
+    const choices=toys.map((_,i)=>i+1).filter(n=>!visited.has(n));
+    const die=surprise.firstElementChild;
+    if (die && !reducedMotion()) {
+      die.getAnimations().forEach(a=>a.cancel());
+      die.animate([
+        {transform:'rotate(16deg)'},
+        {transform:'translateY(-28%) rotate(168deg) scale(1.08)',offset:.45},
+        {transform:'translateY(6%) rotate(363deg) scale(1.04,.91)',offset:.8},
+        {transform:'rotate(376deg)'},
+      ],{duration:390,easing:'ease-out'});
+    }
+    void select(choices[Math.floor(Math.random()*choices.length)]);
+  }
   function showChoice(num:number,lead?:number) {
     id = num;
+    visited.add(num);
     link = '#/play/'+(lead?'show-'+lead:num);
     history.replaceState(null,'',link);
     el.dataset.toy = String(num);
