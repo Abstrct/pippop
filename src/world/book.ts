@@ -7,8 +7,13 @@ import { band, cast, joint, oval, sheet, tau, turned } from './craft';
 import { P, plastic, geo, part, reducedMotion, starGeo } from './kit';
 import { makeToy, type ToyCtl } from './toys';
 import { world, type Stage } from './world';
+import { storybook } from './story';
 
-export function carousel(tapped: (id: string) => void): Stage & { poke(id: string): void } {
+export function carousel(tapped: (id: string) => void): Stage & {
+  poke(id: string): void;
+  tell(i: number, point: (step: number) => void): void;
+  close(): void;
+} {
   const group = new THREE.Group();
   const toys: ToyCtl[] = [];
   const ids = Object.keys(TOYS).map(Number);
@@ -57,8 +62,16 @@ export function carousel(tapped: (id: string) => void): Stage & { poke(id: strin
   });
   stage.castShadow = false;
   ride.add(stage);
-  group.add(part(starGeo(),plastic(P.sun,{glow:.2}),0,7.827,0,1.24));
+  const topper=part(starGeo(),plastic(P.sun,{glow:.2}),0,7.827,0,1.24);
+  group.add(topper);
   const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
+  const view={ pos: new THREE.Vector3(0,6,19), look: new THREE.Vector3(0,3.47,0), fitWidth:13, fitHeight:10.94 };
+  let story: ReturnType<typeof storybook> | undefined;
+  function close() {
+    story?.close();
+    ride.visible=topper.visible=true;
+    view.fitHeight=10.94;
+  }
   const hits: THREE.Object3D[] = [];
   let held = false, paused = 0, turnBy = 0, chosen = -1, rotation = 0;
   const lifts = new Float32Array(ids.length);
@@ -102,6 +115,7 @@ export function carousel(tapped: (id: string) => void): Stage & { poke(id: strin
     t.root.traverse(o => { o.castShadow = false; });
   });
   function poke(id: string) {
+    close();
     const i = ids.indexOf(Number(id));
     if (i < 0) return;
     world.nudge(0);
@@ -113,8 +127,14 @@ export function carousel(tapped: (id: string) => void): Stage & { poke(id: strin
     toys[i].squash(.86);
   }
   return {
-    group, view: { pos: new THREE.Vector3(0, 6, 19), look: new THREE.Vector3(0, 3.47, 0), fitWidth: 13, fitHeight: 10.94 }, spin: true,
+    group, view, spin: true,
     tick(t, dt) {
+      if(story?.root.visible) {
+        if(group.rotation.y!==rotation)close();
+        else story.tick(t,dt);
+        if(story.root.visible)return;
+        close();
+      }
       const still = reducedMotion();
       glow(t);
       if (rotation !== group.rotation.y) {
@@ -151,20 +171,39 @@ export function carousel(tapped: (id: string) => void): Stage & { poke(id: strin
       });
     },
     poke,
-    pickables: () => hits,
+    tell(i,point) {
+      world.nudge(0);
+      held=false;
+      rotation=group.rotation.y;
+      story ??= storybook(group);
+      story.root.rotation.y=-rotation;
+      story.tell(i,point);
+      if (!story.root.visible) { close(); return; }
+      world.resetZoom();
+      // The folded set has no tall finial. Use that headroom on small phones.
+      view.fitHeight=8.93;
+      ride.visible=topper.visible=false;
+    },
+    close,
+    pickables: () => story?.root.visible ? [] : hits,
     guide() {
-      if (chosen >= 0) return null;
+      if (chosen >= 0 || story?.root.visible) return null;
       const angle = Math.PI/2 + group.rotation.y + ride.rotation.y;
       const index = THREE.MathUtils.euclideanModulo(Math.round(angle*ids.length/tau),ids.length);
       return hits[index].getWorldPosition(new THREE.Vector3());
     },
     onHover: (id) => { held = !!id; },
     onPick(id) {
+      if(story?.root.visible){
+        story.next();
+        if (!story.root.visible) close();
+        return;
+      }
       if (!id) { world.nudge(.027); return; }
       poke(id);
       audio.chime('squeak');
       tapped(id);
     },
-    dispose() { toys.forEach((x) => x.dispose()); },
+    dispose() { story?.dispose(); toys.forEach((x) => x.dispose()); },
   };
 }

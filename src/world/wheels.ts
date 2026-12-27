@@ -222,6 +222,7 @@ export function digger(body: T.Group, eyes: T.Object3D[]) {
     pin(g,0,-.422,.081);
   }));
   const scoop = joint(fore,0,-.422,.081);
+  scoop.name = 'scoop';
   scoop.add(cast('scoop', g => {
     const path: [number,number][] = [[-.069,-.163],[.076,-.173],[.131,-.116],[.119,-.027],[.068,.034],[-.009,.036]];
     for (const s of sides) {

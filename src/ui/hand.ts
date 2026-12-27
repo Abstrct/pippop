@@ -78,6 +78,10 @@ export function mountGuide() {
     // safe action from a button's size, colour or position in a group.
     if (document.querySelector('.veil,#boot') || document.activeElement?.matches('input,textarea,select')) return null;
     const p = empire.commander;
+    if (room==='book' && !document.querySelector('.book-page .flow.explored')) {
+      const story=first('.book-page .flow');
+      if (story) return story;
+    }
     if (world.ok && (room === 'bonk' || room === 'book' || room === 'fridge')) {
       const toy = world.current?.guide?.();
       const spot = toy && onScreen(world.toScreen(toy));

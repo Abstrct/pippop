@@ -47,6 +47,15 @@
   padding: 4px; min-height: clamp(48px, calc(33.333cqh - 8px), 110px);
 }
 .flow .pair { display: inline-flex; align-items: center; }
+.book-page .flow.telling { background:#fff8d9; box-shadow:0 4px #ffbd33, inset 0 0 0 3px #ffcc25; }
+.flow .playing {
+  background:#ffd342; border-radius:40%;
+  box-shadow:0 0 0 4px #ffd342, 0 3px 0 4px #eba031;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .flow .playing {animation:book-hop .46s ease-out;}
+  @keyframes book-hop { 40% {transform:translateY(-12%) scale(1.11);} }
+}
 .flow .ic { width: var(--size); height: var(--size); --size: min(11cqw, 67px, var(--limit, 67px)); }
 .flow:not(:has(.pair)) { gap: min(3cqw, 18px); }
 .flow:not(:has(.pair)) .ic { --size: min(14cqw, 76px, var(--limit, 76px)); }
@@ -113,6 +122,7 @@
   .book-page .wcard { border-radius: 18px; }
 }
 @media (max-height: 740px) and (orientation: portrait) {
+  .book { bottom:calc(max(14px,env(safe-area-inset-bottom)) + 83px); }
   .book-title { display: none; }
   .book-page { padding-block: 5px 9px; }
 }

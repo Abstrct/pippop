@@ -23,11 +23,21 @@ export function book(_ctx: Ctx): Screen {
   const w = (ic: string, word: string, ...eq: string[]) => h('button', { type: 'button', class: 'wcard', 'aria-label': word, onclick: (e: Event) => poke(e.currentTarget as HTMLElement, word) },
     icon(ic, 56), h('b', null, word), eq.length ? h('span', { class: 'eq' }, ...eq.map((e) => bit(e, 22))) : null);
   // a flow reads left to right; "a+b" is two symbols that go together (bonk the Bear, grab rocks)
-  const flow = (...xs: string[]) => h('button', { type: 'button', class: 'flow', 'aria-label': xs.filter((x) => x !== '>').join(' then ').replace(/\+/g, ' '),
+  const flow = (story:number,...xs: string[]) => h('button', { type: 'button', class: 'flow', 'aria-label': xs.filter((x) => x !== '>').join(' then ').replace(/\+/g, ' '),
     onclick: (e: Event) => {
+      // Outgoing buttons can still have focus during the page turn.
+      if(at!==0)return;
+      const row = e.currentTarget as HTMLElement;
+      row.classList.add('explored');
+      if(world.ok) {
+        stage.tell(story,n=>{
+          row.classList.toggle('telling',n>=0);
+          [...row.children].forEach((el,i)=>el.classList.toggle('playing',i===2*n));
+        });
+        return;
+      }
       audio.chime('pop');
       if (reducedMotion()) return;
-      const row = e.currentTarget as HTMLElement;
       Array.from(row.children).forEach((item, i) => {
         item.getAnimations().forEach(a => a.cancel());
         item.animate([{ transform: 'none' }, { transform: 'translateY(-4px) scale(1.2)' }, { transform: 'none' }], { duration: 340, delay: i * 125 });
@@ -45,9 +55,9 @@ export function book(_ctx: Ctx): Screen {
   /* the pages: one at a time, each behind its own coloured tab */
   const pages: { ic: string; word: string; color: string; body: () => Node[] }[] = [
     { ic: 'star', word: 'Play', color: '#FFE08A', body: () => [
-      flow('digger', '>', 'rock', '>', 'popper', '>', 'star'),
-      flow('star', '>', 'fridge', '>', 'juice', '>', 'make'),
-      flow('wagon', '>', 'roll', '>', 'bonk+bear', '>', 'grab+rock')] },
+      flow(0,'digger', '>', 'rock', '>', 'popper', '>', 'star'),
+      flow(1,'star', '>', 'fridge', '>', 'juice', '>', 'make'),
+      flow(2,'wagon', '>', 'roll', '>', 'bonk+bear', '>', 'grab+rock')] },
     { ic: 'kid', word: 'Things', color: '#9ED8F5', body: () => [grid(
       w('kid', 'Pet'), w('club', 'Club'), w('mat', 'Mat'), w('wagon', 'Wagon'), w('fridge', 'Fridge'), w('cup', 'Cup'), w('bear', 'Bear', 'heart', '×' + (typeOf(1)?.maxHealth ?? 6)), w('gift', 'Make'))] },
     { ic: 'rock', word: 'Stuff', color: '#FFC08A', body: () => [grid(
@@ -95,6 +105,7 @@ export function book(_ctx: Ctx): Screen {
   function turn(i: number, toy = '') {
     if (i === at) { page.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' }); return; }
     if (i < 0 || i >= pages.length) return;
+    stage.close();
     const dir = i > at ? 1 : -1;
     flip?.cancel();
     pendingToy = toy;
@@ -192,6 +203,14 @@ export function book(_ctx: Ctx): Screen {
     world.frame0(side ? (innerWidth - book.left) / 2 : 0);
     stage.view.fitWidth = side ? 12.8 * innerWidth / book.left : 13;
     world.frameInset(top + 4, innerHeight - (side ? dock : book.top) + 8);
+    // A sideways phone may fit a single row. Carry the story and its
+    // highlighted picture together through a change of orientation.
+    const row=page.querySelector('.flow.telling');
+    if (row) {
+      const r=row.getBoundingClientRect(), clip=page.getBoundingClientRect();
+      if (r.top < clip.top || r.bottom > clip.bottom)
+        row.scrollIntoView({ block:'nearest', behavior:'instant' });
+    }
     hint();
   }
   window.addEventListener('resize', frame);
