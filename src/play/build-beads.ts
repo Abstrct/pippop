@@ -149,13 +149,25 @@ export function make(ctx:PlayContext):Activity {
     node.add(mesh); node.visible=false; picks.push(node);
     const feet=at(node);
     for(const d of [-1,1])orb(feet,0xff9814,d*.193,-.493,.097,.148,.181,.141);
-    return {node,mesh,feet,from:v(0,0),i:0,age:0,returning:false,x:tip};
+    return {node,mesh,feet,from:v(0,0),i:0,age:0,returning:false,x:tip,finger:-1};
   });
   type Bead=typeof pieces[number];
   const line:Bead[]=[];
-  const held=new Map<number,{item:Bead;visited:Set<number>}>();
+  const held=new Map<number,{color:number;item?:Bead;visited:Set<number>}>();
   const flights=new Map<number,T.Vector2>();
-  let next=2,unfold=0,arrived=false,flying=0,flutter=0,clock=0,last=-1,wingbeat=0;
+  let next=2,unfold=0,arrived=false,flying=0,flutter=0,clock=0,last=-1,wingbeat=0,glint=0;
+  function paint(first:number,last:number,glow=0) {
+    for(const {heart,badge} of wings){
+      heart.material=plastic(colors[first],{glow});
+      badge.material=plastic(colors[last],{glow});
+    }
+  }
+  function tryColor(i:number) {
+    glint=.86;
+    paint(i,i,.24);
+    flutter=stock[i].pulse=1;
+    if(clock-last>.084){last=clock;audio.chime('tap');}
+  }
   function lift(i:number) {
     const p=pieces.find(a=>!a.node.visible)??pieces.find(a=>a.returning)!;
     p.mesh.geometry=stock[i].mesh.geometry;
@@ -178,48 +190,66 @@ export function make(ctx:PlayContext):Activity {
     p.returning=true; p.age=0;p.from.copy(p.node.position);
     p.feet.visible=false;
   }
-  function choose(i:number) {
-    if(line.length+held.size>=6)return;
-    const p=lift(i);
-    string(p);
-  }
   // An example of threading through the holes, leaving space for four more.
   for(const i of [0,1]){
     const p=lift(i);p.age=2;p.x=seat(i);line.push(p);
     stock[i].pulse=0;
   }
   function down(p:Touch) {
-    const onRack=p.key.startsWith('pick')||p.y<1.903;
-    const i=p.key.startsWith('pick')?+p.key.slice(-1):onRack?clamp(Math.round(p.x/1.319+2.5),0,5):next;
+    const picked=p.key.startsWith('pick');
+    const onRack=picked || (p.y<1.903 && (!arrived || (!p.key && p.y>0 && abs(p.x)<4.38)));
+    const i=picked?+p.key.slice(-1):onRack?clamp(Math.round(p.x/1.319+2.5),0,5):next;
     if(arrived) {
       if(!onRack) {
         flights.set(p.id,new T.Vector2(p.x,p.y));
         flutter=1; ctx.sound('giggle'); return;
       }
-      for(const item of line)putBack(item);
-      line.length=0; flights.clear(); arrived=false;
+      // Let the butterfly try on each colour. Only carrying a bead
+      // up to the butterfly and letting go starts another string.
+      tryColor(i);
+      if(held.size<6)held.set(p.id,{color:i,visited:new Set()});
+      return;
     }
     if(!onRack && p.key.startsWith('strung')){
-      const item=pieces[+p.key.slice(6)],index=line.indexOf(item);
-      if(index>=0){
-        line.splice(index,1);putBack(item);audio.chime('boop');return;
+      const item=pieces[+p.key.slice(6)];
+      if(line.includes(item)){
+        if(item.finger<0)item.finger=p.id;
+        flutter=.6;audio.chime('boop');return;
       }
     }
     if(line.length+held.size>=6)return;
-    if(!onRack){choose(i);return;}
+    if(!onRack)return string(lift(i));
+    audio.chime('tap');
     const item=lift(i);
     item.node.position.y+=.336;
-    held.set(p.id,{item,visited:new Set([i])});
-    audio.chime('tap');
+    held.set(p.id,{color:i,item,visited:new Set([i])});
+  }
+  function carry(item:Bead,p:Touch) {
+    item.node.position.set(clamp(p.x,-3.737,3.737),clamp(p.y+.381,1.047,5.23),1.365);
+    item.mesh.rotation.set(clamp(1.54-(p.y-1.18)*.547,0,1.54),0,0);
   }
   function move(p:Touch) {
     const fly=flights.get(p.id);
     if(fly){fly.set(p.x,p.y);return;}
+    const tug=pieces.find(a=>a.finger===p.id);
+    if(tug){
+      if(hypot(p.dx,p.dy)>.24)carry(tug,p);
+      return;
+    }
     const f=held.get(p.id);
     if(!f)return;
-    // A sweep through the tray works too. Thread each colour once per stroke.
     const i=clamp(Math.round(p.x/1.319+2.5),0,5);
-    if(p.y<1.719 && abs(p.dy)<.468 && !f.visited.has(i)){
+    if(!f.item) {
+      if(p.y<1.9 || p.dy<.42){
+        // A diagonal lift from an outside well passes over its neighbour.
+        // Change the selection only when brushing across the rack.
+        if(abs(p.dy)<.24 && f.color!==i){f.color=i;tryColor(i);}
+        return;
+      }
+      f.item=lift(f.color);
+    }
+    // A sweep through the tray works too. Thread each colour once per stroke.
+    if(!arrived && p.y<1.719 && abs(p.dy)<.468 && !f.visited.has(i)){
       // One fast swipe can cross several wells between touch events.
       const step=Math.sign(i-f.item.i);
       for(let j=f.item.i+step;j!==i+step && line.length+held.size<6;j+=step){
@@ -227,31 +257,45 @@ export function make(ctx:PlayContext):Activity {
         string(f.item); f.item=lift(j); f.visited.add(j);
       }
     }
-    f.item.node.position.set(clamp(p.x,-3.737,3.737),clamp(p.y+.381,1.047,5.23),1.365);
-    f.item.mesh.rotation.x=clamp(1.54-(p.y-1.18)*.547,0,1.54);
+    carry(f.item,p);
   }
   return s.finish({
     targets:()=>picks,down,move,
     up(p,cancelled){
-      flights.delete(p.id);
+      if(flights.delete(p.id))return;
+      const tug=pieces.find(a=>a.finger===p.id);
+      if(tug){
+        tug.finger=-1;
+        if(!cancelled && p.dy<-.78 && p.y<2.1){
+          line.splice(line.indexOf(tug),1);putBack(tug);
+        }
+        return;
+      }
       const f=held.get(p.id); if(!f)return;
       if(!cancelled)move(p);
       held.delete(p.id);
-      if(cancelled)putBack(f.item);
-      else string(f.item);
+      if(!f.item)return;
+      if(cancelled || (arrived && (p.dy<1.24 || p.y<2.55 || abs(p.x-flying)>3.8)))return putBack(f.item);
+      if(arrived) {
+        for(const item of line)putBack(item);
+        for(const hand of held.values())if(hand.item)putBack(hand.item);
+        line.length=0; held.clear(); flights.clear(); arrived=false; glint=0;
+      }
+      string(f.item);
     },
-    hint:()=>arrived?[mark(stock[next].node)]:[mark(stock[next].node),mark(needle)],
+    hint:()=>[mark(stock[next].node),mark(arrived?wings[0].wing:needle)],
     dispose(){wood.map?.dispose();},
     tick(t,dt){
       clock+=dt;
       const still=reducedMotion();
-      if(!arrived && line.length===6 && line.every(a=>a.age>.766)) {
+      if(!arrived && line.length===6 && line.every(a=>a.finger<0 && a.age>.766)) {
         // The colours at the head and tail turn into the four wing patches.
-        for(const {heart,badge} of wings){
-          heart.material=plastic(colors[line[0].i]);
-          badge.material=plastic(colors[line[5].i]);
-        }
+        paint(line[0].i,line[5].i);
         arrived=true; flutter=1; ctx.sound('giggle');audio.chime('whoosh');
+      }
+      if(glint>0) {
+        glint=max(0,glint-dt);
+        if(!glint)paint(line[0].i,line[5].i);
       }
       unfold=still?+arrived:clamp(unfold+(arrived?1.473:-3.486)*dt,0,1);
       flutter=max(0,flutter-dt*1.24);
@@ -294,7 +338,7 @@ export function make(ctx:PlayContext):Activity {
           p.mesh.rotation.set(u*1.358,0,-PI*(1-u)/2);
           p.node.scale.setScalar(max(.001,1-u**4));
           if(u===1){p.node.visible=p.returning=false;stock[p.i].pulse=1;}
-        }else if(i>=0){
+        }else if(i>=0 && p.finger<0){
           const u=min(1,p.age/.316),slide=clamp((p.age-.316)/.474,0,1);
           const to=seat(i);
           p.x=slide<1?mix(tip,to,ease.inOut(slide)):mix(p.x,to,still?1:1-Math.exp(-17*dt));

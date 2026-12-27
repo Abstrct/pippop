@@ -2,7 +2,7 @@
  * hole. The neighbours fall to close it, and roofs lift for another storey. */
 import * as T from 'three';
 import { audio } from '../core/audio';
-import { P, confetti, geo, part, plastic, reducedMotion, sharedGeometry, sharedMaterial } from '../world/kit';
+import { P, confetti, geo, heartGeo, part, plastic, reducedMotion, sharedGeometry, sharedMaterial } from '../world/kit';
 import { block, cast, joint, oval } from '../world/craft';
 import { blocks, carving, friend, pitch, roof, timber } from './block-shapes';
 import { clamp, group, shade } from './land-kit';
@@ -60,6 +60,8 @@ function bench(root:T.Group) {
 
 interface Brick {
   kind:number;
+  well:number;
+  grip:'free'|'pressed'|'lifted';
   node:T.Group;
   hit:T.Mesh;
   eyes?:T.Object3D;
@@ -71,8 +73,6 @@ interface Brick {
 interface Hold {
   piece:Brick;
   from:number;
-  index:number;
-  well:number;
   target:number;
 }
 // A finger that lands inside an open arch should still get the block.
@@ -86,6 +86,13 @@ function target(parent:T.Group) {
 export function make(ctx:PlayContext):Activity {
   const {root}=ctx;
   const rings=bench(root);
+  const hearts=rings.map(()=>{
+    const node=part(heartGeo(),plastic(P.cream));
+    node.add(part(heartGeo(),plastic(P.red),0,0,.105,.81));
+    node.visible=false;
+    root.add(node);
+    return {node,life:0};
+  });
   const all=new Map<string,Brick>();
   let seq=0, next=0, lastLand=-1, clock=0;
   const held=new Map<number,Hold>();
@@ -94,7 +101,8 @@ export function make(ctx:PlayContext):Activity {
     const node=carving(kind);
     node.userData.pick=id;
     root.add(node);
-    const piece={kind,node,hit:target(node),eyes:node.getObjectByName('eyes'),vy:0,jolt:0,fly:0,origin:new T.Vector3()};
+    const well=blocks.findIndex(ids=>ids.includes(kind));
+    const piece:Brick={kind,well,grip:'free',node,hit:target(node),eyes:node.getObjectByName('eyes'),vy:0,jolt:0,fly:0,origin:new T.Vector3()};
     all.set(id,piece);
     return piece;
   }
@@ -120,37 +128,49 @@ export function make(ctx:PlayContext):Activity {
     return {slot,pieces,hit:target(slot),at:0,press:0};
   });
   function save() {
-    if(held.size) return;
     try { localStorage.setItem(key,JSON.stringify(piles.map(pile=>pile.map(b=>b.kind)))); } catch { /* keep playing */ }
   }
+  function show(i:number,at:number) {
+    const well=wells[i];
+    well.pieces[well.at].visible=false;
+    well.at=at;
+    well.pieces[at].visible=true;
+  }
   function retire(piece:Brick) {
+    // A returned block is the next one available in its well.
+    show(piece.well,blocks[piece.well].indexOf(piece.kind));
     if(reducedMotion()) { remove(piece); return; }
     piece.origin.copy(piece.node.position);
     piece.fly=1;
   }
-  function place(piece:Brick, i:number, restore?:number) {
+  function pat(piece:Brick,i:number) {
+    piece.jolt=1;
+    // Repeated pats should never push an airborne tower out of reach.
+    if(piece.node.position.y<=y(piles[i].indexOf(piece))+.01)piece.vy=3.8;
+    hearts[i].life=1;
+    if(friend(piece.kind))ctx.sound(piece.kind===4?'duck':'giggle');
+    else audio.chime('boop');
+  }
+  function replacement(i:number,kind:number) {
     const pile=piles[i];
     const cap=pile.at(-1);
-    // Towers keep their roofs. Exchange a roof in place, or slip a new
-    // room beneath it. Even a full tower can always accept another block.
-    if (cap && roof(piece.kind) && roof(cap.kind)) retire(pile.pop()!);
-    if (pile.length>=rows) retire(pile.shift()!);
+    if (cap && roof(kind) && roof(cap.kind)) return cap;
+    if (pile.length>=rows) return pile[0];
+  }
+  function place(piece:Brick, i:number) {
+    const pile=piles[i];
+    // A new room slips beneath the roof.
     let index=pile.length;
-    if (!roof(piece.kind)) {
-      if (pile.length && roof(pile[pile.length-1].kind)) index--;
-      if (restore!=null) index=Math.min(restore,index);
-    }
+    if (index && roof(pile[index-1].kind)) index--;
     pile.splice(index,0,piece);
     piece.vy=0;
     piece.node.scale.setScalar(1);
     piece.jolt=1;
-    if (restore==null) {
-      piece.node.position.y=Math.max(piece.node.position.y,y(index)+.39);
-      if (pile.length===rows && !reducedMotion()) {
-        confetti(root,new T.Vector3(x(i),y(index)+.75,back),{n:11,power:2.1,stars:true});
-      }
-      ctx.sound(friend(piece.kind)?piece.kind===4?'duck':'giggle':'pop');
+    piece.node.position.y=Math.max(piece.node.position.y,y(index)+.39);
+    if (pile.length===rows && !reducedMotion()) {
+      confetti(root,new T.Vector3(x(i),y(index)+.75,back),{n:11,power:2.1,stars:true});
     }
+    ctx.sound(friend(piece.kind)?piece.kind===4?'duck':'giggle':'pop');
   }
   function fromWell(i:number) {
     const well=wells[i];
@@ -159,40 +179,31 @@ export function make(ctx:PlayContext):Activity {
     well.press=1;
     return b;
   }
-  function turn(i:number) {
-    const well=wells[i];
-    well.pieces[well.at].visible=false;
-    well.at=(well.at+1)%well.pieces.length;
-    well.pieces[well.at].visible=true;
-  }
-  function nearest(i:number) {
+  function nearest(i:number,kind?:number) {
+    const score=(j:number)=>kind!=null && replacement(j,kind)?Infinity:piles[j].length*2+Math.abs(j-i)*.6;
     let best=i;
-    for(let j=0;j<columns;j++)
-      if (piles[j].length*2+Math.abs(j-i)*.6 < piles[best].length*2+Math.abs(best-i)*.6) best=j;
+    for(let j=0;j<columns;j++) if(score(j)<score(best))best=j;
     return best;
   }
+  const drag=(p:Touch)=>Math.hypot(p.dx,p.dy)>.42;
+  const toTray=(p:Touch)=>p.dy<-.71 && p.y<1 && Math.abs(p.x)<4.5;
   function down(p:Touch) {
     const b=all.get(p.key);
-    const w=p.key.startsWith('well')?Number(p.key.slice(4)):-1;
-    let from=-1, index=-1, well=w, piece:Brick;
-    if(b && !b.fly) {
-      from=piles.findIndex(col=>col.includes(b));
-      if(from===-1)return;
-      index=piles[from].indexOf(b);
-      piece=piles[from].splice(index,1)[0];
-      // Count the gaps left by earlier fingers in this tower. Until a
-      // drop is confirmed each lifted brick still owns its old slot.
-      if(held.size) {
-        const gaps=[...held.values()].filter(h=>h.from===from).sort((a,b)=>a.index-b.index);
-        for(const gap of gaps) if(gap.index<=index) index++;
-      }
-    } else {
-      if(well===-1) well=next++%4;
-      piece=fromWell(well);
+    if(b) {
+      // Keep the committed order until drop. Only a moving hand opens
+      // a gap, so any number of fingers can pat one tower or let go.
+      const from=piles.findIndex(col=>col.includes(b));
+      if(from===-1 || b.grip!=='free')return;
+      held.set(p.id,{piece:b,from,target:from});
+      b.grip='pressed';
+      b.jolt=1;
+      return;
     }
-    const target=w!==-1 ? nearest(lane(p.x)) : lane(p.x);
-    held.set(p.id,{piece,from,index,well,target});
-    piece.vy=0;
+    const tray=p.key.startsWith('well');
+    const piece=fromWell(tray?Number(p.key.slice(4)):next++%4);
+    const target=tray?nearest(lane(p.x),piece.kind):lane(p.x);
+    held.set(p.id,{piece,from:-1,target});
+    piece.grip='lifted';
     piece.node.position.z=1.023;
     piece.node.rotation.z=reducedMotion()?0:.109;
     audio.chime('grab');
@@ -200,43 +211,62 @@ export function make(ctx:PlayContext):Activity {
   function move(p:Touch) {
     const hand=held.get(p.id);
     if(!hand)return;
+    if(hand.piece.grip==='pressed') {
+      if(!drag(p))return;
+      hand.piece.grip='lifted';
+      hand.piece.vy=0;
+      audio.chime('grab');
+    }
     const n=hand.piece.node;
     const still=reducedMotion();
     const horiz=clamp(p.x*.934,-3.7,3.7);
     n.rotation.z=still?0:clamp((n.position.x-horiz)*.196,-.34,.34);
     n.position.set(horiz,clamp(p.y+.566,1.04,6.02),1.2);
-    if(Math.hypot(p.dx,p.dy)>.258) hand.target=lane(horiz);
+    if(drag(p))hand.target=hand.from>=0 && toTray(p)?-1:lane(horiz);
   }
   function up(p:Touch,cancelled:boolean) {
     const hand=held.get(p.id);
     if(!hand)return;
-    const {piece,from,index,well,target}=hand;
+    const {piece,from}=hand;
     held.delete(p.id);
+    piece.grip='free';
     if(cancelled) {
-      if(from>=0) {
-        let slot=index;
-        for(const h of held.values()) if(h.from===from && h.index<index) slot--;
-        place(piece,from,slot);
-      } else remove(piece);
+      if(from<0)remove(piece);
+      return;
+    }
+    const moved=drag(p);
+    if(from>=0 && !moved)return pat(piece,from);
+    const returning=from>=0 && toTray(p);
+    let i=moved?lane(p.x*.934):hand.target;
+    // Another tap may have filled this spot. Never evict a brick on
+    // a tap, or exchange a brick that another hand is still holding.
+    if(!moved && replacement(i,piece.kind))i=nearest(i,piece.kind);
+    const swap=returning || i===from?undefined:replacement(i,piece.kind);
+    if(swap && (!moved || swap.grip!=='free')) {
+      if(from<0)remove(piece);
+      if(swap.grip==='free')pat(swap,i);
+      return;
+    }
+    if(from>=0)piles[from].splice(piles[from].indexOf(piece),1);
+    else show(piece.well,(wells[piece.well].at+1)%blocks[piece.well].length);
+    if(returning){
+      retire(piece);
+      audio.chime('whoosh');
     } else {
-      if(from>=0) for(const h of held.values()) if(h.from===from && h.index>index) h.index--;
-      const drag=Math.hypot(p.dx,p.dy)>.267;
-      if(from>=0 && (!drag || p.y<.486 || p.dy<-1.47 && p.y<1.05)){
-        retire(piece);
-        audio.chime('whoosh');
-      } else {
-        if(well!==-1)turn(well);
-        place(piece,drag?lane(p.x*.934):target);
+      if(swap) {
+        piles[i].splice(piles[i].indexOf(swap),1);
+        retire(swap);
       }
+      place(piece,i);
     }
     save();
   }
   return {
     down,move,up,
-    targets:()=>[...wells.map(w=>w.hit),...piles.flat().map(b=>b.hit)],
+    targets:()=>[...wells.map(w=>w.hit),...piles.flat().filter(b=>b.grip==='free').map(b=>b.hit)],
     hint:()=>{
       const i=nearest(2),pile=piles[i];
-      if (pile.length===rows) return [pile[1].node.position.clone()];
+      if (pile.length===rows) return [pile[1].node.position.clone(),wells[pile[1].well].slot.position.clone()];
       const j=!pile.length?0:friend(pile.at(-1)!.kind)?2:pile.length>1?3:1;
       return [wells[j].slot.position.clone(),new T.Vector3(x(i),y(pile.length),back)];
     },
@@ -250,9 +280,13 @@ export function make(ctx:PlayContext):Activity {
       }
       for(const ring of rings)ring.visible=false;
       for(const hand of held.values()){
+        if(hand.piece.grip!=='lifted')continue;
+        if(hand.target<0){wells[hand.piece.well].press=1;continue;}
         const ring=rings[hand.target];
+        let height=0;
+        for(const piece of piles[hand.target])if(piece.grip!=='lifted')height++;
         ring.visible=true;
-        ring.position.y=base+Math.min(rows-1,piles[hand.target].length)*pitch+.086;
+        ring.position.y=base+Math.min(rows-1,height)*pitch+.086;
         ring.scale.setScalar(still?1:1+.108*Math.sin(t*9));
       }
       for(let i=0;i<columns;i++){
@@ -260,6 +294,7 @@ export function make(ctx:PlayContext):Activity {
         let floor=base;
         for(let j=0;j<pile.length;j++){
           const b=pile[j],n=b.node,v=n.position;
+          if(b.grip==='lifted')continue;
           const target=floor+pitch/2;
           const follow=still?1:1-Math.exp(-dt*17);
           v.x+=(x(i)-v.x)*follow;
@@ -284,13 +319,25 @@ export function make(ctx:PlayContext):Activity {
           if(b.eyes)b.eyes.scale.y=still?1:Math.min(1,.103+Math.abs((t+i*.839+j*.67)%4.18-.11)*12);
           floor=v.y+pitch/2;
         }
+        const heart=hearts[i];
+        heart.life=Math.max(0,heart.life-1.5*dt);
+        heart.node.visible=heart.life>0;
+        if(heart.node.visible) {
+          const u=still?.5:1-heart.life;
+          // The tallest towers reach the top of a short landscape screen.
+          if(pile.length===rows)heart.node.position.set(x(i)+(i>2?-.4:.4),y(rows-1)+.14+.32*u,.604);
+          else heart.node.position.set(x(i),floor+.231+.813*u,back);
+          heart.node.scale.setScalar(.57*Math.sin(u*Math.PI)**.5);
+          heart.node.rotation.z=.213*Math.sin(2*u*Math.PI);
+        }
       }
       for(const b of all.values())if(b.fly>0){
         b.fly=Math.max(0,b.fly-2.26*dt);
-        if(!b.fly || still) { remove(b);continue; }
+        if(!b.fly || still) { wells[b.well].press=1;remove(b);continue; }
         const u=1-b.fly, v=b.node.position;
-        v.set(b.origin.x*(1-.179*u),b.origin.y*b.fly+1.3*Math.sin(u*Math.PI),b.origin.z*b.fly+2.276*u);
-        b.node.rotation.z=2.61*u*(v.x<0?-1:1);
+        v.lerpVectors(b.origin,wells[b.well].slot.position,u);
+        v.y+=.938*Math.sin(u*Math.PI);
+        b.node.rotation.z=.482*Math.sin(u*Math.PI)*(v.x<0?-1:1);
         b.node.scale.setScalar(1-u*u);
       }
     },
