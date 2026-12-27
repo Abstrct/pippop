@@ -10,7 +10,9 @@ import { txq } from './wallet/queue';
 import { resumeEnlist } from './game/enlist';
 import { canRetry } from './game/actions';
 import { takeClaim } from './core/claims';
-import { bubble } from './core/dom';
+import { bubble, h } from './core/dom';
+import { retryPage } from './core/retry';
+import { icon } from './ui/icons';
 import { audio, ambience } from './core/audio';
 import { world } from './world/world';
 import { mountHud, shout } from './ui/hud';
@@ -35,6 +37,7 @@ const ROOMS: Record<string, () => Promise<(ctx: Ctx) => Screen>> = {
 const app = document.getElementById('app')!;
 let current: Screen | null = null;
 let routing = 0;
+let returnHash = '', failedHash = '';
 let removePaper: (() => void) | undefined, afterLoss = 0;
 function showPaper() {
   if (!world.ok && current && !removePaper) removePaper = paperStage(current.el);
@@ -59,12 +62,40 @@ function parse(): { name: string; param?: string; fix?: string } {
   return { name, param };
 }
 
-async function route() {
+async function route(event?: HashChangeEvent) {
+  // A rollback refreshes the dock without rebuilding the room still on screen.
+  if (event?.newURL && event.newURL === event.oldURL) return;
+  if (current && !returnHash) returnHash = (event?.oldURL ? new URL(event.oldURL).hash : location.hash) || '#/';
   const my = ++routing;
   const r = parse();
   if (r.fix) { history.replaceState(null, '', r.fix); return route(); }
-  const make = await ROOMS[r.name]();
-  if (my !== routing) return;
+  const hash = location.hash;
+  let make;
+  try {
+    make = await ROOMS[r.name]();
+  } catch (e) {
+    if (my !== routing || hash !== location.hash) return;
+    console.error('[pippop] room download', e);
+    if (current) {
+      history.replaceState(null, '', returnHash);
+      returnHash = '';
+      window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href }));
+      audio.chime('uh');
+      if (hash === failedHash) void retryPage(hash, () => my === routing);
+      failedHash = hash;
+    } else {
+      // A fresh visit may have a stale bundle URL. Reload the same deep link.
+      app.querySelector('.room-retry')?.remove();
+      const retry = h('button', { type: 'button', class: 'pill huge room-retry', 'aria-label': 'Try again',
+        style: { position: 'absolute', inset: '0', margin: 'auto', width: 'fit-content', height: 'fit-content' },
+        onclick: () => void retryPage(hash, () => my === routing, false) }, icon('gift', 56), '↻');
+      app.append(retry);
+      retry.focus({ preventScroll: true });
+    }
+    return;
+  }
+  if (my !== routing || hash !== location.hash) return;
+  returnHash = failedHash = '';
   for (const veil of [...document.querySelectorAll('.veil')].reverse()) {
     veil.querySelector<HTMLElement>('[data-dismiss]')?.click();
     veil.remove();
@@ -179,7 +210,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key !== 'Escape') return;
-  if (veil) { const btn = veil.querySelector<HTMLElement>('[data-dismiss]'); if (btn) btn.click(); else veil.remove(); return; }
+  if (veil) { e.preventDefault(); const btn = veil.querySelector<HTMLElement>('[data-dismiss]'); if (btn) btn.click(); else veil.remove(); return; }
   // no box: Escape closes an open card
   const x = [...document.querySelectorAll<HTMLElement>('section.card .x')].find((b) => b.offsetParent);
   x?.click();

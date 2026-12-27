@@ -77,11 +77,12 @@ export function tray(select: (id: number) => void, dismiss: () => void) {
     if (sliding && Math.abs(dx)>Math.max(38,Math.abs(e.clientY-start.y))) turn(dx<0?1:-1);
     start = undefined;
   };
-  drawer.onpointercancel = () => { start=undefined; sliding=false; };
+  function cancelSwipe() { start=undefined; sliding=false; }
+  drawer.onpointercancel = e => { if (start?.id===e.pointerId) cancelSwipe(); };
   drawer.addEventListener('click',e=>{
     if (sliding && e.detail) {
       sliding=false; e.preventDefault(); e.stopPropagation();
     } else if (e.target===drawer) dismiss();
   },true);
-  return { drawer, open, turn };
+  return { drawer, open, turn, cancelSwipe };
 }

@@ -180,6 +180,12 @@ export function make(ctx:PlayContext):Activity {
       if(from===-1)return;
       index=piles[from].indexOf(b);
       piece=piles[from].splice(index,1)[0];
+      // Count the gaps left by earlier fingers in this tower. Until a
+      // drop is confirmed each lifted brick still owns its old slot.
+      if(held.size) {
+        const gaps=[...held.values()].filter(h=>h.from===from).sort((a,b)=>a.index-b.index);
+        for(const gap of gaps) if(gap.index<=index) index++;
+      }
     } else {
       if(well===-1) well=next++%4;
       piece=fromWell(well);
@@ -207,9 +213,13 @@ export function make(ctx:PlayContext):Activity {
     const {piece,from,index,well,target}=hand;
     held.delete(p.id);
     if(cancelled) {
-      if(from>=0)place(piece,from,index);
-      else remove(piece);
+      if(from>=0) {
+        let slot=index;
+        for(const h of held.values()) if(h.from===from && h.index<index) slot--;
+        place(piece,from,slot);
+      } else remove(piece);
     } else {
+      if(from>=0) for(const h of held.values()) if(h.from===from && h.index>index) h.index--;
       const drag=Math.hypot(p.dx,p.dy)>.267;
       if(from>=0 && (!drag || p.y<.486 || p.dy<-1.47 && p.y<1.05)){
         retire(piece);

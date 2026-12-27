@@ -79,6 +79,23 @@ try {
   assert.deepEqual(built[3],[0]);
   await dragArch('touchCancel');
   assert.deepEqual(await village(),built);
+  // Lift two storeys from the same tower. Cancelling must restore their
+  // order even though the upper brick fell into the first one's slot.
+  const middle = () => page.eval(`return stage.current.pickables()
+    .filter(m=>['brick4','brick5'].includes(m.parent?.userData.pick))
+    .map(m=>{const p=stage.toScreen(m.getWorldPosition(m.position.clone())); return [p.x,p.y];});`);
+  await touch('touchStart',...await middle());
+  assert.equal((await middle()).length,0);
+  await touch('touchCancel');
+  assert.deepEqual(await village(),built);
+  // A finger lifted after rotation must not remove the brick it held.
+  await sleep(270);
+  await touch('touchStart',(await middle())[0]);
+  assert.equal((await middle()).length,1);
+  await page.setViewport(844,390,{mobile:true,scale:2}); await sleep(180);
+  await touch('touchEnd');
+  assert.deepEqual(await village(),built);
+  await page.setViewport(390,844,{mobile:true,scale:2}); await sleep(180);
   await page.clickSel('.play-choose'); await sleep(350);
   await page.clickSel('.play-key[data-toy="48"]');
   await ready(48);

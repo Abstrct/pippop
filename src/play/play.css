@@ -8,6 +8,13 @@
 .play-head img { display:block; width:clamp(112px,min(36vw,22dvh),216px); }
 .play-round,.play-key { position:relative; --size:clamp(56px,min(17vw,9dvh),82px); display:grid; place-items:center; border:3px solid white; background-color:white; background-image:linear-gradient(#fff4,transparent 75%); box-shadow: inset 0px -4px #20448a12, inset 0 4px 0 #ffffff50, 0 5px var(--lip,#add7f5), 0 10px #1f4b8526,0 12px 16px #1035661a; border-radius:50%; padding:0; width:var(--size); height:var(--size); transition:transform .12s; touch-action:manipulation; }
 .play-head .play-round { --size:52px; }
+.play-round.play-retry {
+  --size:min(54vw,44dvh,220px); position:absolute; inset:0; margin:auto; border-radius:27%;
+}
+.play-retry::after {
+  content:'↻'; position:absolute; bottom:-5%; right:-5%; width:32%; aspect-ratio:1; display:grid; place-items:center;
+  font-size:calc(var(--size) * .235); color:white; background:var(--red); border:3px solid white; border-radius:50%;
+}
 .play-round:active,.play-key:active { transform:translateY(4px) scale(.95); }
 .play-nav { position:absolute; bottom:max(24px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); display:flex; gap:clamp(9px,3vw,21px); align-items:center; }
 .play-next {background-color:#fa2148;--lip:#c51443;}
@@ -72,6 +79,10 @@
   .play-keys {grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:14px; gap:14px;}
   .play-key {height:min(12dvh,27vw); aspect-ratio:auto; border-radius:22% / 30%;}
   .play-key .play-art {position:absolute; width:auto; height:94%;}
+}
+@media (max-width:319px) {
+  .play-tray { width:calc(100vw - 8px); padding-inline:5px; }
+  .play-pages { gap:0; }
 }
 @media (orientation:landscape) and (max-height:530px) {
   .play-head { display:block; right:auto; }

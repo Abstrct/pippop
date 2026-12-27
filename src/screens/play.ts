@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { h } from '../core/dom';
 import { audio } from '../core/audio';
+import { retryPage } from '../core/retry';
 import { wallet } from '../wallet/wallet';
 import { world } from '../world/world';
 import { reducedMotion } from '../world/kit';
@@ -34,7 +35,23 @@ export function play(ctx: Ctx): Screen {
   choose.setAttribute('aria-expanded','false');
   const el = h('div',{class:'play-room'},surface,head,drawer,nav);
   const normal = world.scene.background, tint = new T.Color();
-  let id = 0, version = 0, active: Activity | undefined, demo: HTMLElement | undefined;
+  let id = 0, version = 0, link = '', failed = '', active: Activity | undefined, demo: HTMLElement | undefined;
+  let mounted: { num:number; lead?:number; activity:Activity } | undefined;
+  let retry: HTMLButtonElement | undefined;
+  // Some touch browsers send a click to whatever has moved under the
+  // finger. Only accept the button that was there when the press began.
+  const control = (e: MouseEvent) => e.target instanceof Element ? e.target.closest('button') : null;
+  let press: { button: Element | null; cancelled: boolean } | undefined;
+  el.addEventListener('pointerdown', e => {
+    if (e.isPrimary && e.button===0) press = {button:control(e),cancelled:false};
+  }, true);
+  el.addEventListener('click', e => {
+    if (!e.detail || !press) return; // keyboard or assistive activation
+    if (press.cancelled || press.button !== control(e)) {
+      e.preventDefault(); e.stopPropagation();
+    }
+    press = undefined;
+  }, true);
   const feedback = touchFeedback(surface);
   // Pointer ids are non-negative. Several toys reserve -1 for "no finger".
   const keyId = 0x7fffffff;
@@ -66,22 +83,30 @@ export function play(ctx: Ctx): Screen {
     keyboard = undefined;
     feedback.end(keyId);
   }
+  function cancelPress() {
+    if (press) press.cancelled = true;
+    picker.cancelSwipe();
+  }
   function cancel() {
+    cancelPress();
     stopKey();
     feedback.clear();
     for (const {point} of fingers.values()) active?.up?.(point,true);
     fingers.clear(); wake();
   }
-  function open() {
+  function open(at = id) {
     cancel(); voice?.stop();
-    picker.open(id);
+    if (retry) retry.hidden = true;
+    picker.open(at);
     surface.inert = true;
     choose.setAttribute('aria-expanded','true');
     audio.chime('boing');
   }
   function close() {
-    if (!drawer.hidden) choose.focus({preventScroll:true});
-    drawer.hidden = true; surface.inert = false;
+    cancelPress();
+    if (retry) retry.hidden = false;
+    if (!drawer.hidden) (retry ?? choose).focus({preventScroll:true});
+    drawer.hidden = true; surface.inert = !!retry;
     choose.setAttribute('aria-expanded','false'); wake();
   }
   const project = (p: Hint) => world.toScreen(new T.Vector3(p.x,p.y,p.z ?? 0));
@@ -98,26 +123,40 @@ export function play(ctx: Ctx): Screen {
     demo = showGesture(el,a,b);
     if (reducedMotion()) delay = 7;
   }
-  async function select(num:number,lead?:number) {
-    const ticket = ++version;
-    cancel(); close();
-    if (id) audio.chime('tap');
+  function showChoice(num:number,lead?:number) {
     id = num;
-    history.replaceState(null,'','#/play/'+(lead?'show-'+lead:num));
+    link = '#/play/'+(lead?'show-'+lead:num);
+    history.replaceState(null,'',link);
     el.dataset.toy = String(num);
     el.dataset.toyIcon = toys[num-1][1];
     surface.setAttribute('aria-label',toys[num-1][0]);
-    surface.setAttribute('aria-busy','true');
     choose.replaceChildren(picture(num),grid);
-    active = undefined; voice = undefined;
+  }
+  function clearStage() {
+    active = undefined; mounted = undefined; voice = undefined;
     world.use(null,{instant:true});
     world.scene.background = normal;
+  }
+  async function select(num:number,lead?:number) {
+    // Home or browser Back can have happened before the next room mounts.
+    if (link && link !== location.hash) return;
+    const ticket = ++version;
+    retry?.remove(); retry = undefined;
+    cancel(); close();
+    if (id) audio.chime('tap');
+    showChoice(num,lead);
+    // Keep the current toy paused until the module arrives. A failed
+    // download should still leave a child with their drawing or tower.
+    active = undefined; voice?.stop();
+    if (!mounted) clearStage();
+    surface.setAttribute('aria-busy','true');
     // A browser without WebGL can play with the picture box immediately.
     // During a temporary outage the renderer still exists and will recover.
     if (!world.renderer) { surface.removeAttribute('aria-busy'); frame(); return; }
     try {
       const make = await factories[family(num)]();
-      if (ticket !== version) return;
+      if (ticket !== version || link !== location.hash) return;
+      if (mounted) clearStage();
       const sounds = soundBox();
       sounds.prime(num);
       const group = new T.Group(), root = new T.Group();
@@ -127,7 +166,7 @@ export function play(ctx: Ctx): Screen {
       let activity: Activity | undefined;
       world.use({
         group, view,
-        paused: () => !drawer.hidden,
+        paused: () => !active || !drawer.hidden,
         tick(_,dt) {
           if (!activity) return;
           time += dt; stepKey(dt); activity.tick(time,dt);
@@ -138,17 +177,32 @@ export function play(ctx: Ctx): Screen {
         dispose() { activity?.dispose?.(); sounds.dispose(); },
       },{instant:true});
       activity = active = make({
-        root,drum,id:num,lead,gone:()=>version!==ticket,
-        paused:()=>!world.ok || document.hidden || !drawer.hidden,
-        sky: color => { if (ticket === version) world.scene.background = color == null ? normal : tint.setHex(color); },
+        root,drum,id:num,lead,gone:()=>world.current?.group!==group,
+        paused:()=>!active || !world.ok || document.hidden || !drawer.hidden,
+        sky: color => { if (world.current?.group===group) world.scene.background = color == null ? normal : tint.setHex(color); },
         sound: sounds.sound,
       });
       voice = sounds;
-      frame();
-      surface.removeAttribute('aria-busy');
+      mounted = { num,lead,activity };
+      failed = '';
     } catch (e) {
-      if (ticket === version) { console.error('[pippop] play', e); open(); }
+      if (ticket !== version || link !== location.hash) return;
+      console.error('[pippop] play', e);
+      const target = link;
+      if (mounted) {
+        active = mounted.activity;
+        showChoice(mounted.num,mounted.lead);
+      } else {
+        clearStage();
+        retry = button('Try again','play-retry',()=>select(num,lead),picture(num));
+        el.insertBefore(retry,head);
+      }
+      open(num);
+      if (failed === target) void retryPage(target, () => ticket === version && !drawer.hidden);
+      failed = target;
     }
+    frame();
+    surface.removeAttribute('aria-busy');
   }
 
   let voice: ReturnType<typeof soundBox> | undefined;
@@ -251,19 +305,30 @@ export function play(ctx: Ctx): Screen {
     e.preventDefault();
   }
   function visibility() { if (document.hidden) cancel(); }
+  function start(param?:string) {
+    const n = Number(param);
+    const show = /^show-([1-9]|1[0-9]|2[0-2])$/.exec(param ?? '');
+    if (show) void select(48,+show[1]);
+    else void select(Number.isInteger(n) && n>=1 && n<=toys.length ? n : 4);
+  }
+  // If Home also failed to download, finish any interrupted toy switch.
+  function resume() {
+    if (location.hash===link && surface.hasAttribute('aria-busy')) start(link.slice('#/play/'.length));
+  }
   document.addEventListener('visibilitychange',visibility);
+  window.addEventListener('hashchange',resume);
   window.addEventListener('keydown',key);
   window.addEventListener('blur',cancel);
+  window.addEventListener('resize',cancel);
   window.addEventListener('webglcontextlost',cancel,true);
-  const n = Number(ctx.param);
-  const show = /^show-([1-9]|1[0-9]|2[0-2])$/.exec(ctx.param ?? '');
-  if (show) void select(48,+show[1]);
-  else void select(Number.isInteger(n) && n>=1 && n<=toys.length ? n : 4);
+  start(ctx.param);
   return {el,title:'Play',leave() {
     version++; cancel(); observer.disconnect();
     document.removeEventListener('visibilitychange',visibility);
+    window.removeEventListener('hashchange',resume);
     window.removeEventListener('keydown',key); window.removeEventListener('blur',cancel);
+    window.removeEventListener('resize',cancel);
     window.removeEventListener('webglcontextlost',cancel,true);
-    world.use(null,{instant:true}); world.scene.background=normal; world.frameInset(0,0);
+    clearStage(); world.frameInset(0,0);
   }};
 }
