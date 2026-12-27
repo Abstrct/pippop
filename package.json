@@ -12,6 +12,8 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs",
     "smoke:sky": "node scripts/sky.mjs",
+    "smoke:guest": "node scripts/guest.mjs",
+    "smoke:graphics": "node scripts/graphics.mjs",
     "smoke:play": "node scripts/play.mjs",
     "soak:play": "node scripts/play-soak.mjs",
     "play:icons": "node scripts/play-icons.mjs",

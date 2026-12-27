@@ -6,6 +6,13 @@ import { toyIcons } from './toy-icons';
 export type Layer = [fill: string, d: string, weight?: number];
 const I: Record<string, Layer[]> = {
   /* playroom */
+  hatch: [
+    [C.sun, 'M5 14C2 7 7 4 10 4L9 1Q12 1 13 4Q20 4 20 13L11 20Z'],
+    [C.ink,'M7 9a1 1.5 0 1 0 2 0 1 1.5 0 1 0-2 0m8 0a1 1.5 0 1 0 2 0 1 1.5 0 1 0-2 0',0],
+    [C.peach,'M10 11l2-1 2 1-2 2z',1],
+    [C.white,'M3 12l4 4 3-3 4 3 3-3 4-1Q21 22 12 22T3 12z'],
+    [C.pink,'M7 18a1 1 0 1 0 2 0 1 1 0 1 0-2 0m8 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0',0],
+  ],
   blanket: [
     [C.plum, 'M3 6h18v13q-1.6 3-4.5 1-2.3 2-4.5 0-2.2 2-4.5 0Q5 22 3 19z'],
     [C.pink, 'M4 3h16a2 2 0 1 1 0 4H4a2 2 0 1 1 0-4z'],

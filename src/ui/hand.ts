@@ -64,7 +64,7 @@ export function mountGuide() {
     // A decision in a dialog belongs to the player. Never coach a spend or a hold.
     if (document.querySelector('.veil')) return null;
     const p = empire.commander;
-    if (world.ok && (room === 'bonk' || room === 'book')) {
+    if (world.ok && (room === 'bonk' || room === 'book' || room === 'fridge')) {
       const toy = world.current?.guide?.();
       const spot = toy && onScreen(world.toScreen(toy));
       if (spot) return { ...spot, key: 'toy' };
@@ -97,7 +97,7 @@ export function mountGuide() {
         return sp ? { x: sp.x, y: sp.y, key: 'sky-mat' } : first('.sky-dice');
       }
       case 'bonk': return first('.strike .bonk-btn:not([disabled])', '.strike .dice-btn:not([disabled])', '.strike .pill.huge');
-      case 'fridge': return first('.toy-card .acts .pill.sun', '.panel.left .pill.wiggle');
+      case 'fridge': return first('.fridge-room .hatch-button[aria-label="Eggs"]', '.toy-card .acts .pill.sun', '.panel.left .pill.wiggle');
       default: return null;
     }
   }

@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/* Play the guest rooms with an offline fixture. No roster, account,
+ * wallet setup, motion sensor, microphone or signed action is needed. */
+import assert from 'node:assert/strict';
+import { launchChrome, sleep } from '../playtest/lib/cdp.mjs';
+import { build, serve, siteOf } from './lib/pages.mjs';
+
+const site = siteOf('https://example.github.io/guest');
+process.env.VITE_GA_ID = 'off';
+process.env.VITE_LCD_URL = 'https://toy.invalid';
+build(site, { reuse: !!process.env.SMOKE_NO_BUILD });
+const server = await serve(site);
+const browser = await launchChrome();
+let status = 1;
+try {
+  const page = await browser.newPage({ isolated:true });
+  const jars = Array.from({ length:22 }, (_,i) => ({ id:'4-'+(i+1), guildId:'0-'+(i+1), defaultCommission:'.2' }));
+  let release;
+  const loaded = new Promise(resolve => { release = resolve; });
+  await page.emulateMedia({ 'prefers-reduced-motion':'reduce' });
+  await page.send('Page.addScriptToEvaluateOnNewDocument',{source:'window.WebSocket = class {}'});
+  page.on('Fetch.requestPaused', async ({requestId,request}) => {
+    const path = new URL(request.url).pathname;
+    if (path.endsWith('/reactor')) await loaded;
+    const data = path.endsWith('/reactor') ? { Reactor:jars }
+      : path.includes('/reactor/') ? { gridAttributes:{ fuel:String(25000000-Number(path.split('-').at(-1))*1000000) } }
+      : path.endsWith('/guild') ? { Guild:[] }
+      : path.endsWith('/blocks/latest') ? { block:{ header:{ height:'1' } } } : {};
+    await page.send('Fetch.fulfillRequest',{requestId,responseCode:200,
+      responseHeaders:[{name:'Access-Control-Allow-Origin',value:'*'}],
+      body:Buffer.from(JSON.stringify(data)).toString('base64')});
+  });
+  await page.send('Fetch.enable',{patterns:[{urlPattern:'https://*'}]});
+  const wait = expression => page.waitFor(expression,{timeout:9000,every:55});
+  const touch = (type,x,y) => page.send('Input.dispatchTouchEvent',{
+    type,touchPoints:x===undefined ? [] : [{x,y,id:0}],
+  });
+  const tap = async ({x,y}) => { await touch('touchStart',x,y); await touch('touchEnd'); };
+  await page.setViewport(390,844,{mobile:true});
+  await page.goto(server.origin+site.BASE+'#/fridge');
+  await wait('!document.getElementById("boot") && !!document.querySelector(".fridge-room")');
+  await page.eval(`
+    const m=await import(document.querySelector('script[type=module][src]').src);
+    window.world=Object.values(m).find(x=>x?.renderer && x?.toScreen);
+    window.locate = obj => {
+      const p=world.toScreen(obj.getWorldPosition(obj.position.clone()));
+      return {...p,id:world.hit(p.x,p.y,true),onCanvas:document.elementFromPoint(p.x,p.y)?.id==='world'};
+    };
+    window.contents=()=>world.current.pickables().filter(o=>o.userData.pick?.startsWith('egg-')||o.parent?.userData.pick?.startsWith('4-'));
+    window.frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))));
+  `);
+  // A late reply must not replace an egg under a finger with a real jar.
+  await wait('contents().length===9');
+  await tap(await page.eval('locate(contents()[0])'));
+  release();
+  await wait('!!document.querySelector(".fridge-turns:not([hidden])")');
+  const turn = '.fridge-turns button:last-child';
+  for (const [w,h] of [[390,844],[568,320],[768,1024],[1280,800]]) {
+    await page.setViewport(w,h,{mobile:w<900});
+    await page.eval('frame()');
+    const eggs = await wait('const a=contents().map(locate);return a.length && a.every(x=>x.onCanvas) && a');
+    assert.deepEqual(eggs.map(x=>x.onCanvas && x.id),Array.from({length:9},(_,i)=>'egg-'+i));
+    for (const egg of eggs) await tap(egg);
+    const ids = [];
+    for (let i=0;i<3;i++) {
+      await page.clickSel(turn);
+      await page.eval('frame()');
+      const items = await page.eval('contents().map(locate)');
+      ids.push(...items.map(x=>x.onCanvas && x.id));
+      await tap(items.at(-1));
+      await wait('!!document.querySelector(".fridge-room .toy-card:not([hidden]) h2")');
+      assert.equal(await page.eval('!!document.querySelector(".fridge-room .toy-card .acts")'),false);
+      await page.clickSel('.fridge-room .x');
+    }
+    assert.deepEqual(ids,jars.map(j=>j.id));
+    await page.clickSel('.hatch-button');
+    await wait('contents()[0]?.userData.pick==="egg-0"');
+  }
+  console.log('Fridge · 22 jars and 9 eggs at four sizes, including a delayed reply');
+
+  await page.setViewport(390,844,{mobile:true});
+  await page.clickSel('.d-book');
+  await wait('!!document.querySelector(".book-page") && world.current?.pickables().length===22');
+  const guided = await wait('const pt=world.current.guide();if(!pt)return;const pos=world.toScreen(pt);return {...pos,id:world.hit(pos.x,pos.y,true)}');
+  assert.ok(guided.id);
+  await tap(guided);
+  await wait('document.querySelector(".book .picked")?.dataset.toy==="'+guided.id+'"');
+  for (let id=1;id<=22;id++) {
+    const sel='.book .wcard[data-toy="'+id+'"]';
+    await page.eval('document.querySelector('+JSON.stringify(sel)+').scrollIntoView({block:"nearest",behavior:"instant"})');
+    await page.clickSel(sel);
+    await wait('document.querySelector(".book .picked")?.dataset.toy==="'+id+'" && world.current.pickables()['+(id-1)+'].parent.scale.x>1.5');
+    const point=await page.eval('locate(world.current.pickables()['+(id-1)+'])');
+    assert.equal(point.id,String(id));
+    assert.ok(point.onCanvas);
+  }
+  await page.setViewport(320,568,{mobile:true});
+  await page.eval('frame()');
+  for (let i=4;i>=0;i--) {
+    await touch('touchStart',60,290);
+    for(let k=1;k<=8;k++) await touch('touchMove',60+21*k,290);
+    await touch('touchEnd');
+    await wait('document.querySelector(".book [aria-selected=true]")?.id==="book-tab-'+i+'"');
+  }
+  console.log('Book · carousel, all 22 pictures, five page swipes');
+
+  await page.clickSel('.d-toys');
+  await wait('!!document.querySelector(".toy-strip")');
+  for (const id of [1,14,22]) {
+    const key='.toy-strip [data-key="toy:'+id+'"]';
+    const lead='.toy-card a[href="#/play/show-'+id+'"]';
+    await page.eval('document.querySelector('+JSON.stringify(key)+').scrollIntoView({inline:"center",block:"center",behavior:"instant"})');
+    await sleep(110);
+    await page.clickSel(key);
+    await wait('!!document.querySelector('+JSON.stringify(lead)+')');
+    await page.clickSel(lead);
+    await wait('document.querySelector(".play-room")?.dataset.toy==="48" && !!document.querySelector(".play-surface:not([aria-busy])")');
+    await page.eval('history.back()');
+    await wait('!!document.querySelector('+JSON.stringify(lead)+')');
+    await page.clickSel('.toy-room .x');
+  }
+  console.log('Shelf · puppets and return to card');
+  assert.equal(page.requests.filter(r=>r.method==='POST').length,0);
+  assert.deepEqual(page.errors([/GL Driver Message \(OpenGL, Performance/i]).slice(0,3),[]);
+  assert.deepEqual(server.outside,[]);
+  status=0;
+} catch (e) { console.error(e); }
+finally { await browser.close(); server.close(); process.exit(status); }

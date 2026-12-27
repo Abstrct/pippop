@@ -1,0 +1,35 @@
+.fridge-room .guest { padding: 14px; }
+.fridge-turns { display: flex; align-items: center; justify-content: space-evenly; gap: 6px; }
+.fridge-turns .round { width: 52px; height: 52px; flex: none; }
+.fridge-turns .hatch-button { padding: 5px 20px; }
+@media (orientation: portrait), (max-width: 539px) {
+  .fridge-room .panel:is(.left,.right) { left: 50%; right: auto; transform: translateX(-50%); top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 91px); width: min(476px, calc(100vw - 20px)); max-height: 45dvh; }
+  .fridge-room .guest { flex-direction: row; align-items: center; justify-content: center; padding: 10px 8px 14px; }
+  .fridge-turns .round { width: 44px; height: 44px; }
+  .fridge-turns .hatch-button { padding-inline: 10px; }
+  .fridge-room .guest .big { min-height: 52px; padding-inline: clamp(12px,4vw,28px); font-size: 24px; }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-width: 1079px) {
+  .fridge-room .panel.left, .fridge-room .panel.right {
+    top: max(78px, env(safe-area-inset-top)); bottom: auto; max-height: calc(100dvh - 185px - env(safe-area-inset-bottom));
+    width: min(260px, 38vw); padding: 10px; border-radius: 26px;
+  }
+  .fridge-room .panel.right { left: auto; right: max(10px,env(safe-area-inset-right)); }
+  .fridge-room .panel.left { right: auto; left: max(10px,env(safe-area-inset-left)); }
+  .fridge-room .guest { flex-direction: column; }
+  .fridge-turns .round { width: 44px; height: 44px; }
+  .fridge-turns .hatch-button { padding-inline: 9px; }
+}
+
+@media (orientation: portrait) and (min-width: 761px) {
+  .fridge-room .panel:is(.left,.right) { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 126px); }
+}
+.fridge-room .toy-head { min-height: 56px; }
+.fridge-room .jar-mark { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 24px; }
+@media (max-width: 1079px) and (orientation: landscape) {
+  .fridge-room .toy-head .jar-mark { width: 44px; height: 44px; border-radius: 15px; }
+  .fridge-room .toy-head .ic { width: 34px; height: 34px; }
+  .fridge-room .toy-head .stack { min-width: 0; }
+  .fridge-room .toy-head .stack .big-word { font-size: clamp(21px,4vw,29px); padding-right: 56px; }
+  .fridge-room .toy-head { gap: 7px; }
+}

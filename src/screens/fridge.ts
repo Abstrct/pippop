@@ -14,14 +14,27 @@ import { available, fillMsgs, stakeIn, takeMsgs, type Stake } from '../game/fund
 import { audio } from '../core/audio';
 import { clubColor, clubName, fmtJuice, fmtStars, oops, short } from '../lore';
 import type { Ctx, Screen } from './types';
+import './fridge.css';
 
 interface Well { r: RawReactor; grid: Grid; cut: number }
 
 export function fridge(_ctx: Ctx): Screen {
-  const stage = fridgeStage({ pick: (id) => choose(id) });
+  const perPage = 9;
+  let page = 0;
+  // Keep the hatchlings visible if the child starts playing while the
+  // jars are still loading. Switching trays never opens an action card.
+  const stage = fridgeStage({ pick: choose, page: turn, eggs: () => { page = -1; } });
   world.use(stage);
   const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Jar', hidden: true });
   const cupCard = h('section', { class: 'card panel left stack', 'aria-label': 'Cup' });
+  const prev = h('button',{type:'button',class:'round','aria-label':'Back',onclick:()=>turn(-1)},icon('back',36));
+  const next = h('button',{type:'button',class:'round','aria-label':'Next',onclick:()=>turn(1)},icon('go',36));
+  const tray = h('button',{type:'button',class:'pill sun hatch-button','aria-label':'Eggs',onclick:()=>{
+    if(empire.commander || !wells.length)return;
+    switchShelf(page===-1?0:-1);
+  }});
+  const play = h('a',{class:'pill big red',href:'#/play/44'},h('span',{class:'play-mark'}),'Play');
+  const turns = h('div',{class:'fridge-turns'},prev,tray,next);
   const el = h('div', { class: 'fridge-room' }, cupCard, card);
 
   let wells: Well[] = [], fills = new Map<string, Stake>(), clubs = new Map<string, GuildEntry>(), sel: string | null = null, left = false;
@@ -30,6 +43,7 @@ export function fridge(_ctx: Ctx): Screen {
   async function load() {
     const p = empire.commander;
     const [rs, gs] = await Promise.all([lcd.list<RawReactor>('reactor', 'Reactor'), guilds().catch(() => [] as GuildEntry[])]);
+    if (left) return;
     const [grids, stakes] = await Promise.all([
       Promise.all(rs.map((r) => lcd.entity<{ gridAttributes?: Grid }>('reactor', r.id).then((x) => x.gridAttributes || {}).catch(() => ({} as Grid)))),
       // what's mine in each jar: the vault's position and the key's own, two small reads a jar
@@ -45,16 +59,36 @@ export function fridge(_ctx: Ctx): Screen {
     paint();
   }
 
-  const wide = () => matchMedia('(min-width: 761px)').matches;
+  const wide = () => matchMedia('(orientation: landscape) and (min-width: 540px)').matches;
+  function switchShelf(index:number) {
+    page=index;
+    sel=null;
+    stage.select(null);
+    audio.chime('whoosh');
+    paint();
+  }
+  function turn(dir:-1|1) {
+    if (document.querySelector('.veil')) return;
+    const n=Math.ceil(wells.length/perPage);
+    if (!n) return;
+    const start=empire.commander?0:-1;
+    if(n-start>1) switchShelf(page+dir<start ? n-1 : page+dir>=n ? start : page+dir);
+  }
+  const keys = (e:KeyboardEvent) => {
+    if (e.key==='ArrowRight'||e.key==='ArrowLeft') turn(e.key==='ArrowRight'?1:-1);
+  };
+  window.addEventListener('keydown',keys);
   // the cup card sits on the left: the fridge stands right of it, or between both cards
   function choose(id: string | null) { sel = id; stage.select(id); audio.chime(id ? 'squeak' : 'boop'); paint(); }
   function frame() {
     if (!el.isConnected) return;
-    cupCard.hidden = !card.hidden && !wide();
+    cupCard.hidden = !card.hidden && (!wide() || innerWidth < 1080);
     const top = document.querySelector('.top')!.getBoundingClientRect().bottom;
     const low = (wide() ? document.querySelector('.dock')! : card.hidden ? cupCard : card).getBoundingClientRect().top;
     world.frameInset(top+8,innerHeight-low+10);
-    world.frame0(wide() && card.hidden ? -150 : 0);
+    const inset = card.hidden ? -cupCard.getBoundingClientRect().right :
+      cupCard.hidden ? innerWidth-card.getBoundingClientRect().left : 0;
+    world.frame0(wide()?inset*.5:0);
   }
   const observer = new ResizeObserver(frame);
   for (const part of [cupCard,card,document.querySelector('.top')!]) observer.observe(part);
@@ -65,11 +99,26 @@ export function fridge(_ctx: Ctx): Screen {
     const ourWell = p ? clubs.get(p.guildId)?.chain?.primaryReactorId : undefined;
     const maxFuel = wells.reduce((m, w) => (big(w.grid.fuel) > m ? big(w.grid.fuel) : m), 1n);
     const cap = p ? p.capacity + p.connectionCapacity : 0n, load = p ? p.load + p.structsLoad : 0n;
-    stage.set(wells.map((w) => ({ id: w.r.id, color: clubColor(w.r.guildId), fill: Number((big(w.grid.fuel) * 1000n) / maxFuel) / 1000, ours: w.r.id === ourWell, mine: fills.has(w.r.id), label: name(w.r.guildId) })), cap > 0n ? Number(((cap - (load > cap ? cap : load)) * 100n) / cap) / 100 : 0);
+    const chosen = wells.findIndex(w=>w.r.id===sel);
+    const count = Math.ceil(wells.length/perPage);
+    if (chosen>=0) page=Math.floor(chosen/perPage);
+    else if (page>=count || p && page<0) page=0;
+    const eggs=!p && (!count || page===-1);
+    const visible=eggs?[]:wells.slice(page*perPage,(page+1)*perPage);
+    stage.set(visible.map((w) => ({ id: w.r.id, color: clubColor(w.r.guildId), fill: Number((big(w.grid.fuel) * 1000n) / maxFuel) / 1000, ours: w.r.id === ourWell, mine: fills.has(w.r.id), label: name(w.r.guildId) })), cap > 0n ? Number(((cap - (load > cap ? cap : load)) * 100n) / cap) / 100 : 0, {guest:!p,eggs});
+    turns.hidden = p ? count<2 : !count;
+    prev.hidden = next.hidden = count<2;
+    tray.hidden = !!p;
+    tray.setAttribute('aria-label',eggs?'Jars':'Eggs');
+    tray.replaceChildren(icon(eggs?'fridge':'hatch',40));
+    cupCard.classList.toggle('guest',!p);
     // my cup
-    clear(cupCard);
-    if (!p) cupCard.append(h('a', { class: 'pill big red', href: '#/play/44' }, h('span',{class:'play-mark'}), 'Play'));
+    if (!p) {
+      if (!cupCard.contains(play)) cupCard.replaceChildren(turns,play);
+    }
     else {
+      clear(cupCard);
+      cupCard.append(turns);
       const mineIn = [...fills.values()].reduce((a, t) => a + t.total, 0n);
       cupCard.append(h('div', { class: 'row' }, icon('cup', 56), h('h2', { class: 'big-word' }, 'Me')),
         h('div', { class: 'facts' },
@@ -83,12 +132,12 @@ export function fridge(_ctx: Ctx): Screen {
     clear(card);
     const w = wells.find((x) => x.r.id === sel);
     card.hidden = !w;
-    cupCard.hidden = !!w && !wide();
+    cupCard.hidden = !!w && (!wide() || innerWidth < 1080);
     if (!w) return;
     const myFill = fills.get(w.r.id)?.total ?? 0n;
     card.append(
       h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => choose(null), style: { width: '52px', height: '52px' } }, icon('close', 34)),
-      h('div', { class: 'toy-head' }, h('span', { style: { display: 'grid', placeItems: 'center', width: '72px', height: '72px', borderRadius: '24px', background: clubColor(w.r.guildId) } }, icon('fridge', 52)),
+      h('div', { class: 'toy-head' }, h('span', { class:'jar-mark', style: { background: clubColor(w.r.guildId) } }, icon('fridge', 52)),
         h('div', { class: 'stack', style: { gap: '6px' } }, h('h2', { class: 'big-word' }, name(w.r.guildId)), w.r.id === ourWell ? h('span', { class: 'state' }, icon('star', 24), icon('club', 24)) : null)),
       h('div', { class: 'facts' },
         h('span', { class: 'fact', title: 'Stars' }, icon('star', 30), fmtStars(big(w.grid.fuel))),
@@ -142,5 +191,5 @@ export function fridge(_ctx: Ctx): Screen {
   const read = () => { if (left) return; load().catch(() => { if (!left) { bubble('Slow', 'slow', 'uh'); setTimeout(read, 8000); } }); };
   read();
   paint();
-  return { el, title: 'Fridge', leave: () => { left = true; observer.disconnect(); window.removeEventListener('resize', frame); world.frameInset(0,0); offs.forEach((f) => f()); world.frame0(0); document.querySelectorAll('.veil').forEach((v) => v.remove()); } };
+  return { el, title: 'Fridge', leave: () => { left = true; observer.disconnect(); window.removeEventListener('resize', frame); window.removeEventListener('keydown',keys); world.frameInset(0,0); offs.forEach((f) => f()); world.frame0(0); document.querySelectorAll('.veil').forEach((v) => v.remove()); } };
 }

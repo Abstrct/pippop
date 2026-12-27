@@ -62,6 +62,10 @@ In Show, drag one or more puppets. The red triangle plays back their latest move
 
 Run `pnpm smoke:sky` to test the hanging pets against an offline roster in Chrome. It covers touch, swiping, both viewing distances, pet cards, Find and Dice, and checks that browsing sends no POST requests.
 
+With a guest profile, open the Fridge and press the chick to find nine eggs. The hatchlings have their own shelf, separate from the club jars. Tap a shell to open or close it. The arrows and sideways swipes turn through the shelves. The Book works in both directions. A picture brings a toy forward on the ride, and a tap on the ride opens the matching card.
+
+`pnpm smoke:guest` checks these rooms offline, including a delayed reply during play, every carousel picture, the shelf and the return from a puppet show. `pnpm smoke:graphics` checks recovery from lost graphics contexts and interrupted gestures.
+
 Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 48 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
 
 `pnpm soak:play` loops through the toys in a single guest session, measuring GPU resources, event listeners and frame times. Set `PLAY_ROUNDS` for the number of circuits and `PLAY_DWELL` for milliseconds per toy.

@@ -6,10 +6,15 @@ import { P, plastic, felt, glass, geo, part, starGeo, wordSprite, reducedMotion,
 import { makeToy, type ToyCtl } from './toys';
 import { audio } from '../core/audio';
 import { dial, detail, maple, printMap, screw, turned } from '../play/network-finish';
+import { hatchery } from './hatch';
 
 /* ── the Fridge ── */
 export interface Jar { id: string; color: string; fill: number; ours: boolean; mine: boolean; label: string }
-export interface FridgeStage extends Stage { set(jars: Jar[], cup: number): void; select(id: string | null): void; pour(id: string, out?: boolean): void }
+export interface FridgeStage extends Stage {
+  set(jars: Jar[], cup: number, options?: { guest: boolean; eggs: boolean }): void;
+  select(id: string | null): void;
+  pour(id: string, out?: boolean): void;
+}
 
 // One little face print shared by all the jars, fruit and the sippy cup.
 function smilePrint() {
@@ -35,7 +40,7 @@ function smilePrint() {
   };
 }
 
-export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeStage {
+export function fridgeStage(on: { pick: (id: string | null) => void; page?: (dir:-1|1)=>void; eggs?: () => void }): FridgeStage {
   const group = new THREE.Group();
   const W = 7.2, H = 8.4, D = 3.2;
   const fridge = new THREE.Group(); group.add(fridge);
@@ -85,6 +90,8 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
   });
   for (const x of [-2.8, 2.8]) fridge.add(part(geo.cyl(0.25, 0.3, 0.3, 14), plastic(P.ink), x, -0.1, 0.8));
   const shelves = [1.05, 3.42, 5.79];
+  let nest: ReturnType<typeof hatchery> | undefined;
+  let guest = false;
   for (const y of shelves) {
     fridge.add(part(geo.box(W - 0.6, 0.08, D - 0.4, 0.03), glass(0xD8F1FF, 0.6), 0, y - 0.04, 0));
     fridge.add(part(geo.box(W - 0.56, 0.115, 0.15, 0.05), plastic(P.white), 0, y - 0.06, 1.39));
@@ -118,6 +125,7 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
   // The inside door holds toys that can bounce without opening a jar.
   const snacks = new THREE.Group(); hinge.add(snacks);
   const treats = new Map<string, THREE.Group>();
+  const resting = new Map<THREE.Group, THREE.Vector3>();
   for (const [row, y] of [1.64, 4.37].entries()) {
     hinge.add(part(geo.box(5.8, 0.23, 1.05, 0.1), enamel, 3.74, y, -0.53));
     hinge.add(part(geo.box(5.86, 0.42, 0.22, 0.1), plastic(row ? P.sun : P.sky), 3.74, y + 0.16, -1));
@@ -139,7 +147,7 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
         snack.add(part(geo.cyl(0.047, 0.06, 0.3, 8), plastic(P.brown), -0.04, 0.6, 0).rotateZ(0.18));
       }
       faces.add(snack, 0.1, 0.525);
-      snacks.add(snack); treats.set(snack.userData.pick, snack);
+      snacks.add(snack); treats.set(snack.userData.pick, snack); resting.set(snack,snack.position.clone());
     }
   }
   const magnet = part(starGeo(), plastic(P.sun, { glow: 0.15 }), 2.24, 6.95, -0.23, 1.08);
@@ -151,6 +159,7 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
   }, { ease: ease.inOut, delay: .22 });
 
   const jarRoot = new THREE.Group(); group.add(jarRoot);
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const jars = new Map<string, ReturnType<typeof jarMesh> & { j: Jar; tag?: THREE.Sprite }>();
   let sel: string | null = null;
   // my cup: a sippy cup on the floor in front
@@ -173,6 +182,7 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
   });
   faces.add(cup, 0.84, 0.54);
   cup.userData.pick = 'snack-cup'; treats.set(cup.userData.pick, cup);
+  resting.set(cup,cup.position.clone());
   const cupTag = wordSprite('Me', { bg: '#FFC72C', size: 0.61 }); cupTag.position.set(0, 2.22, 0); cup.add(cupTag);
   const lids = [0xff315f, 0xffac0a, 0x27d5a6, 0x9061ff, 0x218cff];
 
@@ -202,25 +212,71 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
     const star = part(starGeo(), plastic(P.sun, { glow: 0.3 }), 0, 0.46, 0.52, 0.36);
     g.add(star);
     g.userData.pick = j.id;
-    return { g, juice, lid, star };
+    const target = new THREE.Mesh(geo.ball(10),hitMat);
+    target.position.y = 1.066;
+    target.scale.set(.923,1.17,.606);
+    g.add(target);
+    return { g, juice, lid, star, target };
   }
 
+  // On a tall screen the door swings all the way back. Perch the door
+  // toys on the lid so neither the hinges nor a touch target get cropped.
+  let portrait:boolean | undefined;
+  function layout(tall:boolean) {
+    portrait=tall;
+    group.position.set(tall?.8:0,tall?-1.035:0,0);
+    stage.view.fitWidth=tall?8.71:13.6;
+    stage.view.fitHeight=tall?12.98:10.6;
+    (tall?fridge:hinge).add(snacks);
+    let i=0;
+    for(const item of treats.values()) {
+      item.rotation.z=0;
+      item.userData.hop=0;
+      if (!tall) {
+        item.position.copy(resting.get(item)!);
+        item.scale.setScalar(1);
+        item.rotation.y=item===cup?0:2.14;
+      } else if (item===cup) {
+        item.position.set(0,8.62,.32);
+        item.scale.setScalar(.92);
+      } else {
+        const row=i<3?-1:1;
+        const slot=i%3;
+        item.position.set(row*(1.225+slot*.937),row<0?9.138:9.076,.485);
+        item.scale.setScalar(.758);
+        item.rotation.y=-row*.103;
+        i++;
+      }
+      item.userData.rest=item.position.y;
+    }
+  }
   const stage: FridgeStage = {
     group,
     view: { pos: new THREE.Vector3(1.6, 5.2, 19.5), look: new THREE.Vector3(0.8, 4.1, 0), fitWidth: 13.6, fitHeight: 10.6 },
     spin: false,
     tick(t, dt) {
-      group.position.x = innerWidth < 761 ? .401 : 0;
-      knob.rotation.z += ((cold ? -1.4 : 1.131) - knob.rotation.z) * Math.min(1, 8 * dt);
-      hinge.rotation.y = -swing * (innerWidth < 761 ? 1.77 : 1.95);
-      cupTag.visible = open;
-      const rate = reducedMotion() ? 1 : 1-Math.exp(-5*dt);
+      if (portrait !== (innerHeight >= innerWidth)) layout(innerHeight >= innerWidth);
+      const still=reducedMotion();
+      knob.rotation.z += ((cold ? -1.4 : 1.131) - knob.rotation.z) * (still?1:Math.min(1, 8 * dt));
+      hinge.rotation.y = -swing * (portrait ? Math.PI*1.5 : 1.95);
+      // The racks fold behind the case, too. Leaving the side of the
+      // magnet visible here would make it poke into the top shelf.
+      hinge.visible = !portrait || swing < .986;
+      for (const item of treats.values()) {
+        if (!item.userData.hop) continue;
+        const k = 1 - (item.userData.hop = still?0:Math.max(0,item.userData.hop-dt/.72));
+        item.position.y = item.userData.rest + Math.abs(Math.sin(k*Math.PI*2))*.94*(1-k);
+        item.rotation.z = Math.sin(k*Math.PI*4)*.45*(1-k);
+      }
+      if (nest?.group.visible) nest.tick(t,dt);
+      cupTag.visible = open && !guest;
+      const rate = still ? 1 : 1-Math.exp(-5*dt);
       for (const { g, juice, j, tag } of jars.values()) {
         const picked = sel === j.id;
         if (tag) {
           tag.visible = open && (sel === null || picked);
           const aspect = tag.userData.aspect as number;
-          const h = picked ? 0.68 : Math.min(0.49, 1.24 / aspect);
+          const h = picked ? 0.63 : Math.min(0.52, 1.88 / (aspect*g.scale.x));
           tag.scale.set(h * aspect, h, 1);
         }
         const want = Math.max(0.03, Math.min(1, j.fill)) * 1.4;
@@ -233,8 +289,18 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
       cup.rotation.y = Math.sin(t * 0.8) * 0.2;
       glow.intensity = 5 + Math.sin(t * 2) * 0.6 + cold * 4;
     },
-    pickables: () => open ? [jarRoot, snacks, cup, knob.parent!] : [],
+    guide: () => open && nest?.group.visible ? nest.guide() : null,
+    pickables: () => open ? [
+      ...(nest?.group.visible ? nest.hits : Array.from(jars.values(),j=>j.target)),
+      snacks, cup, knob.parent!,
+    ] : [],
+    onSwipe: on.page,
     onPick(id) {
+      if (id?.startsWith('egg-') && nest?.group.visible) {
+        on.eggs?.();
+        nest.tap(Number(id.slice(4)));
+        return;
+      }
       if (id === 'cold') {
         cold = 1 - cold;
         audio.chime('boop');
@@ -243,19 +309,18 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
       }
       const treat = id && treats.get(id);
       if (!treat) return on.pick(id);
-      if (treat.userData.bouncing) return;
       audio.chime('boing');
-      treat.userData.bouncing = true;
-      const y = treat.position.y;
-      tween(0.72, k => {
-        treat.position.y = y + Math.abs(Math.sin(k * Math.PI * 2)) * 0.94 * (1 - k);
-        treat.rotation.z = Math.sin(k * Math.PI * 4) * 0.45 * (1 - k);
-      }, { ease: ease.lin, done: () => { treat.userData.bouncing = false; } });
+      treat.userData.hop=1;
     },
-    set(list, cupFill) {
-      const keep = new Set(list.slice(0,15).map((j) => j.id));
+    set(list, cupFill, options) {
+      guest = !!options?.guest;
+      const eggs = guest && !!options?.eggs;
+      if (eggs) nest ??= hatchery(fridge,shelves);
+      if (nest) nest.group.visible = eggs;
+      jarRoot.visible = !eggs;
+      const keep = new Set(list.map((j) => j.id));
       for (const [id, x] of jars) if (!keep.has(id)) { jarRoot.remove(x.g); x.tag?.material.map?.dispose(); x.tag?.material.dispose(); jars.delete(id); }
-      list.slice(0, 15).forEach((j, i) => {
+      list.forEach((j, i) => {
         let x = jars.get(j.id);
         if (!x) { const m = jarMesh(j); x = { ...m, j }; jars.set(j.id, x); jarRoot.add(m.g); }
         const relabel = !x.tag || x.j.label !== j.label;
@@ -264,11 +329,14 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
         if (x.j.color !== j.color) x.juice.material = plastic(new THREE.Color(j.color).getHex(), { glow: 0.12 });
         x.j = j;
         // a few jars sit centred on the middle shelf; more fill the shelves from the top
-        const n = Math.min(15, list.length);
-        const row = n <= 5 ? 1 : Math.floor(i / 5), col = i % 5;
-        const inRow = n <= 5 ? n : Math.min(5, n - Math.floor(i / 5) * 5);
-        const y = n <= 5 ? shelves[1] : (shelves[2 - row] ?? 0.3);
-        x.g.position.x = (col - (inRow - 1) / 2) * 1.3;
+        const columns = Math.max(3,Math.ceil(list.length/3));
+        const row = Math.floor(i/columns), col = i%columns;
+        const inRow = Math.min(columns,list.length-row*columns);
+        const y = list.length <= columns ? shelves[1] : shelves[2-row];
+        x.g.position.x = (col - (inRow - 1) / 2) * 6.3/columns;
+        x.target.scale.x = 3.13/columns;
+        x.g.scale.x = x.g.scale.z = columns===3 ? 1.12 : 1;
+        x.target.scale.x /= x.g.scale.x;
         x.g.userData.y = y;
         if (!relabel) return;
         if (x.tag) { x.g.remove(x.tag); x.tag.material.map?.dispose(); x.tag.material.dispose(); }
@@ -290,6 +358,7 @@ export function fridgeStage(on: { pick: (id: string | null) => void }): FridgeSt
     },
     dispose() { glow.dispose(); faces.dispose(); liner.dispose(); jarBody.dispose(); topShape.dispose(); },
   };
+  layout(innerHeight >= innerWidth);
   return stage;
 }
 
