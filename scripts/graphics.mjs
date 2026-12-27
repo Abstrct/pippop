@@ -129,9 +129,12 @@ try {
   // Interrupt the initial download, before even the fallback can mount.
   // Both the star and the reload control must already be on the page.
   const blocked = ['https://*','*.webp*'];
-  await guest.send('Network.setBlockedURLs', { urls: [...blocked,'*/assets/index-*.js'] });
-  await guest.goto(server.origin+site.BASE+'#/hi');
-  await guest.waitFor('!!document.querySelector("#boot.slow .boot-again")?.offsetHeight',{timeout:4000});
+  for (const asset of ['css','js']) {
+    await guest.send('Network.setBlockedURLs', { urls: [...blocked,'*/assets/index-*.'+asset] });
+    await guest.goto(server.origin+site.BASE+'#/hi');
+    await guest.waitFor('!!document.querySelector("#boot.slow .boot-again")?.offsetHeight',{timeout:4000});
+    assert.ok(!await guest.eval('document.body.dataset.room'));
+  }
   assert.equal(await guest.eval(`const star = document.querySelector(".boot-buddy img");
     await star.decode(); return star.naturalWidth>0`),true);
   await guest.send('Network.setBlockedURLs', { urls: blocked });

@@ -37,10 +37,15 @@ function analytics(): Plugin {
 function site(): Plugin {
   let outDir = 'dist';
   const swap = (s: string) => s.split(HOME + '/').join(SITE + '/').split(HOME).join(SITE);
+  // The star has its own art and CSS. Let it render during the download
+  // while preserving cascade order before any room styles Vite adds later.
+  function starFirst(html: string) {
+    return html.replaceAll('<link rel="stylesheet"', '<link rel="stylesheet" data-entry-style media="print" fetchpriority="high"');
+  }
   return {
     name: 'pippop-site',
     configResolved(c) { outDir = c.build.outDir; },
-    transformIndexHtml: { order: 'post', handler: (html) => swap(html) },
+    transformIndexHtml: { order: 'post', handler: (html) => starFirst(swap(html)) },
     closeBundle() {
       const dist = resolve(process.cwd(), outDir);   // outDir may be absolute (the smoke test builds into .smoke/)
       for (const f of ['robots.txt', 'sitemap.xml', 'llms.txt']) {

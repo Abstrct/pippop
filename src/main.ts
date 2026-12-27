@@ -218,6 +218,16 @@ document.addEventListener('keydown', (e) => {
 });
 
 async function boot() {
+  // Keep the loading toy and its retry button usable until the game can
+  // appear with all its controls in place, even on a slow connection.
+  for (const link of document.querySelectorAll<HTMLLinkElement>('link[data-entry-style]')) {
+    if (link.hasAttribute('data-failed')) return;
+    if (!link.sheet && !await new Promise<boolean>(resolve => {
+      link.addEventListener('load', () => resolve(true), {once:true});
+      link.addEventListener('error', () => resolve(false), {once:true});
+    })) return;
+    link.media = 'all';
+  }
   const canvas = document.getElementById('world') as HTMLCanvasElement;
   world.mount(canvas);
   // Brief GPU interruptions usually recover before the paper toy is needed.

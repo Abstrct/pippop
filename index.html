@@ -99,6 +99,10 @@
       }
       function entryFailed(event) {
         if (event.target instanceof HTMLScriptElement && event.target.type === 'module') showRetry();
+        if (event.target instanceof HTMLLinkElement && event.target.hasAttribute('data-entry-style')) {
+          event.target.dataset.failed = '';
+          showRetry();
+        }
       }
       window.addEventListener('error', entryFailed, true);
       window.addEventListener('load', () => window.removeEventListener('error', entryFailed, true), { once: true });
