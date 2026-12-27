@@ -109,7 +109,7 @@ export function play(ctx: Ctx): Screen {
     fitWidth: 10.42, fitHeight: 9.98,
   };
   function compose(id: number) {
-    // One row per tray. On phones the drum can run off the sides, but
+    // One row per eight consecutive links. On phones the drum can run off the sides, but
     // leave enough room for moving characters and the outermost handles.
     view.fitWidth = [
        8.9, 8.9, 9.1, 8.1, 8.12, 7.9, 9.6, 7.9,
@@ -118,7 +118,7 @@ export function play(ctx: Ctx): Screen {
        9.3, 7.9, 8.1,10.4, 9.3,10.4, 9.8, 7.9,
        8.9,10.4,10.4,10.4,10.4, 9.1,10.4,10.4,
        9.8, 9.8, 9.8, 9.8, 9.8, 9.8, 9.8, 9.8,
-       9.8,
+       9.8, 10.4, 9.6, 10.2, 9.8, 9.4,
     ][id-1] ?? 10.42;
     // Lift shorter scenes away from the controls, keeping the lens angle.
     const lift = [1,4,5,6,7,8,9,12,16,17,18,19,20,23,27,29,31,33,35,36,38,39,41,47].includes(id) ? .77 : .27;
@@ -332,7 +332,7 @@ export function play(ctx: Ctx): Screen {
       mounted = { num,lead,activity };
       // Never hold the first toy or a room switch for optional play.
       requestAnimationFrame(() => {
-        if (world.current?.group!==group || [3,11,14,33,48,49].includes(num)) return;
+        if (world.current?.group!==group || num>=48 || [3,11,14,33].includes(num)) return;
         void import('../play/antics').then(({antics})=>{
           if (world.current?.group!==group || !activity) return;
           extras=playmates=antics(num,root,group,head,world.camera,activity,wake);
@@ -363,7 +363,10 @@ export function play(ctx: Ctx): Screen {
   let voice: ReturnType<typeof soundBox> | undefined;
   const ray = new T.Raycaster(), cursor = new T.Vector2(), plane = new T.Plane(new T.Vector3(0,0,1)), hit = new T.Vector3();
   function onStage(x: number,y: number) {
-    cursor.set(x/innerWidth*2-1,1-y/innerHeight*2);
+    // The dynamic viewport can change a frame before the canvas catches
+    // up. Match the rectangle used by world.hit and world.toScreen.
+    const r = world.renderer.domElement.getBoundingClientRect();
+    cursor.set((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2);
     ray.setFromCamera(cursor,world.camera); ray.ray.intersectPlane(plane,hit);
     return {x:hit.x,y:hit.y};
   }

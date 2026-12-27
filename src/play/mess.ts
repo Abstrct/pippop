@@ -4,7 +4,8 @@ import { audio } from '../core/audio';
 import { cast, cord, sides } from '../world/craft';
 import { ease, reducedMotion } from '../world/kit';
 import { glass, tint, type Mess } from './mess-glass';
-import { inFront, suds } from './mess-suds';
+import { inFront } from './foreground';
+import { suds } from './mess-suds';
 import { workshop } from './mess-workshop';
 import type { Activity, PlayContext, Point, Touch } from './types';
 

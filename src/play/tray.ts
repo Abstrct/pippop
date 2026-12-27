@@ -18,6 +18,16 @@ export function picture(n: number) {
 
 export function tray(select: (id: number) => void, dismiss: () => void) {
   let current = 0, shelf = 0;
+  // Each tray gets one more picture. Keep the first 49 links and the
+  // order of the original eight pictures on each tray.
+  const trays = [
+    [1,2,3,4,5,6,7,8,54],
+    [9,10,11,12,13,14,15,16,52],
+    [17,18,19,20,21,22,23,24,51],
+    [25,26,27,28,29,30,31,49,32],
+    [33,34,35,36,37,38,39,40,50],
+    [41,42,43,44,45,46,47,48,53],
+  ];
   const tabs = ['Bear','Touch','Surprises','Sounds','Worlds','Make'];
   const pages = h('div',{class:'play-pages'});
   const keys = h('div',{class:'play-keys'});
@@ -27,10 +37,7 @@ export function tray(select: (id: number) => void, dismiss: () => void) {
     shelf = n;
     for (const [i,b] of [...pages.children].entries()) b.setAttribute('aria-pressed',String(i === n));
     const focused = keys.contains(document.activeElement);
-    // Keep all existing deep links. The wash kitchen sits beside Bath.
-    const ids=Array.from({length:8},(_,i)=>n*8+i+1);
-    if (n===3) ids.splice(7,0,49);
-    keys.classList.toggle('play-nine',ids.length===9);
+    const ids = trays[n];
     keys.replaceChildren(...ids.map(num => {
       const [label] = toys[num-1];
       return h('button',{type:'button',class:'play-key','aria-label':label,'data-toy':num,
@@ -47,7 +54,7 @@ export function tray(select: (id: number) => void, dismiss: () => void) {
     current = id;
     if (!pages.children.length) sets.forEach((key,i) => pages.append(
       h('button',{type:'button',class:'play-round','aria-label':tabs[i],onclick:()=>page(i,Math.sign(i-shelf))},icon(key,42))));
-    page(id===49 ? 3 : Math.floor((id - 1)/8));
+    page(trays.findIndex(ids => ids.includes(id)));
     drawer.hidden = false;
     keys.querySelector<HTMLElement>('[aria-current=true]')?.focus({preventScroll:true});
   }

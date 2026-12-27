@@ -14,11 +14,19 @@ export const toys = [
   ['Blocks','make'], ['Marbles','marbles'], ['Gears','cog'], ['Ice cream','icecream'],
   ['Funny faces','funny'], ['Beads','beads'], ['Grow','watering','flower'], ['Show','theatre'],
   ['Glorious mess','tub','paint'],
+  ['Pippop Express','choo','paint'], ['Animal factory','funny','duck'], ['Flood','cloud','tub'],
+  ['Everything machine','cog','marbles'], ['Giant behind the glass','bear','cloud'],
 ];
-const workshop = ['blocks','marbles','gears','treat','face','beads','garden','stage'];
+const individual = ['blocks','marbles','gears','treat','face','beads','garden','stage',
+  'mess','express','factory','flood','machine','giant'];
 export const sets = ['bear','bubble','gift','music','choo','make'];
 type Maker = (ctx: PlayContext) => Activity;
 export const factories: Record<string, () => Promise<Maker>> = {
+  express: () => import('./express').then(m => m.make),
+  factory: () => import('./factory').then(m => m.make),
+  flood: () => import('./flood').then(m => m.make),
+  machine: () => import('./machine').then(m => m.make),
+  giant: () => import('./giant').then(m => m.make),
   mess: () => import('./mess').then(m => m.make),
   magic: () => import('./magic').then(m => m.make),
   bear: () => import('./bear').then(m => m.bear),
@@ -38,8 +46,7 @@ export const factories: Record<string, () => Promise<Maker>> = {
 export function family(id: number) {
   if (id <= 8 || id === 22 || id === 27) return 'bear';
   if (id === 14) return 'magic';
-  if (id === 49) return 'mess';
-  if (id >= 41) return workshop[id-41];
+  if (id >= 41) return individual[id-41];
   if (id >= 37) return 'network';
   if (id >= 31 || [10,12,16,20].includes(id)) return 'land';
   return id >= 25 ? 'band' : 'surprise';

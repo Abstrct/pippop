@@ -4,23 +4,15 @@ import * as T from 'three';
 import { audio } from '../core/audio';
 import { P, confetti, geo, heartGeo, part, plastic, reducedMotion, sharedGeometry, sharedMaterial } from '../world/kit';
 import { block, cast, joint, oval } from '../world/craft';
-import { blocks, carving, friend, pitch, roof, timber } from './block-shapes';
+import { blocks, carving, columns, rows, friend, pitch, roof, timber, village } from './block-shapes';
 import { clamp, group, shade } from './land-kit';
 import { favouriteColour, recall, remember } from './memory';
 import type { Activity, PlayContext, Touch } from './types';
 
-const columns=5, rows=4;
 const x=(i:number)=>(i-2)*1.522;
 const lane=(v:number)=>clamp(Math.round(v/1.522)+2,0,4);
 const base=1.055, front=1.615, back=-.354;
 const y=(j:number)=>base+pitch*(j+.5);
-const home=()=>[[5,6],[0,4],[1,8,2],[],[0,3]];
-function load():number[][] {
-  const data=recall('village');
-  if (Array.isArray(data) && data.length===columns && data.every(col=>Array.isArray(col) &&
-    col.length<=rows && col.every((id,i)=>Number.isInteger(id) && id>=0 && id<=8 && (!roof(id)||i===col.length-1)))) return data;
-  return home();
-}
 
 function bench(root:T.Group) {
   // Raised shelf at the back, four recessed sample trays at the front.
@@ -109,7 +101,7 @@ export function make(ctx:PlayContext):Activity {
     // All geometries and materials come from the shared kit.
     root.remove(b.node); all.delete(b.node.userData.pick);
   }
-  const piles:Brick[][] = load().map((ids,i)=>ids.map((id,j)=>{
+  const piles:Brick[][] = village().map((ids,i)=>ids.map((id,j)=>{
     const b=spawn(id);
     b.node.position.set(x(i),y(j),back);
     return b;

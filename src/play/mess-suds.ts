@@ -2,19 +2,10 @@ import * as T from 'three';
 import { cast, oval, sides } from '../world/craft';
 import { soapFilm } from '../world/film';
 import { geo, reducedMotion } from '../world/kit';
-import { world } from '../world/world';
+import { inFront } from './foreground';
 
 const { sin, cos, random } = Math;
 const blue = 0x3abbff, pale=0xaeffff, snow=0xfffdf1;
-
-/** Project in front of the glass, preserving the apparent size of each tool
- * and the point touching the screen, even on the curved lip of the drum. */
-export function inFront(o:T.Object3D,x:number,y:number,z=5.38){
-  const eye=world.camera.position, s=1-z/eye.z;
-  o.position.set(x*s,eye.y+(y-eye.y)*s,z);
-  o.scale.setScalar(s);
-  return s;
-}
 
 /** Droplets, soap and flour share a fixed pool. A busy child's two hands
  * cost two draws for the spray and a handful of larger rainbow bubbles. */

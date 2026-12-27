@@ -97,7 +97,7 @@ export function travellingFriends() {
   return (id:number, group:T.Group, camera:T.PerspectiveCamera) => {
     // Keep the drawing surface, precision music keys, puppet recording
     // and the dark bedtime sky clear. Don't double the sneeze butterfly.
-    if ([3,6,8,11,14,20,27,28,30,33,36,38,46,48,49].includes(id)) return;
+    if (id>=48 || [3,6,8,11,14,20,27,28,30,33,36,38,46].includes(id)) return;
     const layer=new T.Group();
     group.add(layer);
     const pos=new T.Vector3(), perch=new T.Vector2(), start=new T.Vector2(), target=new T.Vector2();
