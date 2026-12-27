@@ -121,6 +121,8 @@ export function bath(s: Scene): Activity {
   let leap=2, lead=0, fishX=0, duckX=1.72;
   const swimmers=[bear,duck].map(toy=>({toy,dip:0,speed:0}));
   const wait=new Map<number,number>();
+  // Two fingers that land together should agree on which way the water goes.
+  const pats=new Map<number,boolean>();
   function bounce(index:number){
     const b=swimmers[index];
     b.speed=6.8;
@@ -137,22 +139,19 @@ export function bath(s: Scene): Activity {
     if(fill)spray.splash(-1.92,-.67,.75);
     else {spray.splash(2.52,1.19,.61);suds=0;}
   }
-  const choose=(p: Touch)=>change(p.key==='tap' || (p.key!=='plug' && !full));
+  const choose=(p: Touch)=>pats.set(p.id,p.key==='tap' || (p.key!=='plug' && !full));
   return {
     hint:()=>full?[mark(plug,0,.64),mark(plug,0,1.92)]:[mark(knob,0,0,.369)],
     down(p) {
-      if(!full)return;
+      if(!full){choose(p);return;}
       const index=swimmers.findIndex(b=>b.toy.root.userData.pick===p.key);
       if(index>=0){wait.set(p.id,index);return;}
       if(p.key===fish.root.userData.pick){
         leap=0;lead=2;fishX=fish.root.position.x;
         fish.squash(.62);audio.chime('boop');
         spray.splash(fishX,fish.root.position.z,.91);
+        return;
       }
-    },
-    tap(p) {
-      if(full && p.key===fish.root.userData.pick)return;
-      if(full && swimmers.some(b=>b.toy.root.userData.pick===p.key))return;
       choose(p);
     },
     move(p) {
@@ -164,12 +163,16 @@ export function bath(s: Scene): Activity {
         fishX=clamp(p.x,-2.26,2.26);lead=2;
         return;
       }
-      if(Math.hypot(p.dx,p.dy)>.43){
+      if(Math.abs(p.dy)>.7){
+        pats.delete(p.id);
         const fill=p.key==='tap'||(p.key!=='plug'&&p.dy>0);
         if(fill!==full)change(fill);
       }
     },
     up(p,cancelled){
+      const fill=pats.get(p.id);
+      pats.delete(p.id);
+      if(!cancelled && fill!==undefined)change(fill);
       const index=wait.get(p.id);
       wait.delete(p.id);
       if(index!==undefined && !cancelled && full)bounce(index);
@@ -373,8 +376,7 @@ export function snow(s: Scene): Activity {
   }
   return {
     hint:()=>[mark(globe,1.65,3,2.37),mark(globe,-1.65,3,2.37)],
-    ...swipes(.58,(_p,dx)=>gust(dx<0?-1:1)),
-    tap:p=>gust(p.x>0?-1:1),
+    ...swipes(.58,p=>gust(p.x>0?-1:1),(_p,dx)=>gust(dx<0?-1:1)),
     tick(t,dt){
       speed*=Math.exp(-dt*.86);
       const k=Math.min(1,Math.abs(speed)*.5);
@@ -528,6 +530,7 @@ export function night(s: Scene): Activity {
   const light=new T.PointLight(0xffc854,0,6);light.position.set(-2.01,1.74,1.26);root.add(light);
   let amount=0, target=0, dim=false;
   const tint=new T.Color(), day=new T.Color(0x72dbff), nightColor=new T.Color(0x171656);
+  const pats=new Map<number,number>();
   let previous=-1;
   function set(next:number) {
     if(target!==next)audio.chime(next?'nap':'wake');
@@ -537,19 +540,24 @@ export function night(s: Scene): Activity {
   return {
     hint:()=>target?[mark(moon,-.69,.09)]:[mark(sun.root,0,.91),mark(sun.root,0,-.62)],
     down(p){
-      if(!target)return;
-      if(p.key==='quilt')cover.hold(p);
-      else if(p.key.startsWith('star'))twinkle(p);
-    },
-    tap(p) {
-      if(target && p.key==='lamp'){dim=!dim;audio.chime('tap');}
-      else if(!target || (p.key!=='quilt'&&!p.key.startsWith('star')))set(1-target);
+      if(target && p.key==='quilt')cover.hold(p);
+      else if(target && p.key.startsWith('star'))twinkle(p);
+      else if(target && p.key==='lamp'){dim=!dim;audio.chime('tap');}
+      else pats.set(p.id,1-target);
     },
     move(p){
       if(p.key==='quilt')cover.drag(p);
-      else if(!p.key.startsWith('star') && Math.abs(p.dy)>.45)set(p.dy<0?1:0);
+      else if(!p.key.startsWith('star') && Math.abs(p.dy)>.73) {
+        pats.delete(p.id);
+        set(p.dy<0?1:0);
+      }
     },
-    up(p,cancelled){if(p.key==='quilt')cover.release(p,cancelled);},
+    up(p,cancelled){
+      const next=pats.get(p.id);
+      pats.delete(p.id);
+      if(!cancelled && next!==undefined)set(next);
+      if(p.key==='quilt')cover.release(p,cancelled);
+    },
     tick(t,dt){
       amount=reducedMotion()?target:T.MathUtils.damp(amount,target,3.7,dt);
       const color=tint.copy(day).lerp(nightColor,amount).getHex();

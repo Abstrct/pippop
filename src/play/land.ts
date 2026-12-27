@@ -165,8 +165,7 @@ function shake(s: Scene): Activity {
   };
   return {
     hint: () => [mark(mat,-3.82,.91,.94),mark(mat,-2.43,1.89,.94)],
-    ...swipes(.49, (_p,dx,dy) => jerk(Math.sign(Math.abs(dx)>Math.abs(dy)?dx:dy))),
-    tap(p) { jerk(p.x>0 ? 1 : -1); },
+    ...swipes(.49, p=>jerk(p.x>0 ? 1 : -1), (_p,dx,dy) => jerk(Math.sign(Math.abs(dx)>Math.abs(dy)?dx:dy))),
     tick(t,dt) {
       chime=Math.max(0,chime-dt); grip=Math.max(0,grip-dt*.7);
       const hold = Math.min(1,grip*4);
@@ -255,8 +254,7 @@ function ducks(s: Scene): Activity {
   }
   return {
     hint:()=>timer?[mark(changed[0].root,0,.6),mark(changed[1].root,0,.6)]:[mark(cast[1].root,0,.63,.441)],
-    tap:quack,
-    ...swipes(1.45,quack),
+    ...swipes(1.45,quack,quack),
     tick(t,dt) {
       if(timer>0 && (timer=Math.max(0,timer-dt))===0) { s.style('land-ducks',false); ctx.sky(); }
       const still=reducedMotion();

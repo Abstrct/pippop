@@ -475,7 +475,7 @@ function bedtime(a: Theatre): Activity {
     start = a.time; audio.chime('nap');
   }
   return {
-    tap: startYawning,
+    down: startYawning,
     tick(t) {
       if (order.length && !night) {
         const i = order[index], c = friends[i];
@@ -537,6 +537,8 @@ function tickle(a: Theatre): Activity {
   let laughs = 0, last = -10, since = -10, voice = -10;
   const spot = new THREE.Vector2();
   let brush: { id: number; moved: boolean; over: boolean; next: number; tickled: boolean } | null = null;
+  const onBear = (p: Touch) => abs(p.x) < 1.94 && p.y > -.4 && p.y < 4.42;
+  const brushAt = (p: Touch) => ({ id: p.id, moved: false, over: true, next: a.time + .09, tickled: false });
   function aim(x: number, y: number) {
     // When the tip reaches an ear, let the handle hang to that side of the grin.
     if (y > 2.25 && abs(x) < .88) x = x < -.26 ? -.88 : .88;
@@ -556,16 +558,22 @@ function tickle(a: Theatre): Activity {
   }
   return {
     down(p) {
-      if (brush || laughs === count) return;
-      brush = { id: p.id, moved: false, over: true, next: a.time + .09, tickled: false };
+      // A thumb holding the edge of the screen mustn't own the feather.
+      if (laughs === count || (brush && !onBear(p) && p.key !== 'feather')) return;
+      brush = brushAt(p);
       // A tap or a still hand anywhere works, including on the feather itself.
       if (abs(p.x) > 1.58 || p.y < -.2 || p.y > 4.3) spot.set(.08, 1.17);
       else aim(p.x * .79, min(p.y + .32, 3.52));
     },
     move(p) {
-      if (!brush || p.id !== brush.id || (!brush.moved && Math.hypot(p.dx, p.dy) < .36)) return;
+      if (laughs === count) return;
+      if (p.id !== brush?.id) {
+        if (brush?.over || !onBear(p)) return;
+        brush = brushAt(p);
+      }
+      if (!brush.moved && Math.hypot(p.dx, p.dy) < .36) return;
       brush.moved = true;
-      brush.over = abs(p.x) < 1.94 && p.y > -.4 && p.y < 4.42;
+      brush.over = onBear(p);
       aim(p.x, p.y + .32);
       if (brush.over && a.time - last > .235) laugh();
     },

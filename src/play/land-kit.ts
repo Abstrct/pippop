@@ -64,11 +64,12 @@ export function cord(parent:T.Object3D, color:number, r:number, points:T.Vector3
   return cable;
 }
 
-// Dragging across the toy works anywhere on the canvas, even if the first touch missed.
-export function swipes(step: number, act: (p: Touch, dx: number, dy: number) => void) {
+// Start on contact. A wobbly pat or a long hold gives one response, then
+// every full stroke gives another without an extra tap on release.
+export function swipes(step: number, pat: (p: Touch) => void, act: (p: Touch, dx: number, dy: number) => void) {
   const last = new Map<number, Point>();
   return {
-    down(p: Touch) { last.set(p.id, { x: p.x, y: p.y }); },
+    down(p: Touch) { last.set(p.id, { x: p.x, y: p.y }); pat(p); },
     move(p: Touch) {
       const a = last.get(p.id);
       if (!a) return;
