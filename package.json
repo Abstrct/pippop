@@ -15,6 +15,7 @@
     "smoke:guest": "node scripts/guest.mjs",
     "smoke:player": "node scripts/player.mjs",
     "smoke:graphics": "node scripts/graphics.mjs",
+    "smoke:idle": "node scripts/idle.mjs",
     "smoke:play": "node scripts/play.mjs",
     "soak:play": "node scripts/play-soak.mjs",
     "play:icons": "node scripts/play-icons.mjs",

@@ -86,6 +86,7 @@ export function hi(ctx: Ctx): Screen {
   function paint() {
     if (left) return;
     decide();
+    stage.idlePacing = step === 'start' && !busy;
     if (el.dataset.step !== step) { stage.tuck(); world.resetZoom(); }
     el.dataset.step = step;
     parcel.hidden=step!=='start';

@@ -143,6 +143,7 @@ export function toys(ctx: Ctx): Screen {
   let lastSig = '', lastRow = '';
   function paint() {
     const p = empire.commander;
+    stage.idlePacing = wallet.state === 'empty';
     const items = ORDER.map((id) => ({ type: id, can: !p || (!!typeOf(id) && !why(p, typeOf(id)!)), have: !!p && owned(p,id)>0 }));
     const sig = JSON.stringify(items);
     if (sig !== lastSig) { lastSig = sig; stage.set(items); }

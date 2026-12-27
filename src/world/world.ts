@@ -18,6 +18,8 @@ export interface Stage {
   spin?: boolean;
   /** Keep a still frame behind a covering panel until play resumes. */
   paused?(): boolean;
+  /** In quiet guest rooms we can draw less often between visits to the controls. */
+  idlePacing?: boolean;
   tick(t: number, dt: number): void;
   /** Objects that can be tapped; each carries userData.pick (an id) on itself or a parent. */
   pickables(): THREE.Object3D[];
@@ -40,6 +42,9 @@ class World {
   camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   private stage: Stage | null = null;
   private frozen = false;
+  private idleAt = 0;
+  private drawnAt = 0;
+  private wake = () => { this.idleAt = performance.now() + 10_000; };
   private timer = new THREE.Timer();
   private t = 0;
   private canvas!: HTMLCanvasElement;
@@ -101,6 +106,7 @@ class World {
     });
     // Three's own listener has rebuilt its context by the time we run.
     canvas.addEventListener('webglcontextrestored', () => {
+      this.wake();
       this.ok = true;
       setTweenFrames(true);
       this.frozen = false;
@@ -111,7 +117,7 @@ class World {
       r.shadowMap.needsUpdate = true;
     });
     this.wire();
-    r.setAnimationLoop(() => this.frame());
+    r.setAnimationLoop(time => this.frame(time));
   }
 
   private resize() {
@@ -121,7 +127,9 @@ class World {
     const pixels = matchMedia('(pointer: coarse)').matches ? 2_100_000 : 4_200_000;
     const full = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(pixels / (w * h)));
     const ratio = this.quality >= 2 ? full * 0.8 : full;
-    if (this.width === w && this.height === h && ratio === this.renderer.getPixelRatio()) return;
+    const resized = this.width !== w || this.height !== h;
+    if (!resized && ratio === this.renderer.getPixelRatio()) return;
+    if (resized) this.wake();
     this.frozen = false;
     this.width = w; this.height = h;
     this.renderer.setDrawingBufferSize(w, h, ratio);
@@ -136,6 +144,7 @@ class World {
   private finishExit?: () => void;
   /** Bring in a new stage; the old one floats off into the sky. */
   use(next: Stage | null, o: { instant?: boolean } = {}) {
+    this.wake();
     const old = this.stage, instant = o.instant || reducedMotion() || !this.ok;
     this.stopEntrance?.();
     this.stopEntrance = undefined;
@@ -234,6 +243,11 @@ class World {
     return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
   }
   private wire() {
+    // A story button can wake the stage just as surely as a finger on the glass.
+    for (const event of ['pointerdown','pointermove','pointerup','pointercancel','wheel','keydown','keyup','click','focusin','resize','pageshow']) {
+      window.addEventListener(event, this.wake, { capture: true, passive: true });
+    }
+    matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', this.wake);
     const el = this.canvas;
     const zoomTo = (z: number) => { this.zoom = THREE.MathUtils.clamp(z, 0.6, 1.5); };
     el.style.touchAction = 'none';
@@ -322,7 +336,7 @@ class World {
     window.addEventListener('blur', () => { this.cancelGesture(); this.hover(null); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { this.cancelGesture(); this.hover(null); }
-      else this.frozen = false;
+      else { this.wake(); this.frozen = false; }
     });
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -392,7 +406,7 @@ class World {
     return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, behind: p.z > 1 };
   }
 
-  private frame() {
+  private frame(time: number) {
     if (!this.ok || document.hidden) return;
     this.timer.update();
     // Redraw once after a resize, room change or restored WebGL context.
@@ -434,7 +448,13 @@ class World {
       if (!v?.enabled || v.offsetX !== this.frameX || v.offsetY !== offY || v.width !== this.width || v.height !== this.height)
         this.camera.setViewOffset(this.width, this.height, this.frameX, offY, this.width, this.height);
     } else if (v?.enabled) this.camera.clearViewOffset();
-    if (!paused) this.govern();
+    // Pace only the expensive render. Keep time, hits and the moving parts
+    // above in step with every animation frame, even at rest. Leave a little
+    // tolerance for the browser's rounded 16.67 ms refresh timestamps.
+    const idle = !!st?.idlePacing && !paused && time >= this.idleAt && !this.pointers.size && !this.sweeps.size;
+    if (idle && time - this.drawnAt < (reduced ? 200 : 1000 / 30) - 1) return;
+    this.drawnAt = time;
+    if (!paused) this.govern(idle);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -448,12 +468,13 @@ class World {
   private qLast = performance.now();
   private qTick = 0;
   private qGood = 0;
-  private govern() {
+  private govern(idle: boolean) {
     const now = performance.now(), dt = now - this.qLast; this.qLast = now;
-    if (document.hidden || dt > 250) { this.qAt = now; this.qFrames = this.qSlow = 0; return; }   // a hidden tab or a stall is not a slow frame
-    this.qFrames++; if (dt > 22) this.qSlow++;
     const r = this.renderer;
     if (this.quality > 0) { r.shadowMap.autoUpdate = false; if (++this.qTick % 3 === 0) r.shadowMap.needsUpdate = true; }
+    // Deliberately spaced draws tell us nothing about the device's speed.
+    if (idle || document.hidden || dt > 250) { this.qAt = now; this.qFrames = this.qSlow = this.qGood = 0; return; }
+    this.qFrames++; if (dt > 22) this.qSlow++;
     if (now - this.qAt < 2500) return;
     const slow = this.qSlow / Math.max(1, this.qFrames);
     const was = this.quality;

@@ -8,6 +8,7 @@ import { world } from '../world/world';
 import { carousel } from '../world/book';
 import { reducedMotion } from '../world/kit';
 import { audio } from '../core/audio';
+import { wallet } from '../wallet/wallet';
 import { TOYS, isMatToy } from '../lore';
 import { typeOf } from '../data/catalogue';
 import type { Ctx, Screen } from './types';
@@ -17,6 +18,9 @@ const PICK_KEY = 'pippop.book.pick';
 
 export function book(_ctx: Ctx): Screen {
   const stage = carousel((id) => showToy(id));
+  const pace = () => { stage.idlePacing = wallet.state === 'empty'; };
+  pace();
+  const unwatch = wallet.onChange(pace);
   world.use(stage);
   const bit = (e: string, size: number) => (e === '>' ? h('span', { class: 'small-word' }, '›') : hasIcon(e) ? icon(e, size) : h('span', { class: 'small-word' }, e));
   // a card answers a tap: it wiggles, squeaks and says its word (unless the sound is off)
@@ -220,6 +224,7 @@ export function book(_ctx: Ctx): Screen {
   queueMicrotask(frame);
   requestAnimationFrame(frame);
   return { el, title: 'Book', leave() {
+    unwatch();
     flip?.cancel(); observer.disconnect();
     window.removeEventListener('resize', frame);
     window.removeEventListener('keydown', keys);
