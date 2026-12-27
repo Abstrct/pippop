@@ -25,14 +25,18 @@ export interface SkyStage extends Stage {
 
 const HOOPS = [{ r: 3.2, y: 5.6 }, { r: 5.6, y: 3.6 }, { r: 8.0, y: 1.6 }, { r: 10.4, y: -0.4 }, { r: 12.8, y: -2.4 }, { r: 15.2, y: -4.4 }];
 
-export function skyStage(on: { pick: (i: number | null) => void; turn: (direction: number) => void }): SkyStage {
+export function skyStage(on: { pick: (i: number | null) => void; turn: (direction: number) => void }, guest = false): SkyStage {
   const root = new THREE.Group(), group = new THREE.Group(), close = nearby();
   root.add(group, close.root);
   close.root.visible = false;
   let wide: Stage['view'];
-  const hub = new THREE.Group(); hub.position.y = 9.2; group.add(hub);
+  const hubY = 9.2, topBead = .979;
+  const pin = new THREE.Group(); group.add(pin);
+  const hub = new THREE.Group(); hub.position.y = hubY; pin.add(hub);
+  hub.userData.pick = 'star';
   // the hub: a big wooden star on a ring, hanging from a string to the sky
-  const star = part(starGeo(), plastic(P.sun, { glow: 0.18 }), 0, 0.69, 0, 3.06); hub.add(star);
+  const gold = plastic(P.sun, { glow: 0.18 });
+  const star = part(starGeo(), gold, 0, 0.69, 0, 3.06); hub.add(star);
   star.userData.pick = 'star';
   let pat = 0;
   const eyes = [-1, 1].map((side) => {
@@ -48,9 +52,10 @@ export function skyStage(on: { pick: (i: number | null) => void; turn: (directio
     p.add(part(geo.ring(.083,.022,18),plastic(P.peach),0,.595),
       part(geo.ball(12),plastic(P.pink),0,.72,0,.06),
       part(geo.ball(12),plastic(P.sky),0,.86,0,.082),
-      part(geo.ball(12),plastic(P.sun),0,.979,0,.04));
+      part(geo.ball(12),plastic(P.sun),0,topBead,0,.04));
   });
-  hub.add(part(geo.cyl(0.04, 0.04, 30, 6), plastic(P.white), 0, 15, 0));
+  const string = part(geo.cyl(0.04, 0.04, 30, 6), plastic(P.white), 0, hubY + 15, 0);
+  group.add(string);
   const hubRing = part(geo.ring(1.3, 0.12, 48), plastic(P.red), 0, -0.4, 0); hubRing.rotation.x = Math.PI / 2; hub.add(hubRing);
   detail(hub, 'sky-ring', p => {
     for (let i = 0; i < 16; i++) {
@@ -103,6 +108,7 @@ export function skyStage(on: { pick: (i: number | null) => void; turn: (directio
   let meTag: THREE.Sprite | null = null, selTag: THREE.Sprite | null = null;
 
   let kids: SkyKid[] = [];
+  const starAlone = () => guest && !kids.length;
   const slots: { hoop: number; a: number; len: number; phase: number }[] = [];
   let sel: number | null = null, me = -1, hov: number | null = null, calm = 1;
   const col = new THREE.Color(), matrix = new THREE.Matrix4();
@@ -234,21 +240,39 @@ export function skyStage(on: { pick: (i: number | null) => void; turn: (directio
         pat = Math.max(0, pat - dt * 1.4);
       }
       else pat = 0;
-      star.rotation.z = Math.sin(t * 1.15) * 0.09 + Math.sin(pat * Math.PI * 4) * pat * 0.35;
+      const rock = Math.sin(t * 1.15) * 0.09 + Math.sin(pat * Math.PI * 4) * pat * 0.35;
+      if (starAlone()) {
+        // Swing from the last bead. A drag still spins the ring beneath the face.
+        pin.rotation.set(0, -root.rotation.y, rock * .46);
+        hub.rotation.y = root.rotation.y;
+      } else star.rotation.z = rock;
       const blink = !still && t % 4.6 < 0.14;
       for (const eye of eyes) eye.scale.y = blink ? 0.006 : 0.038;
       if (dirty || !still || root.rotation.y !== lastTurn) paint(t);
     },
-    pickables: () => close.root.visible ? close.hits : [baseM, star],
+    pickables: () => close.root.visible ? close.hits : starAlone() ? [hub] : [baseM, star],
     onSwipe: on.turn,
-    guide: () => close.root.visible ? close.guide() : stage.anchor(me === 0 ? 1 : 0),
+    guide() {
+      if (close.root.visible) return close.guide();
+      // Point at one tip so the hand leaves the smile visible.
+      if (starAlone()) return star.localToWorld(new THREE.Vector3(.31, .08, .13));
+      return stage.anchor(me === 0 ? 1 : 0);
+    },
     instancedPick: (_m, i) => (i < kids.length ? String(i) : null),
     onPick(id) {
       // Even before the first pets arrive, the big star is a toy.
       if (id === 'star') {
         audio.chime('boing');
         if (close.root.visible) { close.pat(); return; }
-        if (pat < 0.6) confetti(group, hub.position, { n: 12, stars: true, power: 1.8 });
+        if (starAlone() && reducedMotion()) {
+          // A visible response even with motion and sound both off.
+          star.material = star.material === gold ? plastic(P.pink, { glow: .18 }) : gold;
+          return;
+        }
+        if (pat < 0.6) {
+          if (starAlone()) confetti(group, group.worldToLocal(star.localToWorld(new THREE.Vector3(0, .03, .18))), { n: 22, stars: true, power: 3.6 });
+          else confetti(group, hub.position, { n: 12, stars: true, power: 1.8 });
+        }
         pat = 1;
         return;
       }
@@ -269,13 +293,25 @@ export function skyStage(on: { pick: (i: number | null) => void; turn: (directio
       me = kids.findIndex((k) => k.me);
       layout();
       // only as many hoops as there are kids to hang, and the camera framed to fit them
-      const used = (slots.at(-1)?.hoop ?? 0) + 1;
+      const used = starAlone() ? 0 : (slots.at(-1)?.hoop ?? 0) + 1;
       hoops.forEach((h, i) => { h.visible = i < used; });
       braces.count = beads.count = used * 4;
-      const H = HOOPS[used - 1];
-      const ly = (11 + H.y - 2.4) / 2 - H.r * 0.19;
-      const pos = new THREE.Vector3(0, ly + 2.7 + H.r * 0.24, 8 + H.r * 2.0), look = new THREE.Vector3(0, ly, 0);
-      wide = { pos, look, fitWidth: H.r * 2 + 3, fitHeight: 14 - H.y + H.r * 0.53 };
+      const pivot = used ? 0 : hubY + star.position.y + topBead * star.scale.y;
+      pin.position.y = pivot;
+      hub.position.y = hubY - pivot;
+      string.position.y = (pivot || hubY) + 15;
+      pin.rotation.set(0, 0, 0);
+      hub.rotation.y = star.rotation.z = 0;
+      if (used) {
+        star.material = gold;
+        const H = HOOPS[used - 1];
+        const ly = (11 + H.y - 2.4) / 2 - H.r * 0.19;
+        const pos = new THREE.Vector3(0, ly + 2.7 + H.r * 0.24, 8 + H.r * 2.0), look = new THREE.Vector3(0, ly, 0);
+        wide = { pos, look, fitWidth: H.r * 2 + 3, fitHeight: 14 - H.y + H.r * 0.53 };
+      } else {
+        // Without a roster, fill the opening with the star and its beaded ring.
+        wide = { pos: new THREE.Vector3(0, 11.3, 7.25), look: new THREE.Vector3(0, 10.18, 0), fitWidth: 4.9, fitHeight: 5.95 };
+      }
       if (world.current !== stage) stage.view = wide;
       const tops = [0x7FD35B, 0x9BE3C4, 0xFFE08A, 0xBFE6FF, 0xFFC2D6, 0xD9C2F0];
       // a kid asleep for a long while has a dim, grey mat top: an easy target, or a quiet neighbour

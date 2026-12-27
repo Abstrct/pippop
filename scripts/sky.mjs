@@ -22,9 +22,10 @@ try {
   await page.emulateMedia({ 'prefers-reduced-motion': 'reduce' });
   // The live feed stays disconnected. Chrome fulfills ledger requests locally, including card reads.
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.WebSocket = class {}' });
+  let response = 'truncated';
   page.on('Fetch.requestPaused', ({ requestId, request }) => {
     const path = new URL(request.url).pathname;
-    const data = path === '/structs/player' ? { Player: roster }
+    const data = path === '/structs/player' ? { Player: response === 'empty' ? [] : roster }
       : path.startsWith('/structs/player/') ? { Player: roster.find(k => path.endsWith('/' + k.id)) }
       : path.startsWith('/structs/planet/') ? { Planet: { id: path.split('/').at(-1) } }
       : path === '/structs/grid' ? { gridRecords: [] }
@@ -32,16 +33,14 @@ try {
       : path.endsWith('/blocks/latest') ? { block: { header: { height: '1' } } } : {};
     return page.send('Fetch.fulfillRequest', { requestId, responseCode: 200,
       responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }],
-      body: Buffer.from(JSON.stringify(data)).toString('base64') });
+      body: Buffer.from(response === 'truncated' && path === '/structs/player' ? '' : JSON.stringify(data)).toString('base64') });
   });
   await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] });
   const wait = expression => page.waitFor(expression, { timeout: 9000, every: 50 });
   const touch = (type, x, y) => page.send('Input.dispatchTouchEvent', {
     type, touchPoints: x == null ? [] : [{ x, y, id: 1 }],
   });
-  const controls = async full => {
-    const keys = ['.sky-find', '.sky-dice', '.sky-scale[aria-pressed="' + full + '"]'];
-    if (!full) keys.push('.sky-prev', '.sky-next');
+  const reachable = async keys => {
     assert.deepEqual(await page.eval(`${JSON.stringify(keys)}.filter(key => {
       const el = document.querySelector(key);
       if (!el) return true;
@@ -49,6 +48,11 @@ try {
       return r.width < 42 || r.height < 42 || r.top < 0 || r.left < 0 || r.bottom > innerHeight ||
         r.right > innerWidth || !el.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
     })`), [], 'unreachable Sky controls at ' + page.viewport.width + 'px');
+  };
+  const controls = full => {
+    const keys = ['.sky-find', '.sky-dice', '.sky-scale[aria-pressed="' + full + '"]'];
+    if (!full) keys.push('.sky-prev', '.sky-next');
+    return reachable(keys);
   };
   const card = () => wait('document.querySelector(".sky-pet:not([hidden]) h2")?.textContent');
   const close = async () => {
@@ -78,13 +82,48 @@ try {
     assert.equal(await page.eval('document.querySelector(".sky-pet .acts .sky").hash'), '#/mat/' + roster[i].id);
     if (dismiss) await close();
   };
+  await page.setViewport(320, 568, { mobile: true });
   await page.goto(server.origin + site.BASE + '#/sky');
-  await wait('!document.querySelector("#boot") && !!document.querySelector(".sky-dice:not([hidden])")');
+  await wait('!document.querySelector("#boot") && !!document.querySelector(".sky-tools [role=status] button")');
   // Use the same projected target as the helping hand, regardless of Vite's export names.
   await page.eval(`const entry = await import(document.querySelector('script[type=module][src]').src);
     window.sky = Object.values(entry).find(x => x?.toScreen && x.current?.anchor);
     window.hanging = () => Array.from({ length: sky.current.count().n }, (_, i) => i)
       .filter(i => sky.current.anchor(i));`);
+  const play = '.sky-tools a[href="#/play/37"]', retry = '.sky-tools [role=status] button';
+  const starColor = () => page.eval(`const star = sky.current.pickables().flatMap(o => [o, ...o.children])
+    .find(o => o.isMesh && o.userData.pick === 'star'); return star.material.color.getHex();`);
+  for (const [w, h] of [[320, 568], [568, 320]]) {
+    await page.setViewport(w, h, { mobile: true });
+    await wait(`sky.camera.view?.fullWidth === ${w} && sky.camera.view?.fullHeight === ${h}`);
+    const star = await wait(`const spot = sky.toScreen(sky.current.guide());
+      return document.elementFromPoint(spot.x, spot.y)?.id === 'world' && sky.hit(spot.x, spot.y, true) === 'star' && spot;`);
+    const before = await starColor();
+    await touch('touchStart', star.x, star.y);
+    await touch('touchEnd');
+    assert.notEqual(await starColor(), before, 'a pat needs feedback even with reduced motion');
+    if (w > h) await page.eval('document.querySelector(".d-sky").focus()');
+    await page.key('Space');
+    assert.equal(await starColor(), before);
+    await reachable([play, retry]);
+    assert.deepEqual(await page.eval('hanging()'), []);
+  }
+  await wait(`document.querySelector('${play} img')?.naturalWidth`);
+  await page.eval(`document.querySelector('${play}').focus()`);
+  await page.key('Enter');
+  await wait('document.querySelector(".play-room")?.dataset.toy === "37" && !!document.querySelector(".play-surface:not([aria-busy])")');
+  await page.clickSel('.play-return[aria-label=Sky]');
+  await wait(`!!document.querySelector('${retry}')`);
+  // An empty roster is a valid reply, but Again should still make a fresh read.
+  response = 'empty';
+  await page.eval(`document.querySelector('${retry}').focus()`);
+  await page.key('Enter');
+  await wait(`document.querySelector('${retry}') === document.activeElement && document.querySelector('.sky-tools').textContent.includes('Empty')`);
+  await reachable([play, retry]);
+  response = 'ready';
+  await page.key('Enter');
+  await wait('document.activeElement.matches(".sky-dice:not([hidden])")');
+  console.log('Sky · guest star, local mobile, return and keyboard retry after failed and empty reads');
   for (const [w, h, mobile] of [[1280, 800, false], [390, 844, true]]) {
     await page.setViewport(w, h, { mobile });
     await controls(false);

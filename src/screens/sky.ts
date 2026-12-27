@@ -3,6 +3,7 @@
 import './sky.css';
 import { h, bubble, keepFocus, morph } from '../core/dom';
 import { icon } from '../ui/icons';
+import { playPhoto } from '../ui/play-photo';
 import { world } from '../world/world';
 import { reducedMotion } from '../world/kit';
 import { SKY_CAP, skyStage } from '../world/sky';
@@ -18,8 +19,12 @@ import { alive, wyrmOf } from '../game/war';
 import type { Ctx, Screen } from './types';
 
 export function sky(_ctx: Ctx): Screen {
-  const stage = skyStage({ pick: (i) => choose(i), turn });
+  const guest = !wallet.active?.playerId && wallet.state !== 'locked';
+  const stage = skyStage({ pick: (i) => choose(i), turn }, guest);
   world.use(stage);
+  const mobile = () => h('a', { class: 'pill red sky-play', href: '#/play/37' }, playPhoto(37), 'Play');
+  // Keep the local mobile playable while the guest waits for pets, including during a retry.
+  const play = guest ? mobile() : null;
   const find = h('button', { type: 'button', class: 'pill sky-find', 'aria-label': 'Find', 'aria-controls': 'sky-clubs', 'aria-expanded': 'false', onclick: () => openSearch(!!left.hidden) }, icon('find', 36), h('span', null, 'Find'));
   const dice = h('button', { type: 'button', class: 'pill sun sky-dice', 'aria-label': 'Dice', title: 'Dice', onclick: lucky }, icon('dice', 46));
   const prev = h('button', { type: 'button', class: 'round sky-prev', 'aria-label': 'Previous pets', hidden: true, onclick: () => turn(-1) }, icon('back', 32));
@@ -31,7 +36,7 @@ export function sky(_ctx: Ctx): Screen {
       else { audio.chime('boop'); frame(); }
     } }, icon('sky', 38));
   const status = h('div', { class: 'row center nowrap', role: 'status' });
-  const tools = h('div', { class: 'panel row center nowrap sky-tools' }, prev, find, scale, dice, status, next);
+  const tools = h('div', { class: 'panel row center nowrap sky-tools' }, prev, find, scale, dice, play, status, next);
   const filters = h('div', { class: 'chips' });
   const results = h('div', { class: 'chips sky-results' });
   const search = h('input', { id: 'kid-find', type: 'search', 'aria-label': 'Name', placeholder: 'Name', autocomplete: 'off', enterKeyHint: 'search',
@@ -227,7 +232,7 @@ export function sky(_ctx: Ctx): Screen {
         !isMe && me && !thereNow ? h('button', { type: 'button', class: 'pill blue', onclick: () => roll(k) }, icon('roll', 28), 'Roll') : null,
         !isMe && me ? h('a', { class: 'pill red' + (thereNow ? '' : ' wide'), href: `#/bonk/${k.id}` }, icon('bonk', 28), 'Bonk') : null,
         isMe && away ? h('button', { type: 'button', class: 'pill sun', onclick: () => { if (me) { try { act.fleetMove(me, me.planetId); audio.chime('whoosh'); } catch (e) { const w = oops((e as Error).message); bubble(w.w, w.i, 'uh'); } } } }, icon('home', 28), 'Home') : null,
-        !me && !isMe ? h('a', { class: 'pill red', href: '#/play/37' }, h('span',{class:'play-mark'}), 'Play') : null));
+        !me && !isMe ? mobile() : null));
     keepFocus(card, () => morph(card, fresh));
   }
 
@@ -253,6 +258,7 @@ export function sky(_ctx: Ctx): Screen {
   async function load() {
     find.hidden = dice.hidden = true;
     status.hidden = false;
+    let restoreFocus = guest && status.contains(document.activeElement);
     status.replaceChildren(h('span', { class: 'state', 'aria-label': 'Sky' }, h('span', { class: 'spin' }, icon('wind', 36)), '…'));
     try {
       const fast = await kidsFromGuild().catch(() => null);
@@ -276,6 +282,8 @@ export function sky(_ctx: Ctx): Screen {
       // Assign species once in roster order. A pet keeps its face through searches and filters.
       all.forEach((k, i) => coats.set(k.id, i));
       find.hidden = false;
+      restoreFocus ||= guest && play === document.activeElement;
+      play?.remove();
       apply();
       // The roster may have arrived before the first live clock update.
       if (!live.height) {
@@ -283,14 +291,29 @@ export function sky(_ctx: Ctx): Screen {
       }
       if (!fast) void sight().then((m) => { if (!leftRoom) { seen = m; apply(page, true); } }).catch(() => {});
     } catch { if (!leftRoom) again('Slow', 'slow'); }
+    finally {
+      if (restoreFocus && !leftRoom && document.activeElement === document.body) {
+        const next = dice.hidden ? status.querySelector('button') : dice;
+        next?.focus({ preventScroll: true });
+      }
+    }
   }
   function again(word: string, ic: string) {
-    status.replaceChildren(h('span', { class: 'state' }, icon(ic, 32), word),
-      h('button', { type: 'button', class: 'pill sun', onclick: () => void load() }, icon('roll', 30), 'Again'));
+    status.replaceChildren(play ? h('span', { class: 'sr' }, word) : h('span', { class: 'state' }, icon(ic, 32), word),
+      h('button', { type: 'button', class: 'pill sun', onclick: () => void load() }, icon(play ? ic : 'roll', 30), 'Again'));
   }
 
   function keys(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !shown.length || !left.hidden || document.querySelector('.veil') || (e.target as Element)?.closest?.('input, textarea, [role=slider]')) return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !left.hidden || document.querySelector('.veil,dialog[open]') || (e.target as Element)?.closest?.('input, textarea, [role=slider]')) return;
+    if (!shown.length) {
+      // Opening Sky through the dock leaves keyboard focus on that link.
+      if (guest && world.ok && !e.repeat && e.key === ' ' &&
+          (e.target === document.body || (e.target as Element)?.matches?.('.d-sky'))) {
+        e.preventDefault();
+        stage.onPick?.('star');
+      }
+      return;
+    }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
     const dir = e.key === 'ArrowLeft' ? -1 : 1;

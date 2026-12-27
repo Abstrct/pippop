@@ -19,6 +19,9 @@
 .fridge-room .fridge-turns { display:flex; align-items:center; justify-content:space-evenly; gap:6px; }
 .fridge-turns .round { width:52px; height:52px; flex:none; }
 .fridge-turns .hatch-button { padding:5px 18px; }
+.fridge-room .guest .hatch-button { min-width:46px; }
+.fridge-turns .tray-jar { display:grid; place-content:center; width:40px; height:40px; }
+.fridge-turns .tray-jar .jar-face { transform:scale(.65); }
 .fridge-room .toy-head { grid-area:1/1; padding-right:58px; gap:9px; }
 .fridge-room .toy-head > .stack .big-word { padding-right:0; font-size:clamp(24px,2.2vw,30px); }
 .fridge-room .toy-head .state .ic { width:24px; height:24px; }
@@ -35,7 +38,7 @@
   .fridge-turns .round { width:46px; height:46px; }
   .fridge-turns .round .ic { width:31px; height:31px; }
   .fridge-room .hatch-button, .fridge-room .cup-fill { padding:4px 13px; min-height:46px; gap:4px; }
-  .fridge-room .hatch-button .ic, .fridge-room .cup-fill .ic { width:31px; height:31px; }
+  .fridge-room .hatch-button :is(.ic,.tray-jar), .fridge-room .cup-fill .ic { width:31px; height:31px; }
   .fridge-room .guest .big { min-height:50px; padding:5px 13px; font-size:23px; }
   .fridge-room .cup-title { display:none; }
   .fridge-room .toy-head .jar-mark { width:44px; height:44px; border-radius:15px; }

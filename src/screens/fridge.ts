@@ -3,6 +3,7 @@
  * Since v0.22 the stars come from, and stakes belong to, the kid's vault (game/funds). */
 import { h, keepFocus, morph, bubble, confirmBox } from '../core/dom';
 import { icon } from '../ui/icons';
+import { playPhoto } from '../ui/play-photo';
 import { world } from '../world/world';
 import { fridgeStage } from '../world/rooms';
 import { lcd, big, type Grid, type RawReactor } from '../chain/lcd';
@@ -20,9 +21,10 @@ interface Well { r: RawReactor; grid: Grid; cut: number }
 
 export function fridge(_ctx: Ctx): Screen {
   const perPage = 9;
-  let page = 0;
-  // Keep the hatchlings visible if the child starts playing while the
-  // jars are still loading. Switching trays never opens an action card.
+  const guest = () => !wallet.active?.playerId && wallet.state !== 'locked';
+  // Guests start on the eggs. A late roster must never swap out a toy under
+  // a finger, even for a returning player who taps an egg while jars load.
+  let page = guest() ? -1 : 0;
   const stage = fridgeStage({ pick: choose, page: turn, eggs: () => { page = -1; } });
   world.use(stage);
   const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Jar', hidden: true });
@@ -33,7 +35,7 @@ export function fridge(_ctx: Ctx): Screen {
     if(!wells.length)return;
     switchShelf(page===-1?0:-1);
   }});
-  const play = h('a',{class:'pill big red',href:'#/play/44'},h('span',{class:'play-mark'}),'Play');
+  const play = h('a',{class:'pill big red',href:'#/play/44'},playPhoto(44),'Play');
   const turns = h('div',{class:'fridge-turns'},prev,tray,next);
   const cupInfo = h('div', { class:'cup-info' });
   const opening = h('div', { class:'cold-window', 'aria-hidden':true });
@@ -78,7 +80,13 @@ export function fridge(_ctx: Ctx): Screen {
   }
   const keys = (e:KeyboardEvent) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input,textarea,select'))) return;
     if (e.key==='ArrowRight'||e.key==='ArrowLeft') turn(e.key==='ArrowRight'?1:-1);
+    if (e.repeat || !/^[1-9]$/.test(e.key) || !guest() || !world.ok || document.querySelector('.veil,dialog[open]')) return;
+    // Number keys follow the same nine spots across every shelf.
+    const i = Number(e.key) - 1;
+    const id = page === -1 ? 'egg-' + i : wells[page * perPage + i]?.r.id;
+    if (id && stage.pickables().length) stage.onPick?.(id);
   };
   window.addEventListener('keydown',keys);
   function choose(id: string | null) {
@@ -116,7 +124,9 @@ export function fridge(_ctx: Ctx): Screen {
 
   function paint() {
     if (left) return;
+    const fromJar = card.contains(document.activeElement) && guest();
     keepFocus(el,paintShelves);
+    if (fromJar && card.hidden) tray.focus({ preventScroll: true });
   }
   function jarFace(color: string) {
     return h('span', { class:'jar-face', 'aria-hidden':true, style:{'--juice':color} },
@@ -140,7 +150,9 @@ export function fridge(_ctx: Ctx): Screen {
     const label = eggs?'Jars':'Eggs';
     if (!tray.firstChild || tray.getAttribute('aria-label') !== label) {
       tray.setAttribute('aria-label', label);
-      tray.replaceChildren(icon(eggs?'fridge':'hatch',40));
+      tray.replaceChildren(eggs && guest()
+        ? h('span', { class: 'tray-jar' }, jarFace('var(--sky)'))
+        : icon(eggs?'fridge':'hatch',40));
     }
     cupCard.classList.toggle('guest',!p);
     // my cup
@@ -246,7 +258,15 @@ export function fridge(_ctx: Ctx): Screen {
 
   let retry = 0;
   const offs: (() => unknown)[] = [empire.onChange(paint), () => clearTimeout(retry)];
-  const read = () => { if (left) return; load().catch(() => { if (!left) { bubble('Slow', 'slow', 'uh'); retry = window.setTimeout(read, 8000); } }); };
+  function read() {
+    if (left) return;
+    load().catch(() => {
+      if (left) return;
+      // Eggs work offline. Quietly bring the jar controls back when available.
+      if (!guest()) bubble('Slow', 'slow', 'uh');
+      retry = window.setTimeout(read, 8000);
+    });
+  }
   read();
   paint();
   return { el, title: 'Fridge', leave: () => { left = true; observer.disconnect(); cancelAnimationFrame(reframe); window.removeEventListener('resize', resize); window.removeEventListener('keydown',keys); world.frameInset(0,0); offs.forEach((f) => f()); world.frame0(0); document.querySelectorAll('.veil').forEach((v) => v.remove()); } };

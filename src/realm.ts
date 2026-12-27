@@ -68,7 +68,8 @@ export async function kids(limit = 400): Promise<Kid[]> {
   const list = (body.Player || [])
     .filter((p) => p.planetId)
     .map((p) => ({ id: p.id, name: p.name || '', guildId: p.guildId, planetId: p.planetId, fleetId: p.fleetId, address: p.primaryAddress }));
-  cache = { at: Date.now(), list };
+  // Sky offers Again on an empty roster. Let it make a fresh read immediately.
+  if (list.length) cache = { at: Date.now(), list };
   return list;
 }
 export const wardens = kids;

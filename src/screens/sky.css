@@ -17,6 +17,13 @@
 .sky-room .sky-dice .ic { rotate: -12deg; }
 .sky-room .sky-tools .state { padding: 8px 16px; font-size: 21px; }
 .sky-room .sky-tools .state .ic { width: 36px; height: 36px; }
+.sky-room .sky-tools .sky-play {
+  font-size: clamp(24px, min(8vw, 5dvh), 36px);
+  padding: 6px .8em 6px .35em;
+  gap: .4em;
+}
+.sky-room .sky-tools .sky-play .play-photo { font-size: 1.2em; }
+.sky-room .sky-tools .sky-play + [role=status] .pill { padding-inline: clamp(10px, 4vw, 20px); }
 .sky-room .sky-search, .sky-room .sky-pet { overscroll-behavior: contain; }
 .sky-room .sky-search .field { flex: 1; min-width: 0; }
 .sky-room .sky-search .x { position: static; flex: none; }
