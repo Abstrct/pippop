@@ -137,6 +137,32 @@ try {
         await page.click(x,y);
         await page.drag(x-offset,y+offset/2,x+offset,y-offset/2);
       }
+      if(id===11 && mobile) {
+        // A swipe out of Paint, a wash, and even leaving with the paper
+        // blank must keep exactly one drawing available on Duck.
+        const sheet=() => page.eval(`let paper;
+          stage.current.group.traverse(o=>{
+            const c=o.material?.map?.image;
+            if(c instanceof HTMLCanvasElement && c.width===768 && c.height===442)paper=c;
+          });
+          return paper.toDataURL();`);
+        const back=async()=>{
+          await page.clickSel('.play-next'); await ready(12);
+          await page.clickSel('.play-prev'); await ready(11); await sleep(180);
+        };
+        const wash=async()=>{
+          const pt=await page.eval(`const m=stage.current.pickables().find(m=>m.userData.pick==='wash');
+            const p=stage.toScreen(m.getWorldPosition(m.position.clone())); return [p.x,p.y]`);
+          await touch('touchStart',pt); await touch('touchEnd');
+        };
+        const art=await sheet();
+        await back();
+        assert.ok(art===await sheet(),'lost drawing while switching toys');
+        await wash(); await sleep(970);
+        assert.ok(art!==await sheet(),'Duck did not wash the drawing');
+        await back(); await wash();
+        assert.ok(art===await sheet(),'Duck did not bring back the drawing');
+      }
       if(id===13 && mobile) {
         // Pull the duck cord, then pat the passing ducks along the front of
         // the stage. Their pick IDs used to be mistaken for cord indices.

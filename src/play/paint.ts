@@ -11,6 +11,10 @@ const dyes = [0xff1656, 0xffa309, 0x00bc78, 0x1154ee, 0x9631e2];
 const paintColors=dyes.map(color=>'#'+color.toString(16).padStart(6,'0'));
 const width = 8, height = 4.6, floor = 1.02, px = 96;
 
+// A single sheet, kept in this tab only. A cleaned picture can still be
+// unrolled with another pat on Duck until a new drawing begins.
+let roll: { sheet: HTMLCanvasElement; washed: boolean } | undefined;
+
 // The roll is printed with a little landscape. Leave most of the page open
 // for finger trails. The three bands suggest stars, flowers and bubbles.
 function paper(x: CanvasRenderingContext2D) {
@@ -122,6 +126,18 @@ export function paint(s: Scene):Activity {
   blank.width=ink.canvas.width; blank.height=ink.canvas.height;
   blank.getContext('2d')!.drawImage(ink.canvas,0,0);
   const clean=ink.createPattern(blank,'no-repeat')!;
+  let painted=!!roll && !roll.washed;
+  let undo=roll?.washed ? roll.sheet : undefined;
+  if (roll && painted) ink.drawImage(roll.sheet,0,0);
+  roll=undefined;
+  const rainbow=detail(sponge,'easel-memory',g=>{
+    dyes.forEach((color,i)=>{
+      const a=(i-2)*.68;
+      orb(g,color,.627*sin(a),.671+.724*cos(a),.19,.138);
+      orb(g,P.cream,.627*sin(a)-.042,.724+.724*cos(a),.298,.026);
+    });
+  });
+  rainbow.visible=!!undo;
   const home=sponge.position.clone(), picks=[sponge,...wells.map(w=>w.cup)];
   const marks=Array.from({length:7},(_,i)=>{
     const spark=star(s.root,0,0,0,1,i%2?P.cream:P.sun);
@@ -151,7 +167,9 @@ export function paint(s: Scene):Activity {
       audio.bell([889,640,390][j],.078,.31); last=elapsed;
     }
   }
-  for (const [x,y] of [[2.66,1.13],[5.17,.54],[1.08,2.67],[6.81,3.06],[5.38,4.08]]) print(x,y);
+  if(!painted && !undo) {
+    for (const [x,y] of [[2.66,1.13],[5.17,.54],[1.08,2.67],[6.81,3.06],[5.38,4.08]]) print(x,y);
+  }
   type Brush={color:number; x:number; y:number; painting:boolean; distance:number};
   const brushes=new Map<number,Brush>();
   let scrubber:number|undefined;
@@ -174,6 +192,7 @@ export function paint(s: Scene):Activity {
     if(b.color<0) {
       sponge.position.set(x-width/2,floor+height-y-.17,.687);
     } else {
+      painted=true; undo=undefined; rainbow.visible=false;
       if(!b.painting) {
         for(const [u,v,r] of [[.253,.104,.063],[-.169,-.22,.039],[.157,.236,.028]]) {
           ink.beginPath(); ink.arc((x+u)*px,(y+v)*px,px*r,0,TAU); ink.fill();
@@ -218,6 +237,18 @@ export function paint(s: Scene):Activity {
       if(scrubber===p.id)scrubber=undefined;
       if(!cancelled && b.color<0 && !b.painting && !brushes.size && hypot(p.dx,p.dy)<.37) {
         for(const m of marks)m.trio[m.active].visible=false;
+        if(undo) {
+          ink.drawImage(undo,0,0); map.needsUpdate=true;
+          painted=true; undo=undefined; rainbow.visible=false;
+          audio.chime('boing');
+          return;
+        }
+        if(painted) {
+          undo=document.createElement('canvas');
+          undo.width=blank.width; undo.height=blank.height;
+          undo.getContext('2d')!.drawImage(ink.canvas,0,0);
+          painted=false;
+        }
         washed=0; dipped=false; audio.chime('whoosh');
       }
     },
@@ -235,6 +266,8 @@ export function paint(s: Scene):Activity {
       if(washed<0 && scrubber==null) {
         sponge.position.lerp(home,still?1:1-Math.exp(-dt*16));
       }
+      rainbow.visible=!!undo && washed<0;
+      if(rainbow.visible && !still)rainbow.position.y=.044*sin(t*5.8);
       duck.root.rotation.y=.25+.18*sin(t*1.85);
       wells.forEach(({cup,rim,press},i)=>{
         wells[i].press=max(0,press-dt*2.91);
@@ -255,6 +288,12 @@ export function paint(s: Scene):Activity {
       });
     },
     hint:()=>[{x:-2.93,y:4.24},{x:2.87,y:2.61}],
-    dispose(){map.dispose();wood.map?.dispose();},
+    dispose(){
+      // Release the erase pattern and its pristine backing sheet.
+      ink.strokeStyle=ink.fillStyle='#000';
+      if(undo) roll={sheet:undo,washed:true};
+      else if(painted) roll={sheet:ink.canvas,washed:false};
+      map.dispose();wood.map?.dispose();
+    },
   };
 }
