@@ -153,7 +153,7 @@ body:has(.shelf-turns.below) .paper-detail {--turn:0px;}
   @keyframes paper-stretch { 0%,4%,14%,100% {transform:none;} 9% {transform:scaleY(1.46);} }
   @keyframes paper-hop { 0%,4%,14%,100% {transform:none;} 9% {transform:translateY(calc(-3.6 * var(--unit))) rotate(-4deg);} }
 }
-@media (orientation:landscape) and (max-height:530px) {
+@media (orientation:landscape) and (max-height:530px), (max-height:370px) {
   body[data-room=play] .paper-space {margin-inline:clamp(62px,13.5vw,110px);}
 }
 /* On the smallest book and toy cards, leave just the three friends

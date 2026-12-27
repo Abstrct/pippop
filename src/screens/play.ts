@@ -103,11 +103,18 @@ export function play(ctx: Ctx): Screen {
   }
   function frame() {
     if (!el.isConnected) return;
-    const wide = matchMedia('(orientation: landscape) and (max-height: 530px)').matches;
-    // In short landscape layouts the controls move to the side. The rim comes
-    // towards the lens, so allow for perspective below the front of the drum.
-    view.fitHeight = wide ? 10.93 : 9.98;
-    world.frameInset(wide ? 4 : head.getBoundingClientRect().bottom + 6, wide ? 4 : innerHeight-nav.getBoundingClientRect().top + 11);
+    const top = head.getBoundingClientRect(), rail = nav.getBoundingClientRect();
+    if (getComputedStyle(nav).flexDirection==='column') {
+      // On a nearly square window the handles would tuck under the arrows.
+      // Fit the drum in the gap, allowing for the rim coming towards the lens.
+      const edge = Math.max(top.right,innerWidth-rail.left) + 4;
+      const gap = Math.max(innerWidth/2,innerWidth-2*edge,1);
+      view.fitHeight = Math.max(10.93,10.25*(innerHeight-8)/gap);
+      world.frameInset(4,4);
+    } else {
+      view.fitHeight = 9.98;
+      world.frameInset(top.bottom+6,innerHeight-rail.top+11);
+    }
     wake(); delay = 2.5;
   }
   const observer = new ResizeObserver(frame);
