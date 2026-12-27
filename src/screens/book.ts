@@ -1,5 +1,5 @@
-/* The Book: every symbol, and the two little stories the whole game is made of. Behind it, all the
- * toys ride a carousel in the sky. */
+/* Three pop-up stories and a picture dictionary share a stage with
+ * a carousel of all the toys. */
 import './book.css';
 import { h } from '../core/dom';
 import { icon, hasIcon } from '../ui/icons';

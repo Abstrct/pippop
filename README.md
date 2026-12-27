@@ -7,7 +7,7 @@ Pip Pop is a shared toy box. A child rolls a wagon across a mat and bonks a Bear
 ### Rules of play
 
 - **Show it with a toy.** A symbol and one familiar word should be enough. The picture book teaches the steps by animating them in order. The helping hand briefly demonstrates a tap or a drag, then steps back.
-- **Give every visit something to play with.** The red triangle goes straight to Play. Before setup you can also pop balloons, pat the Bear, tap the three bells or choose **Look**. Explore all 22 toys, spin the carousel, or press the three pop-up faces on the empty Bonk rug. These reactions are local. They never earn resources or stand in for another player.
+- **Give every visit something to play with.** Squeeze the star while the game loads. Open the parcel for a surprise, pop the balloons or tap the three bells. The red triangle goes straight to Play. **Look** opens the Sky. Only **New** starts creating a pet. Local toys never earn resources or stand in for another player.
 - **Keep the world real.** A mat belongs to a player. Daily digging, amounts, costs and travel all follow the network. In the Sky, **Find** and **Dice** let you look around. **Roll** moves your wagon.
 - **Make a missed tap forgiving.** A whole cubby selects the toy. A second finger can start a pinch, and lifting it cannot also select a toy. Sensitive controls such as **Words**, **Bye** and **Toss** need a continuous hold. Moving off the button or leaving the page cancels the hold.
 - **Keep the toy box self-contained.** Network names, developer links and technical messages stay out of the game and its public descriptions. Use the local Fredoka font, licensed in `public/fonts/`.
@@ -39,11 +39,11 @@ pnpm dev
 LAB_GPU=1 node scripts/brand.mjs --card-only
 ```
 
-Omit `--card-only` to regenerate the app icons too. For browser checks, `pnpm smoke` runs the guest flow at desktop and phone sizes. Set `SMOKE_FRAMES=1` for three seconds of frame timing per distinct view. Use `SMOKE_BROWSER=firefox` for Firefox.
+Omit `--card-only` to regenerate the app icons too. To render the icons alone from `src/ui/star.svg` and `scripts/brand/button.svg`, run `pnpm brand --icons-only` without starting a server. For browser checks, `pnpm smoke` runs the guest flow at desktop and phone sizes. Set `SMOKE_FRAMES=1` for three seconds of frame timing per distinct view. Use `SMOKE_BROWSER=firefox` for Firefox.
 
 ## Playroom
 
-The red triangle opens the playroom at `#/play/4`. The pictures in the middle open six trays of eight toys. Arrows cycle through every toy. The die always finds a different one. Home returns a guest to the welcome screen and a player to their mat. Each toy has a direct link at `#/play/1` through `#/play/48`. Changing toys replaces the link so a single Back returns to the previous room.
+The red triangle opens the playroom at `#/play/4`. The pictures in the middle open six trays of eight toys. Arrows cycle through every toy. The die finds an unvisited one until you've seen all 48. Home returns a guest to the welcome screen and a player to their mat. A second picture returns to the room you came from. Each toy has a direct link at `#/play/1` through `#/play/48`. Changing toys replaces the link so a single Back returns to the previous room.
 
 | Tray | Left to right, top row then bottom row |
 |---|---|
@@ -58,13 +58,25 @@ Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. 
 
 Playroom gestures never spend, sign or send a move. Toys 37–40 listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. Bear's pats and spins, the peg pattern and the block village stay in this browser. The rhythm game listens to taps only. No microphone or motion sensors are needed.
 
-In Show, drag one or more puppets. The red triangle plays back their latest movements. Tap the curtains or the gold star to change casts. The movements last until you leave. Guests can press Play on a shelf card to put that toy centre stage at `#/play/show-1` through `#/play/show-22`. Back returns to its card.
+- **Paint** with several fingers. A pat on Duck washes the picture away. A second pat brings it back until you draw again. The paper survives trips to other rooms in this tab. Reloading clears it.
+- **Build** with the blocks. Tap the faces on the village, then drag a piece to move it. A stray pat leaves the tower standing. Pick colours for the caterpillar, string six beads and follow the butterfly with a finger.
+- **Show** lets you drag one or more puppets. The red triangle plays back their latest movements. Tap the curtains or the gold star to change casts. The movements last until you leave. Play on a shelf card puts that toy centre stage at `#/play/show-1` through `#/play/show-22`. Back returns to its card.
 
-Run `pnpm smoke:sky` to test the hanging pets against an offline roster in Chrome. It covers touch, swiping, both viewing distances, pet cards, Find and Dice, and checks that browsing sends no POST requests.
+Guests open the Fridge on nine eggs. Tap a shell to open or close it. Arrows and sideways swipes turn through the shelves. On the empty Bonk rug, sweep across the three spring toys and change casts to find all nine animals.
 
-With a guest profile, open the Fridge and press the chick to find nine eggs. The hatchlings have their own shelf, separate from the club jars. Tap a shell to open or close it. The arrows and sideways swipes turn through the shelves. The Book works in both directions. A picture brings a toy forward on the ride, and a tap on the ride opens the matching card.
+On the Book’s first page, tap a picture row to open a pop-up story. Press the row or the little stage to advance. With reduced motion on, each tap shows one complete pose. On the last page a picture brings a toy forward on the ride, and a tap on the ride opens the matching card.
 
-`pnpm smoke:guest` checks these rooms offline, including a delayed reply during play, every carousel picture, the shelf and the return from a puppet show. `pnpm smoke:graphics` checks recovery from lost graphics contexts and interrupted gestures.
+## Browser checks
+
+| Command | What to look for |
+|---|---|
+| `pnpm smoke:sky` | Hanging pets, swiping, both distances, cards, Find and Dice on an offline roster |
+| `pnpm smoke:guest` | Late replies, hatchlings, Bonk animals, 22 carousel pictures, all three stories and the trip back from Show |
+| `pnpm smoke:player` | A busy Mat, toy cards, timers and the Fridge with a local player fixture and signing disabled |
+| `pnpm smoke:graphics` | A missed first download, interrupted paint, rotation, graphics recovery and the paper box with photos blocked and storage full |
+| `pnpm smoke:idle` | Ten quiet seconds on the guest welcome screen, Book and shelf, then input, rotation and graphics recovery |
+
+With WebGL unavailable, the three spring keys form a simpler picture toy. The full 3D interactions need WebGL 2. The game uses drawings while photos are loading. A completely fresh visit still needs the site to be reachable.
 
 Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 48 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
 

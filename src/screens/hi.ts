@@ -1,6 +1,5 @@
-/* Hi! A present sits on a little mat. Tap it and a key is made for you (the wallet, sealed in this
- * browser); keep your magic words; pick a name and a club; the club writes you in, a mat is found,
- * and the box pops open: your Bear. Or bring back a kid you had, with your words. */
+/* The parcel, bells and Play are available immediately. New starts setup
+ * with a local key, a name and a club. Words brings back a returning pet. */
 import { h, clear, bubble } from '../core/dom';
 import { icon } from '../ui/icons';
 import { world } from '../world/world';
