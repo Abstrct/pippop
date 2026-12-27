@@ -1,7 +1,7 @@
 /* The three chunky keys under the window match the toys along the line.
  * Only the loop and keys take the ray. The rest of the glass is for driving. */
 import * as T from 'three';
-import { block, cast, cord, cutout, joint, oval, sides, turned } from '../world/craft';
+import { block, cast, cutout, joint, oval, sides, turned } from '../world/craft';
 import { P, geo, part, plastic, starGeo } from '../world/kit';
 import { small } from '../world/small';
 import { clamp, group, type Scene } from './land-kit';
@@ -9,17 +9,30 @@ import { smile } from './harvest';
 
 const blue=0x0461cc, cyan=0x19bbee, red=0xe11135, gold=0xffbb16, navy=0x19296e;
 
-function blossom(g:T.Group) {
+function blossom(g:T.Group,petal=0xff5281) {
   for(let i=0;i<7;i++) {
     const a=2*Math.PI*i/7;
-    g.add(oval(0xff5281,.423*Math.sin(a),.423*Math.cos(a),0,.21,.32,.189,12).rotateZ(-a));
+    g.add(oval(petal,.423*Math.sin(a),.423*Math.cos(a),0,.21,.32,.189,12).rotateZ(-a));
   }
   g.add(oval(gold,0,0,.112,.432,.432,.217));
   smile(g,.407,.038,.32);
 }
 
-export function flower() {
-  return cast('express:daisy',blossom);
+export function flower(petal=0xff5281) {
+  return cast('express:daisy:'+petal,g=>blossom(g,petal));
+}
+
+// The picture on the middle key becomes the child's brush at the stop.
+function brush(g:T.Group) {
+  g.add(turned(blue,[[0,-.752],[.087,-.738],[.126,-.327],[.152,.017],[0,.017]],16),
+    turned(0xffae18,[[0,.023],[.144,.023],[.221,.327],[0,.327]],16),
+    turned(0xd34491,[[0,.313],[.207,.313],[.293,.574],[.219,.681],[.091,.723],[0,.916]],16));
+}
+
+export function paintbrush() {
+  const pencil=cast('express:brush',brush);
+  pencil.geometry=small(pencil.geometry);
+  return pencil;
 }
 
 function key(g:T.Group, i:number) {
@@ -39,11 +52,9 @@ function key(g:T.Group, i:number) {
     // Three wet dabs on the tip side leave the long handle unobscured.
     for(const [x,y,c] of [[-.526,.058,0xfc2641],[-.322,.296,0xf9ac1a],[-.03,.413,0x00b979]])
       glyph.add(oval(c,x,y,.029,.161,.118,.064).rotateZ(.589));
-    const brush=joint(glyph,.116,-.038,.089);
-    brush.rotation.z=-.859;
-    brush.add(turned(blue,[[0,-.752],[.087,-.738],[.126,-.327],[.152,.017],[0,.017]],20),
-      turned(0xffae18,[[0,.023],[.144,.023],[.221,.327],[0,.327]],20),
-      turned(0xd34491,[[0,.313],[.207,.313],[.293,.574],[.219,.681],[.091,.723],[0,.916]],20));
+    const handle=joint(glyph,.116,-.038,.089);
+    handle.rotation.z=-.859;
+    brush(handle);
   } else {
     glyph.scale.setScalar(.881);
     blossom(glyph);
@@ -86,28 +97,40 @@ export function cab(s:Scene) {
     return hit;
   }
   const stops=joint(dashboard);
+  const badges:T.Mesh[]=[];
   const keys=['village','paint','garden'].map((name,i)=>{
     const k=group(stops,2.512*(i-1),.923,1.183);
     k.rotation.x=-.19;
     k.add(cast('express:key'+i,g=>key(g,i)));
+    const badge=cast('express:ticket',g=>{
+      g.add(oval(navy,0,0,0,.331,.331,.095),
+        oval(0xfd3147,0,0,.024,.297,.297,.119),
+        part(starGeo(),plastic(P.sun),0,0,.137,.472));
+    });
+    badge.name='express-stamp-'+name;
+    badge.castShadow=badge.receiveShadow=false;
+    k.add(badge);
+    badges.push(badge);
     return target(k,name,2.49,1.926,.449);
   });
   // A spring-loaded ring. Tapping gives a full toot, pulling also
   // stretches the cord and turns the steam every colour of the rainbow.
-  const bell=group(stops,2.863,5.407,1.107);
+  const bell=group(stops,2.829,5.407,1.107);
   bell.add(cast('express:bell',g=>{
     g.add(turned(gold,[[0,-.26],[.331,-.26],[.355,-.216],[.258,-.15],[.178,.108],[0,.108]],24),
       oval(0xee3f21,0,-.25,0,.144));
   }));
-  const string=part(geo.cyl(.055,.055,1,12),plastic(P.cream));
+  const string=part(geo.cyl(.072,.072,1,12),plastic(0x962044));
   bell.add(string);
-  const loop=joint(bell,0,-1.221);
+  const loop=joint(bell,0,-1.342);
   loop.add(cast('express:loop',g=>{
-    g.add(part(geo.ring(.449,.143,60),plastic(gold)),
-      block(red,0,.49,0,.328,.297,.363,.12),
-      oval(P.cream,0,.514,.179,.06,.063,.024,8));
+    g.add(part(geo.ring(.517,.191,48),plastic(0xc63013),0,-.027,-.026),
+      part(geo.ring(.515,.168,48),plastic(gold),0,0,.026),
+      block(red,0,.559,0,.427,.353,.466,.14),
+      oval(P.cream,0,.56,.227,.084,.084,.029,10),
+      oval(P.cream,-.377,.358,.19,.135,.036,.027,10).rotateZ(.78));
   }));
-  const whistle=target(loop,'whistle',1.626,1.852,.147);
+  const whistle=target(loop,'whistle',1.829,1.919,.147);
   // The bell and the ring give the same toot, even with the cord stretched.
   target(bell,'whistle',1.386,1.259,.142).position.y=-.177;
   const home=joint(stops,-2.93,4.501,.948);
@@ -129,32 +152,59 @@ export function cab(s:Scene) {
   }));
   const platform=target(home,'platform',1.796,1.873,.401);
   const gate=joint(dashboard,0,.871,1.24);
-  gate.add(cast('express:gate',g=>{
+  const button=cast('express:gate',g=>{
+    g.add(block(navy,0,0,0,4.203,1.886,.26,.125),
+      block(red,0,.018,.086,4.073,1.81,.288,.132),
+      block(gold,0,.075,.161,3.938,1.729,.21,.102),
+      block(P.cream,0,.088,.187,3.777,1.555,.195,.093));
+  });
+  gate.add(button);
+  const arrows=cast('express:come-aboard',g=>{
     for(const d of sides){
-      const wing=joint(g,2.182*d,0,0);
-      wing.add(oval(gold,0,0,.031,.238),
-        cord(P.cream,.065,[[.3*d,0,0],[.5*d,.081,0],[.78*d,-.044,0],[1.344*d,.24,0]]),
-        oval(P.red,1.349*d,.236,0,.153));
-      for(const s of sides) wing.add(oval(P.cream,.622*d,s*.327,.053,.214,.058,.064));
+      for(let i=0;i<2;i++){
+        const wing=joint(g,d*(2.609+i*.547),0,.11);
+        const c=i?gold:P.cream;
+        for(const e of sides)wing.add(
+          block(c,0,e*.213,0,.643,.218,.216,.101).rotateZ(d*e*.811));
+      }
     }
-    g.add(block(gold,0,0,0,3.96,1.735,.219,.107),
-      block(P.cream,0,0,.063,3.731,1.617,.254,.126));
-  }));
-  const departure=target(gate,'depart',4.5,2.151,.908);
+  });
+  arrows.name='express-reboard';
+  arrows.castShadow=arrows.receiveShadow=false;
+  gate.add(arrows);
+  const departure=target(gate,'depart',7.617,2.017,.65);
+  // The cab roof sticks out above the lip of this button.
+  target(gate,'depart',2.837,.563,.87).position.y=.913;
   dashboard.traverse(o=>{
     if(o instanceof T.Mesh)o.geometry=small(o.geometry);
   });
-  function pose(t:number,stopped:boolean,pull:number,pressed:number) {
+  let stamped=-1;
+  function tickets(visited:boolean[],justLeft:number) {
+    stamped=justLeft;
+    badges.forEach((badge,i)=>badge.visible=visited[i]);
+  }
+  function pose(t:number,stopped:boolean,pull:number,pressed:number,answer:number,visited:boolean) {
     stops.visible=!stopped;
     gate.visible=stopped;
-    loop.position.y=-1.221-pull;
-    string.position.y=-.502-pull*.5;
-    string.scale.y=.586+pull;
+    arrows.visible=visited;
+    arrows.scale.x=1-.096*answer;
+    button.position.z=pressed===3?-.189:0;
+    if(stopped)return;
+    loop.position.y=-1.342-pull;
+    string.position.y=-.552-pull*.5;
+    string.scale.y=.659+pull;
     bell.rotation.z=(1-clamp(pull,0,1))*.079*Math.sin(t*3.2);
+    home.position.z=pressed===4?.747:.948;
     for(let i=0;i<3;i++) {
-      const key=keys[i].parent!;
-      key.position.z=i===pressed?.972:1.183;
+      const key=keys[i].parent!,stamp=badges[i];
+      key.position.y=i===pressed?.844:.923;
+      key.position.z=i===pressed?.936:1.183;
+      if(!stamp.visible)continue;
+      // Show where we have just been, landing on that station's key.
+      const k=i===stamped?answer:0;
+      stamp.position.set(.777-.209*k,-.271+.114*k,.483+.18*k);
+      stamp.scale.setScalar(.884+.529*k);
     }
   }
-  return {dashboard,keys,whistle,platform,departure,hits,pose};
+  return {dashboard,keys,whistle,platform,departure,hits,pose,tickets};
 }

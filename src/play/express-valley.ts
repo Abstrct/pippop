@@ -2,11 +2,11 @@
  * along the rails so a whole journey fits in a shallow toy on the drum. */
 import * as T from 'three';
 import { audio } from '../core/audio';
-import { block, cast, joint, oval, sides, tau } from '../world/craft';
+import { block, cast, cutout, joint, oval, sides, tau } from '../world/craft';
 import { P, geo, part, plastic, starGeo } from '../world/kit';
 import { small } from '../world/small';
-import { carving, pitch, village } from './block-shapes';
-import { flower } from './express-cab';
+import { carving, pitch, roof, village } from './block-shapes';
+import { flower, paintbrush } from './express-cab';
 import { cropShape } from './harvest';
 import { clamp, colors, group, mix, type Scene } from './land-kit';
 import { printMap } from './network-finish';
@@ -74,20 +74,29 @@ function art(parent:T.Group) {
   parent.add(screen);
   const g:CanvasRenderingContext2D=map.image.getContext('2d')!;
   const dyes=colors.map(c=>'#'+c.toString(16).padStart(6,'0'));
-  let dye=0;
+  const brush=paintbrush();
+  brush.name='express-brush';
+  brush.castShadow=brush.receiveShadow=false;
+  parent.add(brush);
+  let dye=0,inkAge=0,painted=false,bx=-2.036,by=3.147;
   g.scale(resolution,resolution);
   g.lineJoin=g.lineCap='round';
-  function mark(at:Point,previous?:Point) {
+  function mark(at:Point,previous?:Point,tint?:number) {
     const x=at.x+width/2, y=top-at.y;
+    inkAge=0; painted=true;
+    bx=clamp(at.x,-3.5,3.5);by=clamp(at.y,1.87,5.19);
     if(previous) {
-      if(Math.hypot(at.x-previous.x,at.y-previous.y)<.046)return;
+      const dx=at.x-previous.x,dy=at.y-previous.y;
+      const size=Math.hypot(dx,dy);
+      if(!size)return tint;
+      // Spread the bristles across the stroke on upright pulls too.
       for(let i=0;i<3;i++){
-        const offset=(i-1)*.082;
-        g.strokeStyle=dyes[(i+dye)%dyes.length];
-        g.lineWidth=.122;
+        const d=(i-1)*.105/size;
+        g.strokeStyle=dyes[(i+(tint??dye))%dyes.length];
+        g.lineWidth=.142;
         g.beginPath();
-        g.moveTo(previous.x+width/2,top-previous.y+offset);
-        g.lineTo(x,y+offset);
+        g.moveTo(previous.x+width/2+dy*d,top-previous.y+dx*d);
+        g.lineTo(x+dy*d,y+dx*d);
         g.stroke();
       }
     } else {
@@ -96,7 +105,7 @@ function art(parent:T.Group) {
         g.beginPath();
         g.fillStyle=j?dyes[dye]:'#fffadd';
         for(let i=0;i<10;i++){
-          const a=PI*i/5, r=(i%2?.168:.323)*(j?.741:1);
+          const a=PI*i/5, r=(i%2?.229:.432)*(j?.759:1);
           g.lineTo(x+r*sin(a),y-r*cos(a));
         }
         g.closePath();g.fill();
@@ -104,8 +113,29 @@ function art(parent:T.Group) {
       audio.material('brush',.82);
     }
     map.needsUpdate=true;
+    return tint??dye;
   }
-  return {mark,dispose:()=>map.dispose()};
+  // A hovering brush announces the easel without writing on it. Let the
+  // painted star show through as soon as the last stroke has settled.
+  function pose(t:number,dt:number,visible:boolean,still:boolean) {
+    if(!visible){
+      brush.visible=painted=false;
+      bx=-2.036;by=3.147;
+      return;
+    }
+    inkAge+=dt;
+    brush.visible=!painted || inkAge<.37;
+    if(!brush.visible)return;
+    const k=painted?(still?1:1-T.MathUtils.smoothstep(inkAge,.151,.37)):1;
+    const side=bx<2.136?1:-1;
+    const angle=side*(.749+(still?0:.077*sin(t*3)));
+    const upper=by>3.94;
+    brush.rotation.z=upper?angle:PI-angle;
+    brush.scale.setScalar(k*.937);
+    const wave=still||painted?0:.091*cos(t*2.81);
+    brush.position.set(bx+k*.85*sin(angle),by+(upper?-1:1)*k*.85*cos(angle)+wave,.111);
+  }
+  return {mark,pose,dispose:()=>map.dispose()};
 }
 
 function rails(s:Scene,parent:T.Group) {
@@ -122,11 +152,16 @@ function rails(s:Scene,parent:T.Group) {
         block(0xfff0ca,-.036*d,0,.056,.057,2.651,.038,.019));
     }
   },'rubber'));
-  const ties=s.batch(10,geo.box(1,1,1,.017),plastic(0xb65329),road);
+  const ties=s.batch(10,geo.box(1,1,1,.017),plastic(P.white),road);
   ties.name='express-ties';
   const pin=new T.Object3D();
+  const wood=new T.Color(0xb65329),tint=new T.Color();
+  const stripes=[...colors,colors[0]].map(c=>new T.Color(c));
+  for(let i=0;i<ties.count;i++)ties.setColorAt(i,wood);
+  ties.instanceColor!.setUsage(T.DynamicDrawUsage);
+  let lit=false;
   road.matrixAutoUpdate=false;
-  function pose(distance:number,bend:number) {
+  function pose(distance:number,bend:number,power:number) {
     // A finger steers the far end of the rails while the near end stays
     // fixed under the cab. Ties, rails and their vanishing point agree.
     const tilt=bend/(end-front);
@@ -140,7 +175,17 @@ function rails(s:Scene,parent:T.Group) {
       pin.scale.set(.53+d*3.989,.039+d*.121,.054);
       pin.updateMatrix();
       ties.setMatrixAt(i,pin.matrix);
+      // Power runs down the actual sleepers. A stationary press has
+      // the same colourful payoff as a sweep, even with muted audio.
+      if(power || lit){
+        const band=clamp((d-.029)*colors.length,0,colors.length-.001);
+        const j=Math.floor(band);
+        tint.copy(stripes[j]).lerp(stripes[j+1],band-j).lerp(wood,1-power);
+        ties.setColorAt(i,tint);
+      }
     }
+    if(power || lit)ties.instanceColor!.needsUpdate=true;
+    lit=power>0;
     ties.instanceMatrix.needsUpdate=true;
   }
   return {road,pose};
@@ -157,10 +202,25 @@ function sprout(parent:T.Group,i:number) {
   },'rubber');
   plant.add(stem);
   const bloom=joint(plant);
-  const bud=flower();
+  const bud=flower([0xff5489,0xa966ff,0xff5489,0xff7541,0xff5489][i]);
   const crop=cast('express:veg'+i%3,g=>cropShape(g,i%3));
   bloom.add(bud,crop);
   return {plant,stem,bloom,bud,crop,stage:i%2};
+}
+
+// Each house can fly its own pennant all the way down the line. Attach
+// it to the actual top block so it follows the rider's own skyline.
+function pennant(i:number) {
+  const flag=cast('express:pennant'+i,g=>{
+    g.add(part(geo.cyl(.054,.065,1.09,8),plastic(0x683143),-.334,.533),
+      oval(0xffae26,-.334,1.148,0,.119,.119,.119,10),
+      cutout(colors[i],[[-.334,1.037],[.644,1.037],[.453,.691],[.644,.342],[-.334,.342]],.141,.043),
+      part(starGeo(),plastic(P.cream),.076,.71,.106,.514));
+  },'rubber');
+  flag.name='express-flag'+i;
+  flag.castShadow=flag.receiveShadow=false;
+  flag.visible=false;
+  return flag;
 }
 
 function tree() {
@@ -187,11 +247,14 @@ export function valley(s:Scene,parent:T.Group) {
       village.add(house);
     }
     if(!column.length)village.add(tree());
-    const plant=sprout(parent,i);
+    const flag=pennant(i);
+    const peak=roof(column.at(-1)??-1);
+    flag.position.set(peak?.333:0,!column.length?1.942:peak?.491:.56,.075);
+    village.children.at(-1)!.add(flag);
     const spark=part(starGeo(),plastic(P.sun,{glow:.27}));
     spark.castShadow=false;
     parent.add(spark);
-    return {village,plant,spark,age:1};
+    return {village,spark,flag,raised:false,age:1};
   });
   // Both sides share one five-column town. Trees fill the gaps on the far
   // side, so driving backwards produces the exact same journey.
@@ -200,20 +263,33 @@ export function valley(s:Scene,parent:T.Group) {
     parent.add(pine);
     return pine;
   });
-  for(const item of towns)for(const parent of [item.village,item.plant.plant])parent.traverse(o=>{
+  const simplify=(part:T.Group)=>part.traverse(o=>{
     if(o instanceof T.Mesh)o.geometry=small(o.geometry);
   });
+  for(const item of towns)simplify(item.village);
   for(const tree of trees)tree.geometry=small(tree.geometry);
+  // Grow the garden on its first visit. Keep those same flowers
+  // for the journey home and leave them off the initial boarding path.
+  const plants:ReturnType<typeof sprout>[]=[];
+  function grow(i:number) {
+    if (!plants[i]) {
+      plants[i]=sprout(parent,i);
+      simplify(plants[i].plant);
+    }
+    return plants[i];
+  }
   let garden=false;
   function pat(i:number,stop:Stop) {
     const piece=towns[i];
     piece.age=0;
     if(stop==='garden'){
       garden=true;
-      piece.plant.stage=(piece.plant.stage+1)%3;
-      if(piece.plant.stage===2)s.ctx.sound('boing');
+      const plant=grow(i);
+      plant.stage=(plant.stage+1)%3;
+      if(plant.stage===2)s.ctx.sound('boing');
       else s.ctx.sound('pop');
     } else {
+      piece.raised=!piece.raised;
       const column=stacks[i];
       if(column.includes(4))s.ctx.sound('duck');
       else if(column.includes(3))s.ctx.sound('giggle');
@@ -240,17 +316,20 @@ export function valley(s:Scene,parent:T.Group) {
     pin.updateMatrix();
     shade.setMatrixAt(count++,pin.matrix);
   }
-  function pose(t:number,dt:number,stop:Stop|undefined,distance:number,still:boolean,bend:number) {
+  function pose(t:number,dt:number,stop:Stop|undefined,distance:number,still:boolean,bend:number,power=0) {
+    artRoll.pose(t,dt,stop==='paint',still);
     line.road.visible=!stop;
-    if(!stop)line.pose(distance,bend);
+    if(!stop)line.pose(distance,bend,power);
     count=0;
     for(let i=0;i<towns.length;i++) {
-      const piece=towns[i], {village,plant,spark}=piece;
+      const piece=towns[i];
+      const plant=stop==='garden' ? grow(i) : plants[i];
+      const {village,spark,flag,raised}=piece;
       piece.age+=dt;
       const u=clamp(piece.age/.61,0,1);
       const answer=still?0:sin(PI*u);
       const x=(i-2)*1.428;
-      spark.visible=u<1 && (stop==='garden' || stop==='village');
+      spark.visible=u<1 && stop==='garden';
       if(spark.visible){
         spark.position.set(x,4.501+(still?0:.552*u),.994);
         spark.scale.setScalar(still?.518:.589*answer);
@@ -258,23 +337,30 @@ export function valley(s:Scene,parent:T.Group) {
       }
       trees[i].visible=false;
       village.visible=stop==='village';
-      plant.plant.visible=stop==='garden';
+      if (plant) plant.plant.visible=stop==='garden';
+      flag.visible=raised;
+      if(raised){
+        flag.scale.setScalar(1+.183*answer);
+        flag.rotation.z=still?0:.054*sin(t*3.63+i)-.159*answer;
+      }
+      village.rotation.z=0;
       if(!stop){
         pass(village,i,distance,bend);
         // The new flowers and vegetables line the route home.
-        pass(garden?plant.plant:trees[i],i+towns.length,distance,bend);
+        pass(garden && plant ? plant.plant : trees[i],i+towns.length,distance,bend);
       } else if(stop==='village'){
         const levels=stacks[i].length;
-        village.position.set(x,1.671+.279*answer,.631);
-        village.rotation.z=answer*.134*(i%2?-1:1);
+        village.position.set(x,1.671+.214*answer,.631);
+        village.rotation.z=answer*.097*(i%2?-1:1);
         village.rotation.y=-.046*x;
-        village.scale.setScalar(levels>3?.671:.853);
-      } else if(stop==='garden'){
+        const height=levels*pitch+(raised?1.231:0);
+        village.scale.setScalar(Math.min(.853,(3.587-.452*answer)/Math.max(height,1)));
+      } else if(stop==='garden' && plant){
         plant.plant.position.set(x,1.655,.62);
         plant.plant.rotation.y=0;
         plant.plant.scale.setScalar(1);
       }
-      if(plant.plant.visible){
+      if(plant?.plant.visible){
         const a=plant.stage;
         const length=.83+(i%2)*.691+(a===0?0:.727)+.229*answer;
         plant.plant.rotation.z=still?0:.037*sin(t*2+i);

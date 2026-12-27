@@ -60,10 +60,10 @@ Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. 
 
 Playroom gestures never spend, sign or send a move. Toys 37–40 listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. When storage is available, this browser remembers Bear's pats, spins and pocket prize, the peg pattern and the last paint pot. It also saves your animal parts, machine pieces and arrangements from the first eight Make toys. The rhythm game listens to taps only. No microphone or motion sensors are needed.
 
-- **Pippop Express** at `#/play/50` lets you board with a pat on the train. Pull the whistle. Sweep the window to drive in either direction and steer. Pat the towers in your block village, draw on a copy of your painting or grow a garden that rolls by on the ride home. Tap the small engine to get back on board. The train badge returns to the platform.
+- **Pippop Express** at `#/play/50` starts with a pat on the train. Drag across the window to drive and steer. Another hand can pull the whistle. Choose a picture stop to fly flags on the village, paint together on a copy of the easel or grow the flowers. Pat the engine between the arrows to ride again. A stamp on each picture shows where you played. The train badge returns you to the platform.
 - **Animal Factory** at `#/play/51` has four heads, four bodies and four pairs of feet. Tap any part or slide a neighbour out of a window. The old piece waits in the opposite window. Change all three parts for a performance or tap the red triangle whenever you like.
 - **Flood** at `#/play/52` starts with a squeeze of a cloud. Pat twice or hold to fill the tank. Push Duck underwater, lift the truck and let go. Pull or tap the red plug and see what falls from the cloud next.
-- **Everything Machine** at `#/play/53` sends a marble down a ramp to launch Duck. Tap any link to start there. Swap the drum for a spring or a bubble blower with a pat or drag. Roll the marble by hand to stop the action or rewind it. The blue button runs it backwards.
+- **Everything Machine** at `#/play/53` sends the smiling marble down a ramp to launch Duck. Give the ride a boost with another pat. Press and hold the drum, spring or bubble blower, then lift to see what happens. Tap or drag the two spares to swap them in. Catch the marble in midair or pull it back from the cup to undo Duck's leap. The blue button reverses the ride.
 - **Giant Behind the Glass** at `#/play/54` waits for a tap before peeking out. Pat both paws, together or one at a time, for a hug. Share a toy and see what comes back. Touch the red nose and wipe the mist from the glass. Tap the blue arrow to hide again.
 - **Welcome** has a spring-loaded parcel. Rub it back and forth or tap to bring out a toy. Drag a balloon and let it swing, or tap to pop it. Pat Duck before entering Play to invite a bubble visit. Catch a visitor and let go, then change toys to see who comes along.
 - **Tickles** lets you pull either of Bear's cheeks or stretch both together. Watch Bear catch the feather, make him laugh, then pat him awake after a nap. In Pocket, shake your finger from side to side to spill stars.
@@ -82,6 +82,12 @@ Guests open the Fridge on nine eggs. Tap a shell to open or close it. Arrows and
 
 On the Book’s first page, tap a picture row to open a pop-up story. Press the row or the little stage to advance. With reduced motion on, each tap shows one complete pose. On the last page a picture brings a toy forward on the ride, and a tap on the ride opens the matching card.
 
+## Playing on the Mat
+
+Tap the red star to spin the Mat. Pull it to either side and let go for a bigger turn. Catch the moving Mat with a finger, turn it by hand or pinch to zoom. The four coloured squares open the whole toy box.
+
+Tap a toy to lift it onto its own stand. Pat it again, spin it or use the arrows to visit its neighbours. Toys away with the wagon can still come to the stand. All of this play stays local. Open the nameplate to see the toy’s status and available actions. The blue arrow pages through the tools on a small screen. The minus folds them away and the cross returns to the Mat.
+
 ## Browser checks
 
 | Command | What to look for |
@@ -92,14 +98,14 @@ On the Book’s first page, tap a picture row to open a pop-up story. Press the 
 | `pnpm smoke:audio` | First tap, touch release, interruptions, mute and late downloads using real sample decoding and simulated audio output |
 | `pnpm smoke:sky` | Hanging pets, swiping, both distances, cards, Find, Dice and a trip to the matching mobile on an offline roster |
 | `pnpm smoke:guest` | Late replies, hatchlings, Bonk animals, 22 carousel pictures, all three stories and the trip back from Show |
-| `pnpm smoke:player` | A busy Mat, toy cards, timers and the Fridge with a local player fixture and signing disabled |
+| `pnpm smoke:player` | Wind, cancel and replay the Mat, page through all 22 toys, preview away toys, check timers and visit the Fridge with signing disabled |
 | `pnpm smoke:graphics` | A missed first download, interrupted paint, rotation, graphics recovery and the paper box with photos blocked and storage full |
 | `pnpm smoke:idle` | Ten quiet seconds on the guest welcome screen, Book and shelf, then input, rotation and graphics recovery |
-| `pnpm smoke:express` | All stops, steering, whistle, the saved village and a ride over a copy of the easel |
+| `pnpm smoke:express` | Ride by touch and keyboard, steer while whistling, paint together, collect stamps and check the saved originals |
 | `pnpm smoke:stories` | Both sides of Underneath, five fingers in Garden, muted Piano, Marbles, a delayed puppet and changing casts |
 | `pnpm smoke:factory` | All 64 combinations, tap and swipe reversal, local saves and replay |
 | `pnpm smoke:flood` | Floating, sinking, emptying, weather changes, cancelling and two hands |
-| `pnpm smoke:machine` | Each attachment, cause and effect, winding in either direction, interruptions and replay |
+| `pnpm smoke:machine` | Catch and release the marble, launch all three attachments, interrupt and reverse the ride, follow the hand |
 | `pnpm smoke:giant` | Invitation, high fives, both kinds of hug, exchanging toys, wiping the glass and hiding |
 | `pnpm smoke:friends` | Balloon drags, shaking the parcel, Duck following a flick, two-hand gestures and reduced motion |
 | `pnpm smoke:doodles` | Drawing and catching the three creatures, undo, scenery and multi-touch |
@@ -127,7 +133,7 @@ The tray pictures are rendered from the game models. Run `LAB_GPU=1 pnpm play:ic
 |---|---|---|
 | play triangle | **Play** `#/play/<number>` | 54 toys with no setup or signed actions |
 | gift | **Hi** `#/hi` | previews a name and club, then a completed join hold creates a new profile if needed and starts finding a mat (`MsgPlanetExplore`) |
-| mat | **Mat** `#/` · `#/mat/<pet>` | your planet: tap a toy for Wake / Nap / Hide / Peek / Hug / Free / Feed / Toss, the Bear's Hop, Find a new mat |
+| mat | **Mat** `#/` · `#/mat/<pet>` | Spin the star, lift a toy and open its nameplate for Wake / Nap / Hide / Peek / Hug / Free / Feed / Toss or Bear’s Hop. Find opens a new mat. |
 | blocks | **Toys** `#/toys/<type>` | spin and inspect every toy, then Make (`MsgStructBuildInitiate`) |
 | mobile | **Sky** `#/sky` | every pet hanging from a crib mobile in their club's colour; Peek, Roll (`MsgFleetMove`) |
 | mallet | **Bonk** `#/bonk/<pet>` | Roll › bonk their Bear › Grab. Odds from the chain's own combat rules; `MsgStructAttack` |

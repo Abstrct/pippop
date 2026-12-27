@@ -10,8 +10,9 @@ import { Scene, at, clamp, colors, mark } from './land-kit';
 import type { Activity, PlayContext, Touch } from './types';
 
 const stations:Stop[]=['village','paint','garden'];
+const keyAt=(x:number)=>clamp(Math.round(x/2.59)+1,0,2);
 const lane=(x:number)=>clamp(Math.round(x/1.428)+2,0,4);
-type Grip='engine'|'drive'|'whistle'|'platform'|'key'|'visit'|'depart';
+type Grip='engine'|'drive'|'platform'|'key'|'depart';
 
 function pressure(s:Scene) {
   const cloud=s.batch(18,geo.ball(10),plastic(P.white));
@@ -45,13 +46,16 @@ export function make(ctx:PlayContext):Activity {
   train.engine.add(hit);
   let controls:ReturnType<typeof cab>|undefined;
   let view:ReturnType<typeof valley>|undefined;
-  let rider:{id:number;grip:Grip;x:number;y:number;age:number}|undefined;
+  let rider:{id:number;grip:Grip;x:number;y:number;age:number;idle:number}|undefined;
+  let cord:number|undefined;
+  const hands=new Map<number,{x:number;y:number;dye?:number}>();
   let aboard=false,stop:Stop|undefined;
+  let warmFrame=0;
   let elapsed=0,offset=0,step=0,pull=0,whistled=false;
-  let speed=0,distance=0,bend=0,driven=false,pressureTime=2,pressed=-1,lastClack=-1;
+  let speed=0,distance=0,bend=0,driven=false,pressureTime=2,pressed=-1,firstKey=-1,lastClack=-1;
   let entry=1,visited=false,next=0;
   const explored=new Set<Stop>();
-  let returned=false;
+  let returned=false,answered=0,coast=1;
 
   function prepare() {
     controls??=cab(s);
@@ -60,14 +64,18 @@ export function make(ctx:PlayContext):Activity {
     return controls;
   }
   function travel(on:boolean,destination?:Stop) {
+    const stamp=stop && visited ? stations.indexOf(stop) : -1;
     aboard=on;stop=destination;entry=0;visited=false;
     train.platform.visible=train.duck.root.visible=!on||!!stop;
     speed=on&&!stop?3.24:0;
-    pressureTime=2;bend=0;offset=0;
+    pressureTime=2;bend=0;offset=0;coast=1;
     steam(pressureTime,reducedMotion());
     if(on){
       const desk=prepare();
-      desk.pose(0,!!stop,pull,pressed);
+      desk.tickets(stations.map(station=>explored.has(station)),stamp);
+      if(stamp!==-1 && explored.size===stations.length)coast=0;
+      desk.pose(0,!!stop,pull,pressed,0,false);
+      view!.pose(0,0,stop,distance,reducedMotion(),bend);
       desk.dashboard.updateMatrixWorld(true);
     } else if(controls)controls.dashboard.visible=false;
   }
@@ -86,9 +94,30 @@ export function make(ctx:PlayContext):Activity {
       audio.material('wood',Math.floor(distance*2.5)%2?.361:.247);
     }
   }
+  // Every finger can paint its own ribbon or play a row of houses.
+  // Keep the train at the stop until everyone has lifted their hands.
+  function visit(p:Touch) {
+    const hand=hands.get(p.id);
+    if(!stop)return;
+    answered=elapsed;
+    visited=true;
+    const x=clamp(p.x,-3.519,3.519),y=clamp(p.y,1.915,5.169);
+    if(!hand) {
+      const dye=stop==='paint'?view!.mark({x,y}):undefined;
+      if(stop!=='paint')view!.pat(lane(x),stop);
+      hands.set(p.id,{x,y,dye});
+      return;
+    }
+    if(stop==='paint')view!.mark({x,y},hand,hand.dye);
+    else {
+      const last=lane(hand.x),end=lane(x),dir=Math.sign(end-last);
+      for(let j=last;j!==end;j+=dir)view!.pat(j+dir,stop);
+    }
+    hand.x=x;hand.y=y;
+  }
   function down(p:Touch) {
-    if(rider)return;
-    const grip=(grip:Grip)=>{rider={id:p.id,grip,x:p.x,y:p.y,age:0};};
+    const grip=(grip:Grip)=>{rider={id:p.id,grip,x:p.x,y:p.y,age:0,idle:0};};
+    if(rider && rider.grip!=='drive')return;
     if(!aboard) {
       grip('engine');
       train.duck.squash(.398);
@@ -98,75 +127,91 @@ export function make(ctx:PlayContext):Activity {
     }
     if(stop) {
       if(p.key==='depart'||p.y<1.338){
+        if(hands.size)return;
         grip('depart');
+        pressed=3;
+        train.duck.squash(.476);
         audio.material('metal',.67);
-      } else {
-        grip('visit');
-        if(stop==='paint')view!.mark(p);
-        else view!.pat(lane(p.x),stop);
-        visited=true;
-      }
+      } else visit(p);
       return;
     }
+    // A passenger can hold the whistle while another finger steers.
+    if(p.key==='whistle') {
+      if(cord==null){cord=p.id;pull=.29;toot();}
+      return;
+    }
+    if(rider)return;
     if(p.key==='platform') {
+      if(cord!=null)return;
       grip('platform');
+      pressed=4;
       ctx.sound('duck');
-    } else if(p.key==='whistle') {
-      grip('whistle');
-      pull=.232;
-      toot();
     } else if(stations.includes(p.key as Stop)||p.y<1.358) {
+      if(cord!=null)return;
       grip('key');
       pressed=stations.indexOf(p.key as Stop);
-      if(pressed<0)pressed=clamp(Math.round(p.x/2.51)+1,0,2);
+      if(pressed<0)pressed=keyAt(p.x);
+      firstKey=pressed;
       audio.material('rubber',.89);
     } else {
       grip('drive');
-      driven=true;speed=0;
+      driven=true;speed=4.637;
       bend=clamp(p.x*.36,-1,1);
       roll(reducedMotion()?1.211:.128);
       audio.material('wood',.73);
     }
   }
   function move(p:Touch) {
+    if(hands.has(p.id))return visit(p);
+    if(cord===p.id){pull=clamp(.29-p.dy,.18,1.582);return;}
     if(rider?.id!==p.id)return;
     const {x,y,grip,age}=rider;
     if(grip==='engine'||grip==='depart'){
       offset=clamp(p.dx*(grip==='engine'?.463:1.431),-.42,.42);
-    } else if(grip==='whistle'){
-      pull=clamp(.232-p.dy,.18,1.67);
+    } else if(grip==='key'){
+      const i=Math.abs(p.dx)>.42?keyAt(p.x):firstKey;
+      if(i!==pressed){pressed=i;audio.material('rubber',.58);}
     } else if(grip==='drive'){
       const dx=p.x-x,dy=p.y-y;
       bend=clamp(p.x*.36,-1,1);
       const amount=(Math.abs(dy)>Math.abs(dx)?-dy:dx)*.79;
       roll(amount);
       speed=clamp(amount/Math.max(.016,p.age-age),-5.29,5.29);
-    } else if(grip==='visit'&&stop){
-      if(stop==='paint')view!.mark(p,rider);
-      else {
-        const last=lane(x),end=lane(p.x),dir=Math.sign(end-last);
-        for(let j=last;j!==end;j+=dir)view!.pat(j+dir,stop);
-      }
     }
-    rider.x=p.x;rider.y=p.y;rider.age=p.age;
+    rider.x=p.x;rider.y=p.y;rider.age=p.age;rider.idle=0;
   }
   function up(p:Touch,cancelled:boolean) {
+    if(hands.has(p.id)){
+      if(!cancelled)visit(p);
+      hands.delete(p.id);return;
+    }
+    if(cord===p.id){
+      cord=undefined;
+      if(cancelled){pull=0;pressureTime=2;speed=0;}
+      return;
+    }
     if(rider?.id!==p.id)return;
     const {grip,age}=rider;
+    if(grip==='key' && !cancelled)move(p);
     const key=pressed;
     rider=undefined;
     pressed=-1;
     if(cancelled){
-      offset=0;pull=0;speed=0;bend=0;pressureTime=2;
+      offset=0;speed=0;bend=0;coast=1;
+      if(cord==null){pull=0;pressureTime=2;}
       return;
     }
     if(grip==='engine'||grip==='depart'){
-      if(stop && visited)explored.add(stop);
+      if(stop && visited){
+        explored.add(stop);
+        while(explored.size<stations.length && explored.has(stations[next]))next=(next+1)%stations.length;
+      }
       travel(true);
       ctx.sound('train');
     } else if(grip==='platform'){
       returned=true;
       explored.clear();
+      whistled=driven=false;next=0;
       travel(false);
       offset=0;
     } else if(grip==='key'){
@@ -174,6 +219,7 @@ export function make(ctx:PlayContext):Activity {
       travel(true,stations[key]);
       audio.bell([649,768,931][key],.137,.787);
     } else if(grip==='drive'){
+      coast=0;
       if(Math.hypot(p.dx,p.dy)<.419)speed=3.726;
       else if(p.age-age>.119)speed=0;
     }
@@ -197,34 +243,50 @@ export function make(ctx:PlayContext):Activity {
     tick(t,dt) {
       const still=reducedMotion();
       elapsed+=dt;
-      // The exterior gets its own first render. Make the controls and
-      // the scenery on separate frames while the child looks at Duck.
-      if(!controls&&elapsed>.119){
-        controls=cab(s);
-        controls.dashboard.visible=false;
-      } else if(!view&&elapsed>.219)prepare();
+      // Give Duck a few frames to appear. Assemble the hidden controls
+      // and scenery separately, before a boarding tap needs both.
+      // A fixed delay can put all that work on the first touch.
+      if (!view) {
+        warmFrame++;
+        if (warmFrame===4) {
+          controls=cab(s);
+          controls.dashboard.visible=false;
+        } else if (warmFrame>4) prepare();
+      }
       entry=still?1:Math.min(1,entry+3.281*dt);
       const swell=still?0:Math.sin(Math.PI*entry);
-      if(!rider){
-        offset*=still?0:Math.exp(-12*dt);
-        pull*=still?0:Math.exp(-13*dt);
-      }
+      if(!rider)offset*=still?0:Math.exp(-12*dt);
+      else rider.idle+=dt;
+      if(cord==null)pull*=still?0:Math.exp(-13*dt);
+      // The engine answers the first pat at a stop with a little chuff.
+      // Its two arrows stay on, even in reduced motion.
+      const since=elapsed-answered;
+      const call=stop && visited && !still && since>.369 && since<1.009 ?
+        Math.sin(Math.PI*(since-.369)/.64) : 0;
       if(!aboard||stop) {
         // The whole engine is the boarding button, including the wheels.
-        if(!still)step+=dt*(stop?.619:.191);
-        train.pose(t,offset,step+offset,!!stop,still);
+        if(!still)step+=dt*(rider?3.36:stop?.619:.191);
+        train.pose(t,offset,step+offset,!!stop,still,!!rider,call);
       }
       if(!aboard||!controls||!view)return;
       controls.dashboard.scale.setScalar(1+.018*swell);
-      controls.pose(t,!!stop,pull,pressed);
-      if(!stop&&rider?.grip!=='drive'&&!still){
-        bend*=Math.exp(-dt*1.815);
-        const target=rider?.grip==='whistle'?3.037+pull*2:1.074;
-        speed=T.MathUtils.damp(speed,target,1.458,dt);
-        roll(speed*dt);
+      controls.pose(t,!!stop,pull,pressed,stop?call:swell,visited);
+      const driving=rider?.grip==='drive'?rider:undefined;
+      if(!stop&&!still){
+        if(!driving)bend*=Math.exp(-dt*1.815);
+        // Keep moving under a resting finger, but let each stroke drive
+        // the ties directly without adding automatic forward travel.
+        const target=cord!=null?3.037+pull*2:driving?4.63:1.074;
+        if(!driving || driving.idle>.086){
+          speed=T.MathUtils.damp(speed,target,driving?4.218:1.458,dt);
+          roll(speed*dt);
+        }
       }
-      view.pose(t,dt,stop,distance,still,bend);
+      coast=Math.min(1,coast+dt);
+      const power=driving?1:still?Number(coast<.59):1-T.MathUtils.smoothstep(coast,.26,1);
+      view.pose(t,dt,stop,distance,still,bend,power);
       pressureTime+=dt;
+      if(cord!=null && pressureTime>1.063)pressureTime=0;
       steam(pressureTime,still);
     },
     dispose(){view?.dispose();},

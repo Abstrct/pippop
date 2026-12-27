@@ -78,6 +78,10 @@ export const pow = {
 };
 window.fixture = {
   rejected,
+  away(value) {
+    fleet.status=value?'away':'home';
+    for (const fn of players) fn();
+  },
   remove(id) {
     toys.get(id).destroyed = true;
     for (const fn of players) fn();

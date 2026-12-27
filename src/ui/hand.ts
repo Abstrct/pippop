@@ -90,9 +90,19 @@ export function mountGuide() {
       case 'hi':
         return first('.welcome-actions .start-btn .play-mark');
       case 'mat': {
-        if (document.querySelector('.mat-room .toy-card:not([hidden])')) return null;
+        if (document.querySelector('.mat-grid[open]')) return first('.mat-grid .toy-row button');
+        if (document.querySelector('.mat-room.unfolded')) return null;
+        const chosen=document.querySelector('.mat-room .toybox button.on');
+        const key=chosen?'pat':'winder';
+        if (!seen.has('mat:'+key) || (showing && shownKey==='mat:'+key)) {
+          const model=world.current?.guide?.();
+          const spot=model && onScreen(world.toScreen(model));
+          if (spot && world.hit(spot.x,spot.y,true)===(chosen?.getAttribute('data-key') || 'deco:wind'))
+            return {...spot,key};
+        }
+        if (chosen) return first('.mat-room .more-toy');
         if (p && (!player?.owned(p,14) || !player?.owned(p,15))) return first('.mat-room a.fab[href="#/toys"]');
-        return first('.mat-room .toybox button[data-key]');
+        return first('.mat-room .mat-all','.mat-room .toybox button[data-key]');
       }
       case 'toys': {
         if (document.querySelector('.toy-room .toy-card:not([hidden])'))

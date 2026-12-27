@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { band, block, cast, cutout, joint, oval, sides, tau, turned } from './craft';
+import { small } from './small';
 import { blob, geo, part, plastic, P, starGeo } from './kit';
 
 /** The little dig spots are pockets in the fabric. Each stone can pop
@@ -100,4 +101,42 @@ export function pennant() {
     }
   }));
   return {flag,cloth};
+}
+
+/** A push button on the stationary front of the bath. Its skirt hides
+ * inside the gold socket when held. All detail costs two rigid draws. */
+export function makeWinder(parent:T.Group) {
+  const collar=joint(parent);
+  const socket=joint(collar,0,-.48,6.54);
+  socket.rotation.x=-.44;
+  socket.userData.pick='deco:wind';
+  const seat=cast('mat-wind-seat',g=>{
+    g.add(turned(0x0564c1,[[0,-.46],[.89,-.46],[1.06,-.4],[1.16,-.23],
+      [1.16,-.14],[1.09,.01],[0,.01]],48),
+      band(P.cream,-.123,1.096,.083,48),band(P.sun,.004,1.025,.118,48),
+      band(0x9e3916,.058,.895,.052,48));
+  }).rotateX(Math.PI/2);
+  const cap=cast('mat-wind-cap',g=>{
+    g.add(turned(0xe80635,[[0,-.44],[.79,-.44],[.852,-.32],[.852,-.071],
+      [.836,.012],[.766,.106],[.58,.16],[0,.186]],48).rotateX(Math.PI/2),
+      part(starGeo(),plastic(0xffda29),0,-.02,.199,1.268,1.268,.59),
+      oval(P.white,-.47,.537,.128,.135,.041,.028).rotateZ(.584),
+      oval(P.white,-.276,.637,.132,.04,.032,.025));
+    for(const s of sides){
+      g.add(oval(P.ink,s*.149,.015,.281,.051,.083,.026),
+        oval(P.white,s*.149-.009,.051,.305,.016,.016,.007,8),
+        oval(0xff8260,s*.221,-.07,.276,.061,.036,.014,10));
+    }
+    for(let i=-3;i<=3;i++)
+      g.add(oval(P.ink,i*.021,-.122+.004*i*i,.28,.021,.021,.012,8));
+  });
+  cap.name='mat-winder';
+  // This fixed front button casts out into empty air. Keep its relief
+  // lighting but spare the shadow pass on the crowded overview.
+  for(const piece of [seat,cap]){
+    piece.castShadow=false;
+    piece.geometry=small(piece.geometry);
+    socket.add(piece);
+  }
+  return {cap,collar,socket};
 }

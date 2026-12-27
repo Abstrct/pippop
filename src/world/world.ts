@@ -29,6 +29,9 @@ export interface Stage {
   tick(t: number, dt: number): void;
   /** Objects that can be tapped; each carries userData.pick (an id) on itself or a parent. */
   pickables(): THREE.Object3D[];
+  /** A crowded stage can resolve a fingertip near a toy's centre
+   * before the ray meets foreground scenery. */
+  touchTarget?(x:number, y:number, rect:DOMRect, camera:THREE.Camera): { id:string; point:THREE.Vector3 } | null;
   /** Instanced picking: an InstancedMesh and its ids. */
   instancedPick?(mesh: THREE.InstancedMesh, index: number): string | null;
   onPick?(id: string | null, point?: THREE.Vector3): void;
@@ -379,6 +382,10 @@ class World {
     const st = this.stage;
     if (!st || st.group.scale.x < 0.1) return null;
     const r = this.canvas.getBoundingClientRect();
+    if (touch && st.touchTarget) {
+      const toy = st.touchTarget(cx, cy, r, this.camera);
+      if (toy) return toy;
+    }
     // Ignore scenery before tracing any rays. A fingertip can need five
     // probes, and none of them should visit every triangle of the drum.
     // Keep invisible *materials*: some are deliberately generous handles.

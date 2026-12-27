@@ -11,7 +11,10 @@ const red=0xf82649, blue=0x1264ce, ice=0x7ae9fb, gold=0xffba16, ink=0x1e346e, va
 export const lane=-.36;
 export const padX=-.59, padY=.69, padHeight=1.387;
 export const pivot=2.547, axle=1.46, arm=.916;
-export const slope=.512, startX=-3.325, startY=5.046, radius=.451;
+export const slope=.512, startX=-3.271, radius=.59;
+export const startY=5.046+(radius-.451)/cos(slope);
+export const rack=3.162;
+export const spareX=(side:number)=>side===1?-.878:.878;
 
 // The large fixed parts use a contact shade on the cloth. Keep the
 // second render pass for objects with light falling between them.
@@ -20,7 +23,7 @@ function fixture(id:string,build:(g:T.Group)=>void){
   mesh.castShadow=false;
   // Keep full curves on the buttons and replaceable parts, which a child
   // brings close to the lens. The frame and cogs can use the distant cast.
-  if(id==='trestle'||id==='pivot'||id.startsWith('cog'))mesh.geometry=small(mesh.geometry);
+  if(id==='trestle'||id==='pivot'||id==='pilot'||id.startsWith('cog'))mesh.geometry=small(mesh.geometry);
   return mesh;
 }
 
@@ -66,8 +69,8 @@ export function ramp(parent:T.Group){
     const y=-radius-.19;
     track.add(block(0xd83447,.882,y,0,2.916,.391,1.052,.132),
       block(0xffb929,.882,y+.101,0,2.924,.253,1.084,.117),
-      block(red,-.548,-.138,0,.226,1.084,1.061,.108),
-      oval(vanilla,-.544,.356,0,.116,.11,.528));
+      block(red,-.717,-.193,0,.226,1.178,1.061,.108),
+      oval(vanilla,-.717,.377,0,.116,.11,.528));
     for(const d of sides)track.add(block(red,.933,y+.225,d*.478,2.873,.132,.148,.062));
     for(let i=0;i<3;i++){
       const x=.279+i*.475;
@@ -76,7 +79,7 @@ export function ramp(parent:T.Group){
     for(const x of [-.341,2.11])bolt(track,x,y+.082,.551,.116);
     g.add(block(blue,0,3.477,.362,1.923,.293,.304,.124));
     for(const d of sides)bolt(g,d*.769,3.477,.526,.093);
-    g.add(star(0,3.446,.526,.526));
+    g.add(star(-.325,3.501,.526,.413));
   }));
   const bottom=gear(post,-.116,1.481,.805,false), top=gear(post,.18,2.693,.568,true);
   return (turn:number)=>{
@@ -89,17 +92,26 @@ export function marble(parent:T.Group){
   const ball=joint(parent,startX,startY,lane);
   ball.name='candy-marble';
   const spin=joint(ball);
+  // A weighted centre keeps the face upright as the rim rolls past it.
   spin.add(cast('circus:ball',g=>{
-    g.add(oval(0xff1145,0,0,0,radius,radius,radius,30));
-    const stripe=joint(g);
-    stripe.rotation.x=.418;
-    stripe.add(band(P.white,0,radius-.005,.044,24));
-    for(const d of sides)stripe.add(band(vanilla,d*.091,radius-.012,.019,24));
+    g.add(oval(0x00c8e8,0,0,0,radius,radius,radius,26),
+      part(geo.ring(.562,.035,32),plastic(0x0766d4),0,0,.168));
+    for(let i=0;i<12;i++){
+      const a=i*PI/6;
+      g.add(oval(i%2?0xffdf47:P.white,.541*sin(a),.541*cos(a),.245,.078,.035,.044,8).rotateZ(-a));
+    }
   }));
-  ball.add(oval(P.white,-.175,.216,.354,.101,.067,.024).rotateY(-.42).rotateX(-.508).rotateZ(.4),
-    oval(P.white,-.287,.126,.338,.036,.03,.021,8));
-  for(const child of ball.children)if(child instanceof T.Mesh)child.castShadow=false;
-  return {ball,spin};
+  const face=fixture('smile',g=>{
+    g.add(oval(P.white,-.154,.323,.476,.092,.038,.029,10).rotateZ(.427),
+      part(geo.smile(),plastic(ink),0,-.096,.587,.126).rotateZ(PI));
+    for(const d of sides){
+      g.add(oval(0x2a1544,d*.184,.052,.562,.076,.104,.058,14),
+        oval(P.white,d*.184-.018,.08,.618,.026,.027,.012,8),
+        oval(0xff75a1,d*.289,-.075,.511,.081,.047,.029,10).rotateY(d*.47));
+    }
+  });
+  ball.add(face);
+  return {ball,spin,face};
 }
 
 function drum(g:T.Group){
@@ -203,7 +215,7 @@ export function helmet(body:T.Group){
 }
 
 function control(parent:T.Group,d:number){
-  const root=joint(parent,2.883*d,.688,2.192);
+  const root=joint(parent,2.746*d,.644,2.526);
   root.rotation.x=-.47;
   root.rotation.y=-d*.22;
   root.add(fixture('switch',g=>{
@@ -219,9 +231,15 @@ function control(parent:T.Group,d:number){
       const shape=cutout(P.white,[[x-d*w,-w*1.36],[x+d*w,0],[x-d*w,w*1.36]],.086,.028);
       shape.position.z=.362;g.add(shape);
     };
-    if(d<0){arr(-.155,.134);arr(.161,.134);}else arr(.066,.216);
+    if(d<0){arr(-.161,.142);arr(.161,.142);}else arr(.058,.256);
   }));
-  return cap;
+  // A moving light on the active key connects taps and hand winding
+  // to the same direction. Keep it off the sliding button itself.
+  const light=part(geo.ring(.746,.081,28),plastic(P.cream,{glow:.88}),0,0,.059);
+  light.name=cap.name+'-light';
+  light.castShadow=false;
+  root.add(light);
+  return {cap,light};
 }
 
 export function platform(parent:T.Group){
@@ -229,18 +247,21 @@ export function platform(parent:T.Group){
   floor.scale.set(10.1,4.744,1);
   for(const side of sides){
     shade(parent,1.54,side*2.734,.015,2.123).scale.set(3.524,2.892,1);
-    shade(parent,1.37,side*.931,.016,2.49).scale.set(3.154,3.164,1);
+    shade(parent,1.37,side*.887,.016,rack).scale.set(3.154,3.164,1);
   }
   parent.add(fixture('floor',g=>{
     g.add(block(ink,0,.145,lane,8.294,.285,1.7,.142),
       block(0x1784cf,0,.194,lane,8.238,.196,1.741,.094),
       block(ice,0,.205,lane+.869,8.049,.066,.037),
       block(blue,padX,.426,lane,1.939,.449,1.546,.199),
-      block(ice,padX,.599,lane,2.003,.184,1.591,.082));
-    for(const d of sides){
-      const holder=joint(g,d*.922,0,2.498);
-      holder.add(turned(0x0a69bd,[[0,0],[.85,0],[.884,.073],[.828,.205],[0,.216]],26),
-        band(ice,.219,.817,.078,24),oval(ink,0,.23,0,.729,.037,.722,22));
+      block(ice,padX,.599,lane,2.003,.184,1.591,.082),
+      block(gold,padX,.584,lane,1.928,.146,1.646,.072),
+      block(ink,0,.093,rack,2.179,.182,1.428,.091));
+    for(const side of [1,2]){
+      const holder=joint(g,spareX(side),0,rack);
+      holder.add(turned(0x0a69bd,[[0,0],[.848,0],[.872,.073],[.817,.205],[0,.216]],36),
+        band(gold,.157,.803,.068,32),band(ice,.212,.777,.042,32),
+        oval(ink,0,.214,0,.729,.037,.722,22));
     }
   }));
   return [control(parent,-1),control(parent,1)];

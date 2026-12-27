@@ -36,7 +36,7 @@ try{
       window.stage=game.current;
       const tick=stage.tick;
       stage.tick=()=>{};
-      window.advance=n=>{while(n-->0)tick(0,1/60)};
+      window.advance=n=>{while(n-->0)tick(0,1/60);stage.group.updateMatrixWorld(true)};
       window.item=k=>stage.pickables().find(o=>o.userData.pick===k)??stage.group.getObjectByName(k);
       window.xy=k=>{
         const o=item(k);
@@ -46,6 +46,10 @@ try{
       window.installed=()=>['spring','drum','puffer'].find(k=>item(k).position.z<0);
       window.toy=()=>item('duck').parent.position;
       window.ball=()=>item('candy-marble').position;
+      window.catchable=()=>{
+        const [x,y]=xy('candy');
+        return [[20,0],[-20,0],[0,20],[0,-20]].every(([dx,dy])=>game.hit(x+dx,y+dy,true)==='candy');
+      };
       window.nObjects=()=>{let n=0;stage.group.traverse(()=>n++);return n};
       window.inspect=()=>{
         let peak=0, height=0;
@@ -63,7 +67,7 @@ try{
   await p.goto(server.origin+site.BASE+'#/play/53');
   await ready();
   const count=await ev('nObjects()');
-  for(const [w,h] of [[320,568],[568,320],[1280,840],[390,844]]){
+  for(const [w,h] of [[320,568],[568,320],[667,375],[812,245],[1280,840],[390,844]]){
     await view(w,h);await settle();
     assert.deepEqual(await ev(`
       const missed=[];
@@ -73,10 +77,17 @@ try{
       }
       return missed;
     `),[],'target centres at '+w+' by '+h);
+    assert.ok(await ev('catchable()'),'catch a near miss on the ramp at '+w);
   }
 
   assert.equal(await ev('installed()'),'drum');
   const home=await ev('ball().toArray()');
+  assert.equal(await ev('item("candy-trail").count'),7,'beads preview the actual bounce');
+  const [sx,sy]=await point('candy');
+  await touch('Start',[sx+15,sy]);await step(65);
+  assert.deepEqual(await ev('ball().toArray()'),home,'resting a finger on the marble catches it immediately');
+  await touch('Cancel');await step(18);
+  assert.deepEqual(await ev('ball().toArray()'),home,'an interrupted catch never starts the ride');
   await tap('back');await step(12);
   assert.ok(await ev('ball().x<-2.3'),'starting with blue winds forward first');
   await step(390);
@@ -89,6 +100,10 @@ try{
   assert.ok(drum>3.4&&drum<3.9&&jump>3.4&&jump<3.9);
   assert.ok(await ev('item("seesaw").rotation.z>.37 && ball().x>1'));
   const end=await ev('ball().toArray()');
+  for(const [w,h] of [[375,667],[667,375],[812,245],[390,844]]){
+    await view(w,h);await settle();
+    assert.ok(await ev('catchable()'),'catch a near miss at the cup at '+w);
+  }
   await touch('Start',await point('candy'));await step(6);
   assert.deepEqual(await ev('ball().toArray()'),end,'catch the candy without jumping home');
   await touch('Cancel');
@@ -110,7 +125,35 @@ try{
   }
   assert.ok(await ev('toy().y>3'),'a flurry of pats still launches Duck');
   await tap('back');await step(186);
+  // Slow repeated pats used to leave the candy on the first slope.
+  for(let i=0;i<3;i++){await tap('play');await step(41);}
+  await step(21);
+  assert.ok(await ev('toy().y>3'),'slow repeated pats keep the same launch going');
+  await tap('back');await step(186);
   console.log('Machine · all controls in reach, rolling, drum contact, seesaw, flight, rewind');
+
+  // Hold the drum, then catch the candy between the drum and the seat.
+  await touch('Start',await point('link'));await step(24);
+  const compressed=await ev('ball().toArray()');
+  assert.ok(await ev('item("drum").scale.y<.86 && item("launch-stars").count>0'));
+  await step(86);
+  assert.deepEqual(await ev('ball().toArray()'),compressed,'holding the drum stores the bounce');
+  await touch('End');await step(28);
+  assert.ok(await ev('ball().y>3.4 && item("replay-light").visible'));
+  await touch('Start',await point('candy'));
+  const caught=await ev('ball().toArray()');
+  await step(104);
+  assert.deepEqual(await ev('ball().toArray()'),caught,'a midair catch freezes the clock');
+  await touch('End');await step(15);
+  assert.ok(await ev('ball().x')>caught[0]+.4,'lifting continues from the catch');
+  await step(142);
+  const [cx,cy]=await point('candy');
+  await touch('Start',[cx,cy]);await touch('Move',[cx-36,cy]);await step(19);
+  assert.ok(await ev('toy().y>3&&item("rewind-light").visible'),'a short pull at the cup winds the leap back');
+  await touch('Cancel');await step(2);
+  assert.deepEqual(await ev('ball().toArray()'),end);
+  await tap('back');await step(190);
+  console.log('Touch · hold to compress, catch in flight, release, wind from the cup and cancel');
 
   await touch('Start',await point('part1'));
   await touch('Move',await point('link'));
@@ -131,7 +174,7 @@ try{
   assert.ok(await ev('toy().x<1.8 && toy().y>3.6'),'duck floats away');
   assert.equal(await ev('nObjects()'),count);
   await tap('link');await step(5);
-  assert.ok(await ev('item("puffer").scale.y<.85'),'direct tap starts halfway');
+  assert.ok(await ev('item("puffer").scale.y<.85 && item("launch-bubbles").count>0'),'direct tap starts halfway');
   await tap('launch');await step(22);
   assert.ok(await ev('toy().y>3 && ball().x>1'),'seesaw works on its own');
   console.log('Attachments · drag, cancel, tap, higher bounce, bubble ride and local starts');
@@ -149,6 +192,8 @@ try{
   assert.deepEqual(await ev('ball().toArray()'),home);
   await p.emulateMedia({'prefers-reduced-motion':'reduce'});await settle();
   await tap('play');
+  await step(81);
+  assert.ok(await ev('!item("launch-stars").count&&!item("launch-bubbles").count&&!item("candy-trail").count'));
   const calm=await ev('inspect()');
   assert.ok(calm[1]<2.48&&calm[0]<3.1,'short travel with reduced motion');
   const ten=await ev("Array.from({length:10},(_,i)=>xy(['part1','part2','duck','play','back'][i%5]))");
@@ -162,9 +207,25 @@ try{
   await p.clickSel('.play-prev');await ready();
   assert.equal(await ev('installed()'),'puffer','restore latest complete swap');
   assert.deepEqual(await ev('ball().toArray()'),home,'restore at rest');
+  await p.emulateMedia({'prefers-reduced-motion':'no-preference'});await settle();
+  await ev('document.querySelector(".play-surface").focus()');
+  // The complete wordless tour must offer both spare parts, even if a
+  // previous visit rearranged the rack. Follow the actual hand each time.
+  await step(174);
+  for(const [key,slide,pad] of [['candy',false,'puffer'],['part1',true,'drum'],
+      ['back',false,'drum'],['candy',true,'drum'],['part2',true,'spring']]){
+    assert.deepEqual(await ev(`
+      const hand=document.querySelector('.play-hand');
+      if(!hand)return null;
+      const pos=new DOMMatrix(hand.style.transform);
+      return [game.hit(pos.e+31,pos.f+11,true),hand.classList.contains('sliding')];
+    `),[key,slide],'demonstrate '+key);
+    await p.key('Enter');await step(392);await settle();
+    assert.equal(await ev('installed()'),pad,'follow '+key);
+  }
   assert.deepEqual(p.exceptions,[]);
   assert.deepEqual(server.outside,[]);
-  console.log('Recovery · finger scrub, reverse, reduced motion, ten touches, disposal and return');
+  console.log('Recovery · finger scrub, reverse, reduced motion, ten touches, disposal, return and full gesture tour');
 }finally{
   await browser.close();server.close();
 }

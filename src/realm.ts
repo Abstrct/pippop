@@ -16,14 +16,15 @@ export interface MatUnit {
 
 export function realmOf(s: OwnedStruct): Realm { return REALM_OF_AMBIT[(s.ambit as Ambit)] || 'grass'; }
 
-/** Every toy that stands on this kid's mat right now (wagon toys only while the wagon is home). */
-export function unitsOf(p: PlayerState): MatUnit[] {
+/** Wagon toys only stand on the Mat at home. An away toy can still
+ * take a turn on the separate display stand while its card is open. */
+export function unitsOf(p: PlayerState, preview?:string | null): MatUnit[] {
   const out: MatUnit[] = [];
   const away = p.fleet?.status === 'away';
   for (const s of p.structs.values()) {
     if (s.destroyed || !s.typeId || !s.type) continue;
     const goToy = s.type.category === 'fleet';
-    if (goToy && away) continue;
+    if (goToy && away && s.id!==preview) continue;
     out.push({
       id: s.id, type: s.typeId, realm: realmOf(s), mat: !goToy, slot: s.slot,
       offline: s.built && !s.online, building: !s.built, hidden: s.hidden, hugging: !!s.protectedStructIndex,

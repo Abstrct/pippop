@@ -119,21 +119,21 @@ export function locomotive(scene:Scene) {
   const steam=scene.batch(15,geo.ball(10),plastic(P.white),engine);
   steam.castShadow=steam.receiveShadow=false;
   const pin=new T.Object3D();
-  function pose(t:number,offset:number,step:number,stopped:boolean,still:boolean) {
-    const mini=stopped?.337:1;
-    platform.scale.setScalar(mini);
-    platform.position.set(0,stopped?.037:0,stopped?1.523:0);
+  function pose(t:number,offset:number,step:number,stopped:boolean,still:boolean,pressed:boolean,call:number) {
+    const mini=stopped?.349:1;
+    platform.scale.set(mini,mini*(pressed?.939:1),mini);
+    platform.position.set(0,stopped?.047:0,stopped?(pressed?1.428:1.637):0);
     track.visible=!stopped;
-    engine.position.x=offset;
+    engine.position.x=offset+(stopped?.461*call:0);
     const roll=step/.8;
     for(const wheel of wheels)wheel.rotation.z=-roll;
     rod.position.x=-.232+.326*sin(roll);
     rod.position.y=.817+.326*cos(roll);
-    body.position.y=still?0:.028*sin(roll*3)+.017*sin(t*2);
+    body.position.y=still?0:.028*sin(roll*3)+.017*sin(t*2)+.196*call;
     eyes.scale.y=still?1:Math.min(1,.063+Math.abs((t+.537)%4.3-.21)*14);
     duck.root.rotation.y=-.219+.271*sin(t*1.779);
     duck.root.rotation.z=.054*sin(t*3);
-    steam.visible=!stopped&&!still;
+    steam.visible=!still&&(!stopped||call>0);
     if(!steam.visible)return;
     for(let i=0;i<steam.count;i++){
       const u=(t*.47+Math.floor(i/3)/5)%1, edge=i%3-1;

@@ -7,7 +7,8 @@ import type { Stage } from './world';
 import { world } from './world';
 import { Crowd } from './crowd';
 import { canopy } from './canopy';
-import { digSpot, pullWagon, pennant } from './mat-details';
+import { digSpot, pullWagon, pennant, makeWinder } from './mat-details';
+import { audio } from '../core/audio';
 import { displayStand } from './stand';
 import { P, plastic, felt, glass, geo, part, wordSprite, confetti, tween, ease, starGeo, heartGeo, reducedMotion } from './kit';
 import { makeToy, rockPile, type ToyCtl } from './toys';
@@ -19,6 +20,7 @@ import type { Realm } from '../lore';
 export interface MatInfo { ground: number; rocks: number; fort: number; wagonHome: boolean; name: string; club: string; empty?: boolean; playerId?: string }
 export interface MatStage extends Stage {
   fit(width: number): void;
+  play(): void;
   sync(units: MatUnit[], info: MatInfo): void;
   select(id: string | null): void;
   rite(kind: 'dig' | 'pop' | 'feed' | 'find' | 'hug' | 'make' | 'grab' | 'wake' | 'nap', id?: string): void;
@@ -291,7 +293,7 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
         toyRoot.add(ctl.root);
         t = { ctl, u, slot: pos };
         toys.set(u.id, t);
-        if (!first) { ctl.root.scale.setScalar(0.001); tween(0.7, (k) => ctl.root.scale.setScalar(Math.max(0.001, k)), { ease: ease.back }); confetti(group, pos.clone().add(new THREE.Vector3(0, 0.6, 0)), { n: 24, power: 2 }); }
+        if (!first && (u.mat || inf.wagonHome)) { ctl.root.scale.setScalar(0.001); tween(0.7, (k) => ctl.root.scale.setScalar(Math.max(0.001, k)), { ease: ease.back }); confetti(group, pos.clone().add(new THREE.Vector3(0, 0.6, 0)), { n: 24, power: 2 }); }
       } else if (!t.slot.equals(pos)) {
         // Compare resting slots, never the live position of a bobbing or hopping toy.
         t.slot.copy(pos);
@@ -312,6 +314,12 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       if (t.tag) removeTag(t.tag);
       t.stopHop?.(); toys.delete(id);
       const r = t.ctl.root;
+      // Closing a preview isn't a departure or a loss. No confetti,
+      // farewell animation, or tappable ghost left on the carousel.
+      if (!t.u.mat && !previous?.wagonHome) {
+        toyRoot.remove(r); t.ctl.dispose();
+        continue;
+      }
       confetti(group, r.position.clone().add(new THREE.Vector3(0, 0.5, 0)), { n: 20, power: 1.6, colors: [P.white, P.cream, P.grey] });
       tween(0.4, (k) => r.scale.setScalar(Math.max(0.001, 1 - k)), { done: () => { toyRoot.remove(r); t.ctl.dispose(); } });
     }
@@ -368,10 +376,25 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
     return Math.sin(age * Math.PI * 3) * (1 - age) ** 2;
   }
   const stand=displayStand(room,group,toyRoot);
+  const {collar,cap,socket}=makeWinder(room);
+  socket.scale.setScalar(1.09);
+  const handle=new THREE.Mesh(geo.ball(12),hitMaterial);
+  handle.scale.set(1.23,1.19,.426);
+  socket.add(handle);
+  let held=false, twist=0, wave=2, pressAge=1, push=0;
+  const middle = new THREE.Vector3();
+  function pump(turn:number) {
+    if (sel) return;
+    push=turn; pressAge=0;
+    // Preserve the end of a wave through the upper floors on rapid taps.
+    if (wave>.65) wave=0;
+    if (!reducedMotion()) taps.set('deco:rings',0);
+    audio.chime('boing');
+  }
 
   const stage: MatStage = {
     group:room,
-    view: { pos: new THREE.Vector3(0, 8.6, 18.5), look: new THREE.Vector3(0, 2.37, 0), fitWidth: 14.5, fitHeight:13 },
+    view: { pos: new THREE.Vector3(0, 7.88, 18.5), look: new THREE.Vector3(0, 1.65, 0), fitWidth: 14.5, fitHeight:14.5 },
     fit(width) {
       stage.view.fitWidth=14.52*innerWidth/Math.max(1,width);
     },
@@ -383,13 +406,23 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
         stand.tick(chosen.u.realm,chosen.u.building,chosen.u.offline,!!chosen.busy,t,dt);
         return;
       }
+      const still=reducedMotion();
+      if (push) { world.nudge(push); push=0; }
+      wave=Math.min(2,wave+dt);
+      collar.rotation.y=-room.rotation.y;
+      pressAge=Math.min(1,pressAge+dt);
+      const press=held || pressAge<.095;
+      const spring=still ? 0 : Math.sin((pressAge-.095)*16)*(1-pressAge)**3;
+      cap.position.z=press ? .019 : .236+.193*spring;
+      cap.scale.setScalar(press ? .887 : 1+.05*spring);
+      cap.rotation.z=still ? 0 : held ? twist : -.4*spring+.107*Math.sin(t*3);
       visitor?.tick(t, dt);
       for (const { ctl } of toys.values()) ctl.tick(t, dt);
       for (const [id, age] of taps) {
         if (age + dt >= 1 || reducedMotion()) taps.delete(id);
         else taps.set(id, age + dt);
       }
-      const moonPop = bounce('deco:moon'), cloudPop = bounce('deco:clouds');
+      const moonPop = !still && wave>.63 && wave<1.19 ? Math.sin((wave-.63)*5.61) : bounce('deco:moon'), cloudPop = bounce('deco:clouds');
       starHoop.rotation.y = t * 0.12 + moonPop * 0.41;
       stars.scale.setScalar(1 + moonPop * 0.09);
       crescent.scale.setScalar(1 + moonPop * 0.35);
@@ -408,7 +441,7 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       const dx = Math.sin(shine) * 0.68, dz = Math.cos(shine) * 0.68;
       stamp.rotation.set(0, -room.rotation.y-group.rotation.y, -0.65, 'YXZ');
       suds.children.forEach((s, i) => {
-        const age = taps.get(s.userData.pick) ?? 1;
+        const age = taps.get(s.userData.pick) ?? (still ? 1 : THREE.MathUtils.clamp(wave-i*.034,0,1));
         const lift = Math.min(1, age / 0.35);
         const size = age < 0.35 ? 1 + lift * 0.45 : ease.back(Math.max(0, (age - 0.53) / 0.47));
         s.position.y = -0.3 + Math.sin(t * 1.5 + i) * 0.04 + (age < 0.35 ? 1.1 * lift : 0);
@@ -421,6 +454,11 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       glints.instanceMatrix.needsUpdate = true;
       // The hoops turn underneath the toys. Their slots stay still for small fingers.
       for (const { ctl, u } of toys.values()) {
+        if (!still && wave<1.3 && !u.building && !u.offline) {
+          const delay=.106+.084*LEVEL[u.realm].y+.032*ctl.root.position.x;
+          const k=(wave-delay)*2;
+          if (k>0 && k<1) ctl.body.position.y+=.36*Math.sin(k*Math.PI)**2;
+        }
         if (u.realm === 'tub') ctl.body.position.y += Math.sin(t * 1.8 + ctl.root.position.x) * 0.05;
         if (u.realm === 'sky' || u.realm === 'moon') ctl.body.position.y += Math.sin(t * 1.4 + ctl.root.position.x) * 0.06;
       }
@@ -439,15 +477,80 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       fort.amount=strength;
       fort.dome.rotation.y=t*.017;
     },
-    pickables: () => sel ? [stand.mount] : [toyRoot, wagon, rings, moundRoot, crescent, stars, puffs, suds, ...(visitor?.picks() ?? [])],
-    onPick: (id) => id === 'deco:visitor' ? visitor?.tap() : on.pick(id),
+    touchTarget(x,y,r,camera) {
+      if (sel) return null;
+      // Use the nearest centre only inside a fingertip. Outside it the
+      // silhouettes, clouds, bubbles and wagon keep their usual taps.
+      let best=17**2, nearest:string | undefined;
+      for(const [id,{ctl,u}] of toys) {
+        if (ctl.root.scale.x<.1) continue;
+        middle.set(0,u.building?.48:ctl.height*.5,0).applyMatrix4(ctl.root.matrixWorld).project(camera);
+        const dx=x-r.left-(middle.x+1)*.5*r.width;
+        const dy=y-r.top-(1-middle.y)*.5*r.height;
+        const d=dx*dx+dy*dy;
+        if (d<best) { best=d; nearest=id; }
+      }
+      if (!nearest) return null;
+      const {ctl,u}=toys.get(nearest)!;
+      return {id:nearest,point:new THREE.Vector3(0,u.building?.48:ctl.height*.5,0).applyMatrix4(ctl.root.matrixWorld)};
+    },
+    guide() {
+      const shown=sel && toys.get(sel);
+      if (!shown) return cap.getWorldPosition(new THREE.Vector3());
+      const {u,ctl}=shown;
+      return ctl.root.localToWorld(new THREE.Vector3(0,u.building?.48:ctl.height*.5,0));
+    },
+    grab(id) {
+      if (id!=='deco:wind') return;
+      held=true;
+      twist=0;
+      let pull=0;
+      audio.material('rubber',.4);
+      return {
+        move(dx,dy) {
+          pull=Math.min(1,Math.hypot(dx,dy)/124);
+          twist=pull*(dx<0 ? -1 : 1)*1.49;
+        },
+        release(cancelled) {
+          held=false;
+          // A simple tap follows the normal pick route.
+          if (!cancelled && pull) pump((twist<0 ? -1 : 1)*(.106+.143*pull));
+        }
+      };
+    },
+    play() {
+      const toy=sel && toys.get(sel);
+      if (!toy) { pump(.106); return; }
+      const {u,ctl}=toy;
+      const quiet=u.building || u.offline;
+      ctl.squash(quiet ? .323 : .828);
+      stand.pat();
+      audio.material(u.building?'paper':u.offline||u.type===1?'plush':u.realm==='tub'?'water':
+        u.type===17?'rattle':u.realm==='grass'?'wood':'rubber');
+    },
+    pickables: () => sel ? [stand.mount] : [socket, toyRoot, wagon, rings, moundRoot, crescent, stars, puffs, suds, ...(visitor?.picks() ?? [])],
+    onPick(id) {
+      if (id==='deco:visitor') visitor?.tap();
+      else if (id==='deco:stand') { stage.play(); world.nudge(.126); }
+      else if (id==='deco:wind' || id===sel) stage.play();
+      else on.pick(id);
+    },
     onHover: (id) => { stage.hover(id); on.hover?.(id); },
     sync,
     select(id) {
       const was = sel; sel = id;
       group.focus = sel;
+      collar.visible=!sel;
+      held=false; push=0; wave=2; pressAge=1;
       stand.choose(id ? toys.get(id)?.ctl : undefined);
-      if (world.current===stage && id!==was) { world.resetZoom(); world.nudge(0); }
+      if (world.current===stage && id!==was) {
+        // Leave room for the winder below the bath, then centre the stand.
+        stage.view.pos.y=sel ? 8.6 : 7.88;
+        stage.view.look.y=sel ? 2.37 : 1.65;
+        stage.view.fitHeight=sel ? 13 : 14.5;
+        world.resetZoom(); world.nudge(0);
+        world.aim(stage.view.pos,stage.view.look,true);
+      }
       taps.clear();
       // The card names the foreground toy. Keep its face and crown clear.
       for (const x of [was, id]) if (x) { const t = toys.get(x); if (t) t.ctl.look(lookOf(t.u)); tagFor(x, false); }
@@ -461,11 +564,6 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
     anchor(id) { const t = toys.get(id); if (!t) return null; const v = new THREE.Vector3(0, t.ctl.height + 0.3, 0); return t.ctl.root.localToWorld(v); },
     progress(id, frac, color, label) { const t = toys.get(id); if (!t) return; t.ctl.progress(frac, color, label); t.busy = frac != null; if (t.tag) t.tag.position.y = tagY(t); },
     boing(id) {
-      if(id==='deco:stand') {
-        if(sel) toys.get(sel)?.ctl.squash(.731);
-        world.nudge(.126);
-        return;
-      }
       if (reducedMotion()) return;
       if (id === 'deco:mound') id = 'deco:mound:0';
       taps.set(id, 0);

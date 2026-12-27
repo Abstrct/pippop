@@ -163,6 +163,131 @@ try {
   }
   console.log('Mat · counters, flower, Make and all 22 toys on short screens');
 
+  // On a full Mat a cloud, propeller or sail may sit across a
+  // neighbour's face. Aim at the centre of each real toy at rest.
+  await page.setViewport(390,844,{mobile:true});
+  await frame();
+  const hits=await page.eval(`
+    const misses=[];
+    let tested=0;
+    scene.current.group.traverse(o=>{
+      const id=o.userData.pick;
+      if(!id?.startsWith('5-'))return;
+      const centre=o.children.find(p=>p.material?.visible===false);
+      if(!centre)return;
+      const {x,y}=scene.toScreen(centre.getWorldPosition(centre.position.clone()));
+      if(scene.hit(x,y,true)!==id)misses.push(id);
+      tested++;
+    });
+    return {tested,misses};`);
+  assert.deepEqual(hits,{tested:22,misses:[]});
+
+  // All views are local until a real tool is chosen. Turn the shelf in
+  // both directions, open every plate and page to all of Bear's levels.
+  await page.setViewport(320,568,{mobile:true});
+  await frame();
+  await tap('.mat-all');
+  await tap('.mat-grid [data-key="5-1"]');
+  const currentToy=()=>page.eval('document.querySelector(".toybox button.on")?.dataset.key');
+  const shelf=await page.eval('[...document.querySelectorAll(".toybox .toy-row button")].map(e=>e.dataset.key)');
+  await page.key('ArrowLeft');
+  assert.equal(await currentToy(),shelf.at(-1));
+  await page.key('ArrowRight');
+  for (const [i,id] of shelf.entries()) {
+    if (i===11) await rotate(568,320);
+    assert.equal(await currentToy(),id);
+    assert.equal(await page.eval('!!document.querySelector(".mat-tools")'),false);
+    await point('.turn-prev');
+    const {x,y}=await point('.more-toy');
+    await tap('.more-toy');
+    await wait('document.querySelector(".more-toy").ariaExpanded==="true"');
+    assert.equal(await page.eval(`!!document.elementFromPoint(${x},${y})?.closest(".mat-tools")`),false);
+    await wait('!!document.querySelector(".mat-tools .acts")');
+    if (!i) {
+      for(let j=0;j<4 && !await page.eval('!!document.querySelector(".mat-page.up")');j++) {
+        await tap('.mat-page');
+        await frame();
+      }
+      assert.equal(await page.eval('!!document.querySelector(".mat-page.up")'),true);
+      await wait('[...document.querySelectorAll(".levels button")].filter(hit).length===4');
+      await tap('.mat-page');
+      await wait('document.querySelector(".mat-tools").scrollTop===0');
+    }
+    if (i%2) await tap('.more-toy');
+    else await page.key('Escape');
+    await tap('.turn-next');
+    await frame();
+  }
+  assert.equal(await currentToy(),'5-1');
+  await page.key('Escape');
+  await closed();
+  // The wagon may leave while a card is open. Its toys are still on
+  // the shelf, and must only appear on the stand until the wagon returns.
+  const onStand=async id=>{
+    await frame();
+    await wait(`const r=document.querySelector('.mat-window').getBoundingClientRect();
+      return scene.hit(r.x+r.width/2,r.y+r.height/2,true)===${JSON.stringify(id)};`);
+  };
+  await page.eval('fixture.away(true)');
+  await tap('.mat-all');
+  await tap('.mat-grid [data-key="5-1"]');
+  await onStand('5-1');
+  await tap('.turn-next');
+  await onStand(shelf[1]);
+  await tap('.more-toy');
+  await page.eval('fixture.away(false)');
+  await onStand(shelf[1]);
+  await page.eval('fixture.away(true)');
+  await onStand(shelf[1]);
+  await tap('.mat-room .x');
+  await closed();
+  assert.equal(await page.eval('scene.current.anchor("5-1")'),null);
+  await page.eval('fixture.away(false)');
+  console.log('Turntable · all toys, controls, wrap, keyboard, rotation and away previews');
+
+  await page.setViewport(390,844,{mobile:true});
+  await frame();
+  await page.eval(`
+    window.star=()=>{
+      const {x,y}=scene.toScreen(scene.current.guide());
+      return document.elementFromPoint(x,y)===scene.canvas && scene.hit(x,y,true)==='deco:wind' && {x,y,id:0};
+    };
+    window.yaw=()=>scene.current.group.rotation.y;
+    window.cap=()=>scene.current.group.getObjectByName("mat-winder");
+  `);
+  const still=await page.eval('yaw()');
+  await finger('touchStart',await wait('star()'));
+  await finger('touchEnd');
+  await frame();
+  assert.equal(await page.eval('yaw()'),still);
+  await page.emulateMedia({'prefers-reduced-motion':'no-preference'});
+  await frame();
+  const knob=await wait('star()');
+  await finger('touchStart',knob);
+  await wait('cap().position.z<.1');
+  await finger('touchMove',{...knob,x:knob.x+102});
+  await wait('cap().rotation.z>1');
+  await finger('touchCancel');
+  await frame();
+  assert.equal(await page.eval('yaw()'),still);
+  await finger('touchStart',knob);
+  await finger('touchMove',{...knob,x:knob.x-100});
+  await finger('touchEnd');
+  await wait('yaw()<'+(still-1.8));
+  // Let the trailing bubbles finish. An overshooting return can leave a
+  // giant bubble in front of the button even though the first tap worked.
+  await wait(`const g=scene.current.group;
+    const bubbles=[];g.traverse(o=>{if(o.userData.pick?.startsWith('deco:suds:')) bubbles.push(o)});
+    return bubbles.length===16 && bubbles.every(o=>o.scale.x>.14 && o.scale.x<.31) && star();`);
+  await finger('touchStart',await wait('star()'));
+  await finger('touchEnd');
+  await wait('yaw()>'+(still-2.1));
+  await page.emulateMedia({'prefers-reduced-motion':'reduce'});
+  await frame();
+  await closed();
+  console.log('Mat · wind, cancel, release, settle, repeat and reduced motion');
+
+
   await page.setViewport(390,844,{mobile:true});
   await frame();
   await tap('.mat-all');
