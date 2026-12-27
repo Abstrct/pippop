@@ -176,8 +176,23 @@ try {
     }
     await tapVisible(lead);
     await wait('document.querySelector(".play-room")?.dataset.toy==="48" && !!document.querySelector(".play-surface:not([aria-busy])")');
-    if(id===14) await page.eval('history.back()');
-    else await page.clickSel('.play-return');
+    if(id===14) {
+      // A full turn of the scenery should put the chosen lead back in
+      // the middle. Reduced motion changes the cast on the next frame.
+      await page.emulateMedia({'prefers-reduced-motion':'reduce'});
+      await page.eval(`await frame();
+        const actors=world.current.pickables();
+        window.middle=actors.find(a=>a.userData.pick==='player1');
+        window.lead=middle.children.find(c=>c.isGroup&&c.visible);
+        window.pediment=actors.find(a=>a.userData.pick==='curtain');`);
+      for(let turn=1;turn<=8;turn++) {
+        await tap(await page.eval('locate(pediment)'));
+        await page.eval('frame()');
+        assert.equal(await page.eval('lead.visible && lead.parent===middle'),turn===8);
+      }
+      await page.emulateMedia({'prefers-reduced-motion':'no-preference'});
+      await page.eval('history.back()');
+    } else await page.clickSel('.play-return');
     await wait('!!document.querySelector('+JSON.stringify(lead)+')');
     assert.equal(await page.eval('document.activeElement.matches('+JSON.stringify(lead)+')'),true);
     if (id===14) await rotate(320,568);

@@ -112,9 +112,11 @@ export function make(ctx:PlayContext):Activity {
   function cast() {
     set=(set+1)%troupes.length;
     stage.paint(set%4);
+    // After a full circuit the toy picked on the shelf still has the lead.
+    const lineup=set===opening ? first : troupes[set];
     players.forEach(a=>{
       a.toy.root.visible=false;
-      a.toy=puppet(troupes[set][a.i],a.stage);
+      a.toy=puppet(lineup[a.i],a.stage);
       a.height=a.toy.root.scale.x*a.toy.height;
       a.bounce=1;
     });
@@ -238,7 +240,7 @@ export function make(ctx:PlayContext):Activity {
     },
     hint() {
       if(players.some(a=>a.routine.length) && turn%2===1) return [mark(stage.play)];
-      if(set===0 && turn>=3)return [mark(stage.top)];
+      if(set===opening && turn>=3)return [mark(stage.top)];
       const a=players[(turn+(ctx.lead?1:0))%3];
       return [mark(a.stage,0,.7),{x:a.i===1?1.74:-seat(a.i)*.723,y:3.81,z:.344}];
     },
