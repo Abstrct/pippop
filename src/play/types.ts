@@ -41,6 +41,8 @@ export interface Activity {
   hover?(p: Point): void;
   // Called every few seconds of inactivity. One point for tap or two for drag.
   hint(): Hint[] | null;
+  /** A toy with a first payoff can keep the guide on the toy until then. */
+  canExplore?(): boolean;
   // Optional fast picking. By default traverse ctx.root. Use string userData.pick.
   targets?(): THREE.Object3D[];
   dispose?(): void; // release timers, textures, toy controllers and instanced meshes

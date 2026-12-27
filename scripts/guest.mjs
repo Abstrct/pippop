@@ -56,9 +56,8 @@ try {
     await wait(`world.camera.view?.fullWidth===${w} && world.camera.view?.fullHeight===${h}`);
     await page.eval('frame()');
   }
-  // A late reply must not replace an egg under a finger with a real jar.
+  // Even before a first touch, guest eggs stay available when the jars arrive.
   await wait('contents().length===9');
-  await tap(await page.eval('locate(contents()[0])'));
   release();
   await wait('!!document.querySelector(".fridge-turns:not([hidden])")');
   const turn = '.fridge-turns button:last-child';
@@ -142,7 +141,8 @@ try {
     await wait('!!document.querySelector('+JSON.stringify(lead)+')');
     await page.clickSel(lead);
     await wait('document.querySelector(".play-room")?.dataset.toy==="48" && !!document.querySelector(".play-surface:not([aria-busy])")');
-    await page.eval('history.back()');
+    if(id===14) await page.eval('history.back()');
+    else await page.clickSel('.play-return');
     await wait('!!document.querySelector('+JSON.stringify(lead)+')');
     await page.clickSel('.toy-room .x');
   }

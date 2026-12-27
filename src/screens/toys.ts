@@ -1,3 +1,4 @@
+import { playPhoto } from '../ui/play-photo';
 /* The Shelf: every toy you can make, in its cubby. Tap one: it hops out and spins, and its card
  * shows what it is in symbols. Make draws its spot on your mat (MsgStructBuildInitiate); the shake
  * engine then finishes it by itself. */
@@ -99,7 +100,7 @@ export function toys(ctx: Ctx): Screen {
     const shakes = t.buildDifficulty <= 250 ? 1 : t.buildDifficulty <= 460 ? 2 : 3;
     const have = p ? owned(p, t.id) : 0;
     // Make (or why not) comes first, right under the name: the facts below can scroll
-    const go = !p ? h('a', { class: 'pill big red', href: '#/play/show-'+t.id }, h('span',{class:'play-mark'}), 'Play')
+    const go = !p ? h('a', { class: 'pill big red', href: '#/play/show-'+t.id }, playPhoto(48), 'Play')
       : no ? h('p', { class: 'note' }, icon(no.i, 32), no.w,
         no.w === 'Juice' && p ? h('span', { class: 'state', style: { marginLeft: 'auto' } }, fmtJuice(p.capacity + p.connectionCapacity - p.load - p.structsLoad > 0n ? p.capacity + p.connectionCapacity - p.load - p.structsLoad : 0n), ' / ', short(Math.round(t.buildDraw / 1000))) : null,
         no.w === 'Nap' ? h('a', { class: 'pill small sun', href: '#/', style: { marginLeft: 'auto' } }, icon('bear', 22), icon('wake', 22)) : null)

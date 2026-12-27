@@ -8,6 +8,7 @@ import { Daylight } from '../world/clouds';
 import { reducedMotion } from '../world/kit';
 import { drumStage } from '../world/drum';
 import { icon } from '../ui/icons';
+import { portrait } from '../ui/portrait';
 import logo from '../ui/wordmark.svg';
 import { soundBox } from '../play/sound';
 import { showGesture, touchFeedback } from '../play/gesture';
@@ -30,12 +31,22 @@ export function play(ctx: Ctx): Screen {
   const button = (label: string, cls: string, run: () => void, ...parts: Node[]) =>
     h('button',{ type: 'button', class: 'play-round '+cls, 'aria-label':label, onclick: run }, ...parts);
   const home = () => ctx.go(wallet.active?.playerId ? '#/' : '#/hi');
-  const head = h('div',{class:'play-head'},
-    button('Home','',home,icon('home',34)),
+  const exits = h('div',{class:'play-exits'},button('Home','',home,icon('home',34)));
+  // A known room can be reopened directly. A deep link must never
+  // send the child back to another website or a setup screen.
+  const origin = ctx.from ?? '';
+  const rooms = ['Mat','Toys','Sky','Bonk','Fridge','Book'];
+  const room = rooms.findIndex(name=>name.toLowerCase()===origin.split('/')[1]);
+  if (room>=0 && origin.startsWith('#/')) {
+    exits.append(button(rooms[room],'play-return',()=>ctx.go(origin),
+      h('i',{class:'room-art',style:{'--room':room*100/6+'%'}})));
+  }
+  const head = h('div',{class:'play-head'},exits,
     h('img',{src:logo,alt:'Pip Pop',draggable:false}));
   const surface = h('div',{class:'play-surface live',role:'button',tabIndex:0});
   const grid = h('span',{class:'play-grid'},h('i'),h('i'),h('i'),h('i'));
-  const choose = button('All toys','play-choose',() => drawer.hidden ? open() : close(),grid);
+  const bunch = h('span',{class:'play-bunch'},portrait(2,36),portrait(11,36),portrait(1,36));
+  const choose = button('All toys','play-choose',() => drawer.hidden ? open() : close(),bunch,grid);
   const next = button('Next toy','play-next',() => drawer.hidden ? select(id%toys.length+1) : picker.turn(1), h('i',{class:'play-arrow'}));
   const prev = button('Previous toy','play-prev',() => drawer.hidden ? select(id===1 ? toys.length : id-1) : picker.turn(-1), h('i',{class:'play-arrow'}));
   const surprise = button('Surprise','play-dice',roll,icon('dice',40));
@@ -68,6 +79,7 @@ export function play(ctx: Ctx): Screen {
   let keyboard: { point:Touch; start:Point; end:Point } | undefined;
   const fingers = new Map<number,{start:Point; point:Touch; time:number; moved:boolean}>();
   let last = 0, delay = 2.5, time = 0, hints = 0, played = false;
+  let released = 0;
   function wake() { last = time; delay = 5; demo?.remove(); demo = undefined; }
   const view = {
     pos: new T.Vector3(0,4.4,10), look: new T.Vector3(0,2.02,0),
@@ -138,9 +150,11 @@ export function play(ctx: Ctx): Screen {
     wake();
     const path = active?.hint();
     if (!path?.length) return;
-    // Once the child has tried a toy, occasionally show how to find a different one.
-    const target = played && hints % 3 === 1 ? (hints % 2 ? next : choose) : undefined;
-    hints++;
+    // Give the toy the first two turns after each interaction. Let Bear
+    // finish the rolling laugh before teaching how to open the full tray.
+    const explore = played && (active?.canExplore?.() ?? time-released>=14);
+    const target = explore && hints%3===0 ? (hints%2 ? next : choose) : undefined;
+    if (explore) hints++;
     const rect = target?.getBoundingClientRect();
     const [a,b] = rect ? [{x:rect.left+rect.width/2,y:rect.top+rect.height/2}] : path.map(project);
     demo = showGesture(el,a,b);
@@ -175,7 +189,6 @@ export function play(ctx: Ctx): Screen {
     el.dataset.toy = String(num);
     el.dataset.toyIcon = toys[num-1][1];
     surface.setAttribute('aria-label',toys[num-1][0]);
-    choose.replaceChildren(picture(num),grid);
   }
   function clearStage() {
     active = undefined; mounted = undefined; voice = undefined;
@@ -210,7 +223,7 @@ export function play(ctx: Ctx): Screen {
       const group = new T.Group(), root = new T.Group();
       const drum = drumStage();
       group.add(drum,root);
-      time = last = hints = 0; played = false; delay = 2.5;
+      time = last = released = hints = 0; played = false; delay = 2.5;
       let activity: Activity | undefined;
       world.use({
         group, view,
@@ -266,7 +279,7 @@ export function play(ctx: Ctx): Screen {
     return onStage(x,y);
   }
   function down(p: Touch) {
-    wake(); played = true; if (id === 36) voice?.sound('parade');
+    wake(); played = true; released = time; if (id === 36) voice?.sound('parade');
     active?.down?.(p);
   }
   surface.onpointerdown = e => {
@@ -294,7 +307,7 @@ export function play(ctx: Ctx): Screen {
       return;
     }
     feedback.end(e.pointerId);
-    fingers.delete(e.pointerId); wake();
+    fingers.delete(e.pointerId); released = time; wake();
     active?.up?.(p,cancelled);
     if (!cancelled && !f.moved && p.age<1.35) active?.tap?.(p);
   }

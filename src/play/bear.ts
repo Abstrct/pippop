@@ -535,6 +535,7 @@ function tickle(a: Theatre): Activity {
     meter.add(m); return m;
   });
   let laughs = 0, last = -10, since = -10, voice = -10;
+  let rolled = false;
   const spot = new THREE.Vector2();
   let brush: { id: number; moved: boolean; over: boolean; next: number; tickled: boolean } | null = null;
   const onBear = (p: Touch) => abs(p.x) < 1.94 && p.y > -.4 && p.y < 4.42;
@@ -550,7 +551,7 @@ function tickle(a: Theatre): Activity {
     brush.tickled = true;
     laughs++; last = a.time;
     brush.next = laughs === count ? Infinity : last + .36;
-    if (laughs === count) a.burst(0, 4.58, .7);
+    if (laughs === count) { rolled = true; a.burst(0, 4.58, .7); }
     // The giggle is a full second long. Keep a fluttering finger from stacking voices.
     if (last - voice >= (laughs === count ? .62 : 1.21)) {
       a.ctx.sound('giggle'); voice = last;
@@ -636,6 +637,7 @@ function tickle(a: Theatre): Activity {
       feather.position.y += (max(y, 2.75 * cos(tilt) * feather.scale.x) - feather.position.y) * follow;
     },
     hint: () => [a.pointOn(quill, -.019, -.78, .076), a.pointOn(a.bear.body, 0, .331, .355)],
+    canExplore: () => rolled,
   };
 }
 

@@ -8,6 +8,11 @@
 .play-head img { display:block; width:clamp(112px,min(36vw,22dvh),216px); }
 .play-round,.play-key { position:relative; --size:clamp(56px,min(17vw,9dvh),82px); display:grid; place-items:center; border:3px solid white; background-color:white; background-image:linear-gradient(#fff4,transparent 75%); box-shadow: inset 0px -4px #20448a12, inset 0 4px 0 #ffffff50, 0 5px var(--lip,#add7f5), 0 10px #1f4b8526,0 12px 16px #1035661a; border-radius:50%; padding:0; width:var(--size); height:var(--size); transition:transform .12s; touch-action:manipulation; }
 .play-head .play-round { --size:52px; }
+.play-exits {display:flex; gap:8px;}
+.play-return .room-art {width:80%;}
+@media (max-width:410px) {
+  .play-head:has(.play-return) img {width:min(34vw,calc(100vw - 248px));}
+}
 .play-round.play-retry {
   --size:min(54vw,44dvh,220px); position:absolute; inset:0; margin:auto; border-radius:27%;
 }
@@ -24,7 +29,7 @@
 .play-dice { background-color:#ffca24; --lip:#e79c0b; }
 .play-dice .ic {transform:rotate(16deg); width:72%; height:auto;}
 .play-round.play-choose { border-radius:999px; width:calc(var(--size)*1.66); display:flex; justify-content:center; gap:5%; }
-.play-grid { width:27%; aspect-ratio:1; display:grid; grid-template-columns:1fr 1fr; gap:9%; transform:rotate(5deg); }
+.play-grid { width:29%; aspect-ratio:1; display:grid; grid-template-columns:1fr 1fr; gap:9%; transform:rotate(5deg); }
 .play-grid i {border-radius:30%; background:var(--red);}
 .play-grid i:nth-child(2) {background:#ffc012;}
 .play-grid i:nth-child(3) {background:#00c58a;}
@@ -33,7 +38,10 @@
 .play-art img { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; filter:drop-shadow(0 3px 1px #3b339732); }
 .play-art .ic {width:100%; height:auto; filter:drop-shadow(0 3px 0 #23427322);}
 .play-art .ic + .ic {width:52%; position:absolute; right:-9%; bottom:-1%; transform:rotate(10deg); }
-.play-choose .play-art { width:48%; }
+.play-bunch {width:50%; position:relative; aspect-ratio:1; pointer-events:none;}
+.play-bunch .ic {position:absolute; width:68%; height:68%; top:1%; left:0; transform:rotate(-20deg);}
+.play-bunch .ic:nth-child(2) {left:40%; top:3%; transform:rotate(21deg);}
+.play-bunch .ic:nth-child(3) {left:10%; top:34%; transform:none;}
 /* A two-piece moulded case. The lid is always below the arrows and die. */
 .play-drawer {position:absolute; inset:0; display:grid; place-items:center; padding:8px 0 28px; background:linear-gradient(#11418c63,#114b8e99); touch-action:none;}
 .play-tray {
@@ -59,7 +67,7 @@
 .play-key:nth-child(8n+4),.play-key:nth-child(8n+5) {background-color:#dcc4ff; --lip:#b193eb;}
 .play-key .play-art {width:94%;}
 .play-key[aria-current=true] {border-color:#ff3b58; --lip:#de1840; background-color:#ffe375;}
-.play-round.play-choose[aria-expanded=true] :is(.play-grid,.play-art) {display:none;}
+.play-round.play-choose[aria-expanded=true] :is(.play-grid,.play-bunch) {display:none;}
 .play-round.play-choose[aria-expanded=true]::after,.play-round.play-choose[aria-expanded=true]::before {
   content:''; width:34%; height:9%; position:absolute; border-radius:100px;
   background:#324069; transform:rotate(45deg);
@@ -86,11 +94,12 @@
 }
 @media (orientation:landscape) and (max-height:530px) {
   .play-head { display:block; right:auto; }
+  .play-exits {flex-direction:column; gap:13px;}
   .play-head img { display:none; }
   .play-nav {flex-direction:column; left:auto; right:max(14px,env(safe-area-inset-right)); transform:none; bottom:max(17px,env(safe-area-inset-bottom)); gap:13px;}
   .play-nav .play-round {--size:clamp(43px,15dvh,63px);}
   .play-round.play-choose {width:var(--size);}
-  .play-choose .play-art {display:none;}
+  .play-choose .play-bunch {display:none;}
   .play-grid {width:68%;}
   .play-dice {order:-1;}
   .play-tray {width:max(300px,min(65vw,105dvh)); padding:12px;}

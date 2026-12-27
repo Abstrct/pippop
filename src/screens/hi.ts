@@ -101,7 +101,8 @@ export function hi(ctx: Ctx): Screen {
               icon('kid', 38), h('span', null, busy ? '…' : 'New')),
             h('a', { class: 'pill huge red start-btn', href: '#/play/4' },
               h('span', { class: 'play-mark', 'aria-hidden': 'true' }), 'Play'),
-            h('a', { class: 'pill big look-btn', href: '#/sky', 'aria-label': 'Look' }, icon('eye', 38), h('span', null, 'Look'))),
+            h('a', { class: 'pill big look-btn', href: '#/sky', 'aria-label': 'Look' },
+              h('i',{class:'ic room-art','aria-hidden':'true',style:{'--room':'33.3333%'}}), h('span', null, 'Look'))),
           h('button', { type: 'button', class: 'pill return-btn', disabled: busy, 'aria-label': 'Words (I have a pet)', onclick: () => { step = 'back'; err = ''; paint(); } }, icon('words', 30), 'Words'));
         break;
       }

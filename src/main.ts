@@ -95,6 +95,7 @@ async function route(event?: HashChangeEvent) {
     return;
   }
   if (my !== routing || hash !== location.hash) return;
+  const from = returnHash;
   returnHash = failedHash = '';
   for (const veil of [...document.querySelectorAll('.veil')].reverse()) {
     veil.querySelector<HTMLElement>('[data-dismiss]')?.click();
@@ -106,7 +107,7 @@ async function route(event?: HashChangeEvent) {
   for (const c of [...app.children]) if (c !== keep) c.remove();
   document.body.dataset.room = r.name || 'mat';
   try {
-    current = make({ param: r.param, go: (p) => { if (location.hash === p) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = p; } });
+    current = make({ from, param: r.param, go: (p) => { if (location.hash === p) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = p; } });
     // analytics (only a pippop.pet build carries the tag): every room counts as a page of its own
     (window as unknown as { gtag?: (...a: unknown[]) => void }).gtag?.('event', 'page_view', { page_title: `Pip Pop · ${current?.title || r.name || 'Mat'}`, page_location: location.href, page_path: location.pathname + location.hash });
   } catch (e) {
