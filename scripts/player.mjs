@@ -178,6 +178,29 @@ try {
   }
   console.log('Shelf · three toy cards and return to the strip');
 
+  // A canvas pointerup can create the Back button, Play or Make directly
+  // under the finger. A follow-up synthetic mouse click must never reach it.
+  for (const [width,height,id] of [[320,568,14],[568,320,4]]) {
+    await page.setViewport(width,height,{mobile:true});
+    await wait(`scene.camera.view?.fullWidth===${width}`);
+    await frame();
+    const cubby=await wait(`const o=scene.current.pickables().find(t=>t.userData.pick===${id});
+      if(!o) return;
+      const p=scene.toScreen(o.getWorldPosition(o.position.clone()));
+      return scene.hit(p.x,p.y,true)==='${id}' && document.elementFromPoint(p.x,p.y)===scene.canvas && p;`);
+    await page.eval(`window.unexpected=[];
+      window.probe=e=>{if(e.target!==scene.canvas)unexpected.push(e.target.tagName)};
+      window.addEventListener('click',probe,true);`);
+    await finger('touchStart',{x:cubby.x,y:cubby.y,id:0});
+    await finger('touchEnd');
+    await frame();
+    assert.deepEqual(await page.eval('window.removeEventListener("click",probe,true);return unexpected'),[]);
+    assert.equal(await page.eval('location.hash'),'#/toys/'+id);
+    await tap('.toy-room .x');
+    await closed();
+  }
+  console.log('Shelf · one touch never clicks a new control beneath it');
+
   await page.setViewport(1280,800);
   await frame();
   await tap('.d-fridge');

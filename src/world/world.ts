@@ -237,6 +237,10 @@ class World {
     const el = this.canvas;
     const zoomTo = (z: number) => { this.zoom = THREE.MathUtils.clamp(z, 0.6, 1.5); };
     el.style.touchAction = 'none';
+    // A world tap is handled in pointerup. On touch screens the subsequent
+    // compatibility click can land on a brand-new control under that finger.
+    // Only cancel the default click of touches that began on the canvas.
+    el.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive:false });
     el.addEventListener('pointerdown', (e) => {
       if (!this.ok || e.button !== 0) return;
       const { clientX: x, clientY: y, pointerId: id } = e;
