@@ -194,9 +194,9 @@ export function bubbles(s: Scene): Activity {
         b.shell.position.set(jar.position.x,reducedMotion()?2.25:1.64,.21);
         fountain=4; jet=.11;
       }
-      // A direct pat invites that friend aboard too. No precise long
-      // press needed, and two fingers can send both up together.
-      if(b.r>=1.3 || pet>=0){
+      // A pat invites that friend aboard. Allow one frame of slack when
+      // lifting by hand too. At 20 fps the keyboard drag grows to 1.298.
+      if(b.r>=1.28 || pet>=0){
         // Let the little examples drift away once a friend takes off.
         for(const c of pool)if(c.example){
           c.example=false;c.vx=Math.sign(c.shell.position.x)*.86;
