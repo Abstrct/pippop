@@ -1089,12 +1089,12 @@ function hats(a: Theatre): Activity {
     return peg.position;
   });
   const rack = [2, 15, 8, 11, 22, 18, 12, 20, 6, 5, 3, 9, 1, 4, 10, 13, 7, 19, 14, 16, 17, 21];
-  const toys = rack.map((id, i) => {
-    const toy = a.toy(id, 'hat' + i, 1);
-    toy.root.visible = false;
-    return toy;
-  });
+  // Build only the six hats in view. New arrivals stay in the theatre
+  // for subsequent turns and share its normal animation and disposal.
+  const toys: ToyCtl[] = [];
+  const hatAt = (i: number) => toys[i] ??= a.toy(rack[i], 'hat' + i, 1);
   const choices = [0, 1, 2, 3, 4, 5];
+  choices.forEach(hatAt);
   let cursor = 6;
   const stack: { id: number; at: number; from: THREE.Vector3; size: number; seated: boolean }[] = [];
   const refill = slots.map(() => -10), balance = v();
@@ -1108,7 +1108,7 @@ function hats(a: Theatre): Activity {
   const next = () => {
     while (stack.some(hat => hat.id === cursor) || choices.includes(cursor)) cursor = (cursor + 1) % rack.length;
     const id = cursor; cursor = (cursor + 1) % rack.length;
-    toys[id].root.visible = true;
+    hatAt(id).root.visible = true;
     return id;
   };
   function slot(p: Touch) {
