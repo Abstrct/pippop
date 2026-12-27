@@ -163,6 +163,7 @@ try {
     assert.equal(await page.eval('document.querySelector(".hello").dataset.step'),'start');
     await page.clickSel('.hello .return-btn');
     await wait('!passenger.visible && !!document.querySelector("#words-in")');
+    await page.eval('frame()');
     await page.clickSel('.hello-card .pill');
     await wait('!!document.querySelector(".welcome-actions")');
   }

@@ -11,6 +11,7 @@ import { hatchery } from './hatch';
 /* ── the Fridge ── */
 export interface Jar { id: string; color: string; fill: number; ours: boolean; mine: boolean; label: string }
 export interface FridgeStage extends Stage {
+  fit(width:number,height:number): void;
   set(jars: Jar[], cup: number, options?: { guest: boolean; eggs: boolean }): void;
   select(id: string | null): void;
   pour(id: string, out?: boolean): void;
@@ -224,9 +225,9 @@ export function fridgeStage(on: { pick: (id: string | null) => void; page?: (dir
   let portrait:boolean | undefined;
   function layout(tall:boolean) {
     portrait=tall;
-    group.position.set(tall?.8:0,tall?-1.035:0,0);
+    group.position.set(tall?.8:1.536,tall?-1.035:0,0);
     stage.view.fitWidth=tall?8.71:13.6;
-    stage.view.fitHeight=tall?12.98:10.6;
+    stage.view.fitHeight=tall?12.72:11.18;
     (tall?fridge:hinge).add(snacks);
     let i=0;
     for(const item of treats.values()) {
@@ -252,10 +253,18 @@ export function fridgeStage(on: { pick: (id: string | null) => void; page?: (dir
   }
   const stage: FridgeStage = {
     group,
-    view: { pos: new THREE.Vector3(1.6, 5.2, 19.5), look: new THREE.Vector3(0.8, 4.1, 0), fitWidth: 13.6, fitHeight: 10.6 },
+    // A longer lens keeps the corner of the open door from looming
+    // over the dock, and gives jars on the back shelf more space.
+    view: { pos: new THREE.Vector3(2.18, 6.01, 33.87), fov:25, look: new THREE.Vector3(0.8, 4.1, 0), fitWidth: 13.6, fitHeight: 11.18 },
     spin: false,
+    fit(width,height) {
+      // Swing the door out of the way of its neighbours, even if just
+      // the opening between the side cards is portrait-shaped.
+      const tall = innerHeight >= innerWidth || width < height * 1.06;
+      if (portrait !== tall) layout(tall);
+      stage.view.fitWidth = (tall?8.71:15.12) * innerWidth / Math.max(1,width);
+    },
     tick(t, dt) {
-      if (portrait !== (innerHeight >= innerWidth)) layout(innerHeight >= innerWidth);
       const still=reducedMotion();
       knob.rotation.z += ((cold ? -1.4 : 1.131) - knob.rotation.z) * (still?1:Math.min(1, 8 * dt));
       hinge.rotation.y = -swing * (portrait ? Math.PI*1.5 : 1.95);
@@ -314,7 +323,7 @@ export function fridgeStage(on: { pick: (id: string | null) => void; page?: (dir
     },
     set(list, cupFill, options) {
       guest = !!options?.guest;
-      const eggs = guest && !!options?.eggs;
+      const eggs = !!options?.eggs;
       if (eggs) nest ??= hatchery(fridge,shelves);
       if (nest) nest.group.visible = eggs;
       jarRoot.visible = !eggs;
