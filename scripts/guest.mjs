@@ -152,6 +152,11 @@ try {
 
   await page.clickSel('.d-toys');
   await wait('!!document.querySelector(".toy-strip")');
+  const tapVisible = async selector => tap(await wait(`
+    const el=document.querySelector(${JSON.stringify(selector)});
+    if (!el) return;
+    const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+    return r.width>=44 && r.height>=44 && el.contains(document.elementFromPoint(x,y)) && {x,y};`));
   for (const id of [1,14,22]) {
     const key='.toy-strip [data-key="toy:'+id+'"]';
     const lead='.toy-card a[href="#/play/show-'+id+'"]';
@@ -159,12 +164,23 @@ try {
     await sleep(110);
     await page.clickSel(key);
     await wait('!!document.querySelector('+JSON.stringify(lead)+')');
-    await page.clickSel(lead);
+    if (id===14) {
+      // A short browser window must not put the arrows behind the card
+      // or push Play below the fold. Tap directly, without auto-scrolling.
+      await rotate(380,320);
+      await tapVisible('.shelf-turns button:last-child');
+      await wait('location.hash==="#/toys/15"');
+      await tapVisible('.shelf-turns button:first-child');
+      await wait('location.hash==="#/toys/14"');
+      await rotate(812,245);
+    }
+    await tapVisible(lead);
     await wait('document.querySelector(".play-room")?.dataset.toy==="48" && !!document.querySelector(".play-surface:not([aria-busy])")');
     if(id===14) await page.eval('history.back()');
     else await page.clickSel('.play-return');
     await wait('!!document.querySelector('+JSON.stringify(lead)+')');
     assert.equal(await page.eval('document.activeElement.matches('+JSON.stringify(lead)+')'),true);
+    if (id===14) await rotate(320,568);
     await page.clickSel('.toy-room .x');
   }
   console.log('Shelf · puppets and return to card');

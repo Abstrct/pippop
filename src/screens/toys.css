@@ -51,7 +51,9 @@
 @media (max-width:520px) {
   .toy-strip .toy-row button { width:clamp(53px,calc((100vw - 53px) / 4.55 - 8px),72px); }
 }
-@media (min-width:460px) and (orientation:landscape) and (max-height:620px) {
+/* In a short window a card below the shelf can bury both arrows.
+   Keep the model beside the card, even on a narrow or square phone. */
+@media (orientation:landscape) and (max-height:620px), (max-height:460px) {
   .toy-room { grid-template:"strip view card" minmax(0,1fr) / auto minmax(0,1fr) auto; gap:3px; }
   .toy-room .toy-strip.panel { width:77px; padding:6px; height:100%; border-radius:23px; }
   .toy-strip .toy-row { height:100%; flex-direction:column; overflow-x:hidden; overflow-y:auto; padding-bottom:8px; scroll-snap-type:y proximity; }
@@ -62,13 +64,13 @@
   .toy-room .toy-card .pill { min-height:50px; font-size:22px; padding:6px; }
   .toy-room .toy-card .fact { font-size:16px; }
 }
-@media (min-width:460px) and (orientation:landscape) and (max-width:690px) {
+@media (orientation:landscape) and (max-width:690px), (max-width:460px) and (max-height:460px) {
   .toy-room .toy-card .fact { font-size:15px; gap:3px; padding-inline:4px; }
   .toy-room .toy-card .fact .ic { width:23px; height:23px; }
   .toy-room .toy-card .fact .lv .ic { width:18px; height:18px; }
   .toy-room .toy-card .note { flex-wrap:wrap; gap:5px; }
 }
-@media (min-width:460px) and (orientation:landscape) and (max-height:440px) {
+@media (max-height:460px) {
   .toy-room .panel.right { border-radius:21px; gap:7px; }
   .toy-room .toy-card .toy-head { min-height:46px; gap:6px; padding-right:46px; }
   .toy-room .toy-card .toy-head .show-toy .ic { width:41px; height:41px; }
@@ -81,7 +83,25 @@
   .toy-room .toy-card .x { width:44px; height:44px; }
   .toy-room .toy-card .note { padding:3px 8px; min-height:39px; font-size:18px; }
 }
-@media (orientation:portrait) and (max-height:670px) {
+@media (max-height:460px) and (max-width:459px) {
+  /* Fit even Pinwheel. Keep the paper toy above its 110px minimum width. */
+  .toy-room .panel.right { width:clamp(47vw,190px,100vw - 132px); }
+  .toy-room .toy-head > .ic { display:none; }
+  .toy-room .toy-card .toy-head > .stack .big-word { font-size:18px; }
+}
+/* With browser bars open the guest card may only fit one row. */
+@media (max-height:300px) {
+  .toy-room .toy-card:has(> a.pill) { grid-template:"play close" "head head" "facts facts" / minmax(0,1fr) auto; }
+  .toy-room .toy-card:has(> a.pill) .x { grid-area:close; }
+  .toy-room .toy-card:has(> a.pill) .toy-head { grid-area:head; padding-right:0; }
+  .toy-room .toy-card:has(> a.pill) .facts { grid-area:facts; }
+  .toy-room .toy-card > a.pill { grid-area:play; font-size:min(5vw,22px); gap:4px; }
+}
+@media (max-height:300px) and (min-width:560px) {
+  .toy-room .toy-card:has(> a.pill) { grid-template:"head play close" "facts facts facts" / minmax(0,1fr) auto auto; }
+  .toy-room .toy-head > .ic { display:none; }
+}
+@media (orientation:portrait) and (min-height:461px) and (max-height:670px) {
   .toy-room .panel.right { max-height:34dvh; }
   .toy-room .show-toy { border-radius:17px; }
   .toy-room .toy-card .pill.huge, .toy-room .toy-card .pill.big { min-height:49px; padding-block:6px; }
