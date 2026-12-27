@@ -128,7 +128,27 @@ try {
     await touch('touchEnd');
     await wait('document.querySelector(".book [aria-selected=true]")?.id==="book-tab-'+i+'"');
   }
-  console.log('Book · carousel, all 22 pictures, five page swipes');
+  // The three sequences open working models. The child can run them
+  // one step at a time with either the row or the model itself.
+  await wait('document.querySelectorAll(".book-page .flow").length===3');
+  await sleep(310);
+  await page.emulateMedia({'prefers-reduced-motion':'reduce'});
+  for(let i=0;i<3;i++){
+    const row='.book-page .flow:nth-child('+(i+1)+')';
+    await page.eval('document.querySelector('+JSON.stringify(row)+').scrollIntoView({block:"nearest",behavior:"instant"})');
+    for(let step=0;step<4;step++){
+      if(step%2) {
+        const pt=await page.eval('return world.toScreen(world.current.view.look)');
+        await tap(pt);
+      } else await page.clickSel(row);
+      await wait('!!document.querySelector('+JSON.stringify(row+'.telling > .playing:nth-child('+(step*2+1)+')')+')');
+      assert.equal(await page.eval('world.current.pickables().length'),0);
+    }
+    await page.clickSel(row);
+    await wait('!document.querySelector(".flow.telling") && world.current.pickables().length===22');
+  }
+  await page.emulateMedia({'prefers-reduced-motion':'no-preference'});
+  console.log('Book · carousel, all 22 pictures, five page swipes and three moving stories');
 
   await page.clickSel('.d-toys');
   await wait('!!document.querySelector(".toy-strip")');
@@ -144,6 +164,7 @@ try {
     if(id===14) await page.eval('history.back()');
     else await page.clickSel('.play-return');
     await wait('!!document.querySelector('+JSON.stringify(lead)+')');
+    assert.equal(await page.eval('document.activeElement.matches('+JSON.stringify(lead)+')'),true);
     await page.clickSel('.toy-room .x');
   }
   console.log('Shelf · puppets and return to card');

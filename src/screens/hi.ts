@@ -89,7 +89,6 @@ export function hi(ctx: Ctx): Screen {
     if (el.dataset.step !== step) { stage.tuck(); world.resetZoom(); }
     el.dataset.step = step;
     parcel.hidden=step!=='start';
-    parcel.tabIndex=world.ok?0:-1;
     clear(top); clear(bottom);
     const say = (w: string) => h('h1', { class: 'hello-word' }, w);
     switch (step) {

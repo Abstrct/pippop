@@ -100,13 +100,13 @@ export function toys(ctx: Ctx): Screen {
     const shakes = t.buildDifficulty <= 250 ? 1 : t.buildDifficulty <= 460 ? 2 : 3;
     const have = p ? owned(p, t.id) : 0;
     // Make (or why not) comes first, right under the name: the facts below can scroll
-    const go = !p ? h('a', { class: 'pill big red', href: '#/play/show-'+t.id }, playPhoto(48), 'Play')
+    const go = !p ? h('a', { class: 'pill big red', 'data-key':'show', href: '#/play/show-'+t.id, 'aria-label':'Play Show with '+T.word }, playPhoto(48), 'Play')
       : no ? h('p', { class: 'note' }, icon(no.i, 32), no.w,
         no.w === 'Juice' && p ? h('span', { class: 'state', style: { marginLeft: 'auto' } }, fmtJuice(p.capacity + p.connectionCapacity - p.load - p.structsLoad > 0n ? p.capacity + p.connectionCapacity - p.load - p.structsLoad : 0n), ' / ', short(Math.round(t.buildDraw / 1000))) : null,
         no.w === 'Nap' ? h('a', { class: 'pill small sun', href: '#/', style: { marginLeft: 'auto' } }, icon('bear', 22), icon('wake', 22)) : null)
         : h('button', { type: 'button', class: 'pill huge sun', onclick: () => make(p!, t) }, icon('make', 44), 'Make', h('span', { class: 'cost', title: 'Wind' }, icon('wind', 18), '≥' + t.buildCharge));
     const face = p
-      ? h('a',{class:'show-toy', 'aria-label': 'Play '+T.word, href:'#/play/show-'+t.id}, portrait(t.id,60), h('span',{class:'play-mark'}))
+      ? h('a',{class:'show-toy', 'data-key':'show', 'aria-label': 'Play Show with '+T.word, href:'#/play/show-'+t.id}, portrait(t.id,60), h('span',{class:'play-mark'}))
       : portrait(t.id,60);
     card.append(
       h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => choose(null) }, icon('close', 34)),
@@ -197,6 +197,9 @@ export function toys(ctx: Ctx): Screen {
   const offs = [empire.onChange(paint), wallet.onChange(paint)];
   paint();
   if (sel) stage.select(sel);
+  if (sel && ctx.from?.startsWith('#/play/')) queueMicrotask(()=>{
+    if (card.isConnected) card.querySelector<HTMLElement>('[data-key="show"]')?.focus({preventScroll:true});
+  });
   resize();
   return { el, title: 'Toys', leave: () => {
     observer.disconnect(); cancelAnimationFrame(pending);

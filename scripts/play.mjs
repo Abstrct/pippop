@@ -175,6 +175,13 @@ try {
       if(id===20) {
         for(let n=0;n<3;n++) await page.click(x,y);
         assert.ok(await page.eval('document.body.classList.contains("land-ducks")'));
+        await page.clickSel('.play-choose');
+        assert.ok(await page.eval(`await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+          const key=document.querySelector('.play-choose');
+          const a=getComputedStyle(key,'::before'),b=getComputedStyle(key,'::after');
+          return document.querySelector('.play-exits').inert &&
+            ['width','height','top','left'].every(k=>a[k]===b[k])`),'tray close icon split');
+        await page.key('Escape');
       }
       if(id===21) assert.ok(!await page.eval('document.body.classList.contains("land-ducks")'));
       if(id===30) assert.equal(await page.eval('JSON.parse(localStorage.getItem("pippop.music.pegs")).length'),12);

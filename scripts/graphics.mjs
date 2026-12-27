@@ -129,6 +129,7 @@ try {
   await guest.setViewport(390,844,{mobile:true});
   await guest.goto(server.origin+site.BASE+'#/hi');
   await guest.waitFor('!document.getElementById("boot") && document.querySelectorAll(".paper-puppet svg").length === 3');
+  assert.equal(await guest.eval('document.querySelector(".parcel-key").inert'),true);
   await guest.clickSel('.paper-box');
   await guest.waitFor('!!document.querySelector(".paper-key.lit")');
   await guest.clickSel('.start-btn');
@@ -138,6 +139,18 @@ try {
   await guest.key('ArrowRight');
   await guest.waitFor('document.querySelector(".play-room")?.dataset.toy === "5"');
   assert.equal(await guest.eval('document.querySelectorAll(".paper-key.lit").length'),0);
+  // Even if old settings are readable, a failed write must not undo mute.
+  await guest.eval(`
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key,value) {
+      if (key === 'pippop.quiet') throw new DOMException('Full','QuotaExceededError');
+      return save.call(this,key,value);
+    };
+  `);
+  for (const enabled of ['false','true']) {
+    await guest.clickSel('button[aria-label=Sound]');
+    assert.equal(await guest.eval('document.querySelector("button[aria-label=Sound]").ariaPressed'),enabled);
+  }
   assert.deepEqual(guest.errors([/Error creating WebGL context/, /\[network\].*(?:ERR_|404|cors)/i]), []);
   assert.equal(guest.requests.filter(r => r.method === 'POST').length, 0);
   assert.deepEqual(server.outside, []);

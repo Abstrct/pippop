@@ -1,9 +1,12 @@
-/* Leave the controls' original icons and hit areas intact. */
-.land-ducks :is(.play-key,.play-round) {
+/* Decorations belong to the toy. Leave the trays, their close button
+ * and the keyboard focus ring clear when choosing the next one. */
+.land-ducks :is(.play-nav,.play-head) .play-round:not([aria-expanded=true]) {
   background-color: #ffdb39 !important;
+}
+.land-ducks :is(.play-nav,.play-head) .play-round:not(:focus-visible,[aria-expanded=true]) {
   outline: 3px solid #ffad14;
 }
-.land-ducks :is(.play-key,.play-round)::after {
+.land-ducks :is(.play-nav,.play-head) .play-round:not([aria-expanded=true])::after {
   content: '';
   position: absolute;
   right: 1px; top: 0;
@@ -15,14 +18,13 @@
     radial-gradient(ellipse at 58% 62%,#ffbd21 0 48%,transparent 49%);
   filter: drop-shadow(0 1px 2px #90410059);
 }
-.land-jelly :is(.play-key,.play-round) {
+.land-jelly :is(.play-nav,.play-head) .play-round:not([aria-expanded=true]) {
   background-color: #ffacdebb !important;
   box-shadow: inset 2px 5px #ffffff89, inset -2px -5px #ee278b30, 0 5px #c62970aa;
   border-radius: 46% 54% 47% 53%;
 }
 @media (prefers-reduced-motion:no-preference) {
-  .land-wobble :is(.play-key,.play-round) {animation: jelly-ripple .63s ease-out both;}
-  .land-wobble .play-key:nth-child(2n) {animation-delay:.07s;}
+  .land-wobble :is(.play-nav,.play-head) .play-round:not([aria-expanded=true]) {animation: jelly-ripple .63s ease-out both;}
   @keyframes jelly-ripple {
     0%,100% {scale:1;}
     20% {scale:1.12 .82;}

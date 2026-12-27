@@ -35,7 +35,7 @@ export function fridge(_ctx: Ctx): Screen {
     if(!wells.length)return;
     switchShelf(page===-1?0:-1);
   }});
-  const play = h('a',{class:'pill big red',href:'#/play/44'},playPhoto(44),'Play');
+  const play = h('a',{class:'pill big red',href:'#/play/44','aria-label':'Play Ice cream'},playPhoto(44),'Play');
   const turns = h('div',{class:'fridge-turns'},prev,tray,next);
   const cupInfo = h('div', { class:'cup-info' });
   const opening = h('div', { class:'cold-window', 'aria-hidden':true });

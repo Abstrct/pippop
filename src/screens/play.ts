@@ -129,20 +129,27 @@ export function play(ctx: Ctx): Screen {
     for (const {point} of fingers.values()) active?.up?.(point,true);
     fingers.clear(); wake();
   }
+  function trayMode(visible: boolean) {
+    exits.inert = visible;
+    surface.inert = visible || !!retry;
+    choose.setAttribute('aria-expanded',String(visible));
+    choose.setAttribute('aria-label',visible ? 'Close tray' : 'All toys');
+    prev.setAttribute('aria-label',visible ? 'Previous tray' : 'Previous toy');
+    next.setAttribute('aria-label',visible ? 'Next tray' : 'Next toy');
+  }
   function open(at = id) {
     cancel(); voice?.stop();
     if (retry) retry.hidden = true;
     picker.open(at);
-    surface.inert = true;
-    choose.setAttribute('aria-expanded','true');
+    trayMode(true);
     audio.chime('boing');
   }
   function close() {
     cancelPress();
     if (retry) retry.hidden = false;
     if (!drawer.hidden) (retry ?? choose).focus({preventScroll:true});
-    drawer.hidden = true; surface.inert = !!retry;
-    choose.setAttribute('aria-expanded','false'); wake();
+    drawer.hidden = true;
+    trayMode(false); wake();
   }
   const project = (p: Hint) => world.toScreen(new T.Vector3(p.x,p.y,p.z ?? 0));
   function guide() {

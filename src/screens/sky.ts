@@ -22,7 +22,7 @@ export function sky(_ctx: Ctx): Screen {
   const guest = !wallet.active?.playerId && wallet.state !== 'locked';
   const stage = skyStage({ pick: (i) => choose(i), turn }, guest);
   world.use(stage);
-  const mobile = () => h('a', { class: 'pill red sky-play', href: '#/play/37' }, playPhoto(37), 'Play');
+  const mobile = () => h('a', { class: 'pill red sky-play', href: '#/play/37', 'aria-label':'Play Sky mobile' }, playPhoto(37), 'Play');
   // Keep the local mobile playable while the guest waits for pets, including during a retry.
   const play = guest ? mobile() : null;
   const find = h('button', { type: 'button', class: 'pill sky-find', 'aria-label': 'Find', 'aria-controls': 'sky-clubs', 'aria-expanded': 'false', onclick: () => openSearch(!!left.hidden) }, icon('find', 36), h('span', null, 'Find'));

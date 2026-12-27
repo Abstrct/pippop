@@ -40,7 +40,10 @@ function ac(): AudioContext | null {
   return ctx;
 }
 let mutedHere = false;
+// A full store may still return an old value after a failed write.
+let localOverride = false;
 function quiet() {
+  if (localOverride) return mutedHere;
   try { return localStorage.getItem(MUTE) === '1'; } catch { return mutedHere; }
 }
 
@@ -125,7 +128,10 @@ class Toys {
   toggle() {
     const q = !quiet();
     mutedHere = q;
-    try { localStorage.setItem(MUTE, q ? '1' : '0'); } catch { /* remember for this visit */ }
+    try {
+      localStorage.setItem(MUTE, q ? '1' : '0');
+      localOverride = false;
+    } catch { localOverride = true; }
     if (q) {
       window.dispatchEvent(new Event('pippop:mute'));
       ambience.stop(); void ctx?.suspend();

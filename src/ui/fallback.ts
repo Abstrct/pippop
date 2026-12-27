@@ -48,6 +48,9 @@ function seated(art:Element,tile=0) {
 export function paperStage(screen: HTMLElement) {
   const room = document.body.dataset.room;
   const surface = screen.querySelector<HTMLElement>('.play-surface');
+  const parcel = screen.querySelector<HTMLElement>('.parcel-key');
+  // The paper box temporarily owns the gift's space and its keyboard action.
+  if (parcel) parcel.inert=true;
   const sky = h('canvas',{class:'paper-sky','aria-hidden':'true'});
   const figures = ['heart','star','flower'].map(symbol => {
     const puppet = h('div',{class:'paper-puppet'});
@@ -223,6 +226,10 @@ export function paperStage(screen: HTMLElement) {
   },{signal});
   return () => {
     controller.abort(); observer.disconnect();
+    if (parcel) {
+      parcel.inert=false;
+      if (document.activeElement===box) parcel.focus({preventScroll:true});
+    }
     settle();
     world.fitPaper(null);
     sky.remove(); layer.remove(); burst.remove();
