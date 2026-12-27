@@ -90,7 +90,13 @@ try {
   await p.emulateMedia({'prefers-reduced-motion':'reduce'});
   await p.eval("window.old = game.current; location.hash = '#/toys';");
   await p.waitFor('game.current && game.current !== old');
+  await p.waitFor('document.querySelectorAll(".paper-box").length === 1');
+  await p.eval('document.querySelector(".paper-box").focus()');
+  await p.key('Enter');
+  assert.equal(await p.eval('document.querySelectorAll(".paper-key.lit").length'), 1);
   await restore();
+  assert.ok(await p.eval('!document.querySelector(".paper-box, .paper-sky, .paper-sparks")'),
+    'the restored room should take over from the picture toy');
   assert.ok(await p.eval('canvas.width > canvas.height && game.camera.aspect > 1'));
   await viewport(390,844);
   await p.eval("location.hash = '#/play/15';");
@@ -107,8 +113,35 @@ try {
   assert.equal(await p.eval('game.renderer.getContext().getError()'), 0);
   assert.deepEqual(p.errors([/\[network\].*(?:ERR_|404|cors)/i, /GL Driver Message \(OpenGL, Performance/i]), []);
   assert.equal(p.requests.filter(r => r.method === 'POST').length, 0);
+  await p.close();
+
+  // A fresh visitor might have neither WebGL nor any cached toy photos.
+  // The welcome toy and playroom still work with the local vector symbols.
+  const guest = await browser.newPage({ isolated: true });
+  await guest.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    window.WebSocket = class {};
+    const context = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type,...args) {
+      return type.startsWith('webgl') ? null : context.call(this,type,...args);
+    };
+  ` });
+  await guest.send('Network.setBlockedURLs', { urls: ['https://*','*.webp*'] });
+  await guest.setViewport(390,844,{mobile:true});
+  await guest.goto(server.origin+site.BASE+'#/hi');
+  await guest.waitFor('!document.getElementById("boot") && document.querySelectorAll(".paper-puppet svg").length === 3');
+  await guest.clickSel('.paper-box');
+  await guest.waitFor('!!document.querySelector(".paper-key.lit")');
+  await guest.clickSel('.start-btn');
+  await guest.waitFor('!!document.querySelector(".play-surface") && document.querySelectorAll(".paper-puppet svg").length === 3');
+  await guest.drag(58,410,320,410,8);
+  assert.equal(await guest.eval('document.querySelectorAll(".paper-key.lit").length'),3);
+  await guest.key('ArrowRight');
+  await guest.waitFor('document.querySelector(".play-room")?.dataset.toy === "5"');
+  assert.equal(await guest.eval('document.querySelectorAll(".paper-key.lit").length'),0);
+  assert.deepEqual(guest.errors([/Error creating WebGL context/, /\[network\].*(?:ERR_|404|cors)/i]), []);
+  assert.equal(guest.requests.filter(r => r.method === 'POST').length, 0);
   assert.deepEqual(server.outside, []);
-  console.log('Passed WebGL recovery, interrupted paint, drawer pause, rotation, navigation, hit testing and keyboard checks');
+  console.log('Passed WebGL recovery, interrupted paint, drawer pause, rotation, navigation, input and picture fallback checks');
   status = 0;
 } catch (e) { console.error(e); }
 finally { await browser.close(); server.close(); process.exit(status); }

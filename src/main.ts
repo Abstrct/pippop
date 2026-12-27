@@ -16,6 +16,7 @@ import { world } from './world/world';
 import { mountHud, shout } from './ui/hud';
 import { mountGuide } from './ui/hand';
 import { mountBusyBox } from './ui/busybox';
+import { paperStage } from './ui/fallback';
 import { kidName, oops, verbOf, toy, toyOfLedgerName } from './lore';
 import type { Screen, Ctx } from './screens/types';
 
@@ -34,6 +35,15 @@ const ROOMS: Record<string, () => Promise<(ctx: Ctx) => Screen>> = {
 const app = document.getElementById('app')!;
 let current: Screen | null = null;
 let routing = 0;
+let removePaper: (() => void) | undefined, afterLoss = 0;
+function showPaper() {
+  if (!world.ok && current && !removePaper) removePaper = paperStage(current.el);
+}
+function hidePaper() {
+  clearTimeout(afterLoss);
+  removePaper?.();
+  removePaper = undefined;
+}
 
 /** A room and its parameter, or where a bad link should land instead. */
 function parse(): { name: string; param?: string; fix?: string } {
@@ -59,6 +69,7 @@ async function route() {
     veil.querySelector<HTMLElement>('[data-dismiss]')?.click();
     veil.remove();
   }
+  hidePaper();
   current?.leave();
   const keep = app.querySelector('#hud');
   for (const c of [...app.children]) if (c !== keep) c.remove();
@@ -75,6 +86,7 @@ async function route() {
     return;
   }
   app.append(current.el);
+  showPaper();
   document.title = current.title ? `${current.title} · Pip Pop` : 'Pip Pop';
   audio.chime('tap');
 }
@@ -174,7 +186,11 @@ document.addEventListener('keydown', (e) => {
 });
 
 async function boot() {
-  world.mount(document.getElementById('world') as HTMLCanvasElement);
+  const canvas = document.getElementById('world') as HTMLCanvasElement;
+  world.mount(canvas);
+  // Brief GPU interruptions usually recover before the paper toy is needed.
+  canvas.addEventListener('webglcontextlost', () => { afterLoss = window.setTimeout(showPaper, 600); });
+  canvas.addEventListener('webglcontextrestored', hidePaper);
   live.start();
   await Promise.race([wallet.restore(), new Promise((r) => setTimeout(r, 5000))]).catch(() => bubble('Key', 'key', 'uh'));
   wallet.onChange(resumeEnlist); resumeEnlist();

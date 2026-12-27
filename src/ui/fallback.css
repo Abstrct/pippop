@@ -1,0 +1,158 @@
+/* A toy made of the rendered cut-outs, on the same sky. Everything here
+ * sits below the usual navigation and sheets. */
+.paper-sky,.paper-space,.paper-sparks {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.paper-sky { width:100%;height:100%;background:linear-gradient(#438ef9,#86ecff,#f8fdff); }
+.paper-space { display:grid;place-items:center;container-type:size; }
+.paper-space.paper-detail {padding-inline:clamp(50px,14vw,68px);}
+.paper-box {
+  width:min(92vw,99dvh,550px);
+  width:min(94cqw,117cqh,550px);
+  aspect-ratio:1.28;
+  display:grid;
+  grid-template-columns:28% 44% 28%;
+  position:relative;
+  cursor:pointer;
+  touch-action:none;
+  pointer-events:auto;
+  -webkit-touch-callout:none;
+  container-type:inline-size;
+  isolation:isolate;
+}
+.paper-box * {pointer-events:none;}
+.paper-slot {position:relative;}
+.paper-case {
+  position:absolute;
+  inset:62% 1.5% 4%;
+  border-radius:12% 12% 14% 14% / 42% 42% 37% 37%;
+  background:linear-gradient(#fffa79,#ffcc14 46%,#ffae04 87%,#ffca14);
+  border:.8cqw solid #fffbda;
+  box-shadow: inset 0 .8cqw #fff9, inset 0 -.85cqw #dd7227,
+      0 .95cqw #ee5521,0 2.7cqw #fa1543,0 3.42cqw #b21247,0 4.42cqw #0177df,0 5.25cqw #1743a3,
+      0 7cqw 2cqw -1cqw #27356952;
+}
+.paper-case::before {
+  content:'';
+  position:absolute;
+  inset:4% 7% 88%;
+  background:#fffa;
+  border-radius:100%;
+}
+.paper-slot::before {
+  content:'';
+  position:absolute;
+  inset:57% 14% 32%;
+  border-radius:50%;
+  background:linear-gradient(#0566ac,#00d1c4);
+  border:.85cqw solid #ffbe3a;
+  box-shadow:inset 0 1.25cqw 1cqw #142a6f98,0 .68cqw #fffab1;
+}
+.paper-spring {
+  position:absolute;
+  left:50%;
+  translate:-50%;
+  bottom:37%;
+  height:10%;
+  width:9cqw;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-evenly;
+  align-items:center;
+  transform-origin:50% 100%;
+}
+.paper-spring::before {
+  content:'';
+  position:absolute;
+  inset:1% 20% 0;
+  background:linear-gradient(90deg,#bf531b,#fff798 34%,#ff9614 75%,#bb4f1e);
+  border-radius:20%;
+}
+.paper-spring i {
+  position:relative;
+  width:100%;
+  height:19%;
+  border-radius:50%;
+  background:linear-gradient(110deg,#ec6207,#fff8b1 26%,#ffbb1f 62%,#e8650a);
+  box-shadow:0 .44cqw #b94818,inset 0 .27cqw #fff7;
+  rotate:-8deg;
+}
+.paper-spring::after {
+  content:'';
+  position:absolute;
+  inset:-12% -46% 78%;
+  background:linear-gradient(#f6ffff,#67faef);
+  border-radius:50%;
+  box-shadow:0 .68cqw #00a4c1,0 1.1cqw #0d5bbc;
+}
+.paper-slot:nth-child(3) .paper-spring::after {left:-92%;right:-92%;}
+.paper-puppet {
+  position:absolute;
+  bottom:46%;
+  width:100%;
+  aspect-ratio:1;
+  transform-origin:50% 94%;
+  filter:drop-shadow(0 .7cqw .22cqw #20313e38);
+}
+.paper-puppet > * {width:100%;height:100%;object-fit:contain;display:block;}
+.paper-puppet > svg {translate:0 6%;}
+.paper-slot:nth-child(2) .paper-puppet {left:4%;rotate:-7deg;}
+.paper-slot:nth-child(4) .paper-puppet {right:4%;rotate:7deg;}
+.paper-key {
+  --top:#ff89a1;
+  --face:#fa1b55;
+  --edge:#b41444;
+  position:absolute;
+  bottom:10.6%;
+  left:50%;
+  translate:-50%;
+  width:16.2cqw;
+  aspect-ratio:1.16;
+  border-radius:39% / 47%;
+  background:linear-gradient(var(--top),var(--face) 71%);
+  box-shadow:0 1cqw var(--edge),0 1.4cqw 0 .8cqw #f4e7c5,0 .4cqw 0 1.1cqw white,
+    0 2.6cqw 1.1cqw #852718c2,inset 0 .58cqw #ffffff98;
+  display:grid;
+  place-items:center;
+}
+.paper-slot:nth-child(3) .paper-key { --top:#50baff;--face:#1581fa;--edge:#084798; }
+.paper-slot:nth-child(4) .paper-key { --top:#52f6ae;--face:#03bb91;--edge:#087770; }
+.paper-key .ic {width:60%;height:auto;filter:brightness(0) invert(1) drop-shadow(0 .46cqw var(--edge));}
+.paper-key.lit {outline:1.1cqw solid #fff989;box-shadow:0 1.3cqw var(--edge),0 .5cqw 1.8cqw 1.7cqw #fff8a8,inset 0 .68cqw #fff9;}
+.paper-key.lit .ic {filter:drop-shadow(0 .3cqw #202c6255);}
+.paper-sparks {overflow:hidden;}
+.paper-sparks i {
+  position:absolute;
+  translate:-50% -50%;
+  width:21px;
+  height:21px;
+  background:linear-gradient(120deg,#ffffa8,#ffc000 68%,#ef8520);
+  clip-path:polygon(50% 0,64% 33%,100% 38%,72% 64%,80% 100%,50% 82%,20% 100%,28% 64%,0 38%,36% 33%);
+}
+.paper-sparks i:nth-child(even) {width:8px;height:14px;background:#ff3063;clip-path:none;border-radius:2px;}
+.paper-sparks i:nth-child(3n) {background:#fff;}
+.paper-sparks i:nth-child(4n) {background:#007cff;}
+@media (prefers-reduced-motion:no-preference) {
+  .paper-box.teach .paper-slot:nth-child(3) .paper-key {animation:paper-press 5s ease-in-out 1.8s infinite;}
+  .paper-box.teach .paper-slot:nth-child(3) .paper-spring {animation:paper-stretch 5s ease-in-out 1.8s infinite;}
+  .paper-box.teach .paper-slot:nth-child(3) .paper-puppet {animation:paper-hop 5s ease-in-out 1.8s infinite;}
+  @keyframes paper-press { 0%,10%,100% {transform:none;} 4% {transform:translateY(9%) scale(.94);filter:brightness(1.35);} }
+  @keyframes paper-stretch { 0%,4%,14%,100% {transform:none;} 9% {transform:scaleY(1.46);} }
+  @keyframes paper-hop { 0%,4%,14%,100% {transform:none;} 9% {transform:translateY(-3.6cqw) rotate(-4deg);} }
+}
+@media (orientation:landscape) and (max-height:530px) {
+  body[data-room=play] .paper-space {padding-inline:clamp(62px,13.5vw,110px);}
+}
+/* On the smallest book and toy cards, leave just the three friends
+ * in the gap between the header and the card. */
+@container (max-height:142px) {
+  .paper-box {width:min(95cqw,207cqh);aspect-ratio:2.5;}
+  .paper-case,.paper-slot::before,.paper-spring,.paper-key {display:none;}
+  .paper-puppet {bottom:0;}
+}
+@container (max-height:62px) or (max-width:110px) { .paper-box {display:none;} }

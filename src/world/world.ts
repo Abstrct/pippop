@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { studio } from './studio';
 import { backdrop } from './clouds';
-import { stepTweens, tween, ease, disposeTree, reducedMotion, releaseGraphics, trimGeometry, preparePickBounds } from './kit';
+import { setTweenFrames, stepTweens, tween, ease, disposeTree, reducedMotion, releaseGraphics, trimGeometry, preparePickBounds } from './kit';
 
 export interface Stage {
   group: THREE.Group;
@@ -58,7 +58,7 @@ class World {
     this.canvas = canvas;
     try {
       this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-    } catch (e) { console.warn('[pippop] no webgl', e); return; }
+    } catch (e) { setTweenFrames(false); console.warn('[pippop] no webgl', e); return; }
     this.ok = true;
     const r = this.renderer;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -91,12 +91,14 @@ class World {
     new ResizeObserver(() => this.resize()).observe(canvas);
     canvas.addEventListener('webglcontextlost', () => {
       this.ok = false;
+      setTweenFrames(false);
       this.cancelGesture(); this.hover(null);
       releaseGraphics(this.scene);
     });
     // Three's own listener has rebuilt its context by the time we run.
     canvas.addEventListener('webglcontextrestored', () => {
       this.ok = true;
+      setTweenFrames(true);
       this.frozen = false;
       this.resize();
       this.timer.reset();

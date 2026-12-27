@@ -105,12 +105,16 @@ export function play(ctx: Ctx): Screen {
     id = num;
     history.replaceState(null,'','#/play/'+(lead?'show-'+lead:num));
     el.dataset.toy = String(num);
+    el.dataset.toyIcon = toys[num-1][1];
     surface.setAttribute('aria-label',toys[num-1][0]);
     surface.setAttribute('aria-busy','true');
     choose.replaceChildren(picture(num),grid);
     active = undefined; voice = undefined;
     world.use(null,{instant:true});
     world.scene.background = normal;
+    // A browser without WebGL can play with the picture box immediately.
+    // During a temporary outage the renderer still exists and will recover.
+    if (!world.renderer) { surface.removeAttribute('aria-busy'); frame(); return; }
     try {
       const make = await factories[family(num)]();
       if (ticket !== version) return;
@@ -241,7 +245,8 @@ export function play(ctx: Ctx): Screen {
     else if (e.key==='ArrowRight') next.click();
     else if (e.key==='ArrowLeft') prev.click();
     else if ((e.key==='Enter' || e.key===' ') && drawer.hidden && (e.target===surface || e.target===document.body)) {
-      pressHint();
+      if (world.ok) pressHint();
+      else surface.click();
     } else return;
     e.preventDefault();
   }

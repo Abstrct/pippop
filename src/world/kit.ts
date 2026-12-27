@@ -223,6 +223,22 @@ export const reducedMotion = () => motion?.matches ?? false;
 type TweenFn = (t: number) => void;
 interface Tw { t0: number; dur: number; fn: TweenFn; done?: () => void; ease: (t: number) => number }
 const tweens = new Set<Tw>();
+let hasFrames = true, queued = false;
+// Without a renderer no future frame can finish a tween. Settle the work
+// once, after callers have set up their cleanup handles. A completion may
+// start another tween, which gets its own turn. No background frame loop.
+function settleWithoutFrame() {
+  if (queued || !tweens.size) return;
+  queued = true;
+  queueMicrotask(() => {
+    queued = false;
+    if (!hasFrames) stepTweens(performance.now());
+  });
+}
+export function setTweenFrames(available: boolean) {
+  hasFrames = available;
+  if (!hasFrames) settleWithoutFrame();
+}
 export const ease = {
   out: (t: number) => 1 - Math.pow(1 - t, 3),
   inOut: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
@@ -233,12 +249,13 @@ export const ease = {
 export function tween(dur: number, fn: TweenFn, o: { ease?: (t: number) => number; done?: () => void; delay?: number } = {}) {
   const tw: Tw = { t0: performance.now() + (o.delay || 0) * 1000, dur: dur * 1000, fn, done: o.done, ease: o.ease || ease.out };
   tweens.add(tw);
+  if (!hasFrames) settleWithoutFrame();
   return () => tweens.delete(tw);
 }
 export function stepTweens(now: number) {
   if (!tweens.size) return;
   // Finish on a frame, including cleanup and chained actions, even when motion is disabled mid-tween.
-  const skip = reducedMotion();
+  const skip = !hasFrames || reducedMotion();
   for (const tw of [...tweens]) {
     // A preceding callback can cancel another entry in this frame's snapshot.
     if (!tweens.has(tw) || (!skip && now < tw.t0)) continue;
@@ -254,7 +271,7 @@ const showers = new Map<() => boolean, THREE.Object3D>();
 /** A burst of tumbling confetti and stars from a point, cleaned up on its own. */
 export function confetti(parent: THREE.Object3D, at: THREE.Vector3, o: { n?: number; power?: number; colors?: number[]; stars?: boolean } = {}) {
   const n = o.n ?? 40, power = o.power ?? 3;
-  if (reducedMotion() || n <= 0) return () => false;
+  if (!hasFrames || reducedMotion() || n <= 0) return () => false;
   // Even a flurry of ten-finger taps gets a fresh burst. Retire the oldest first.
   if (showers.size >= 12) showers.keys().next().value?.();
   // Two draw calls for a whole shower. The tiny paper rectangles don't need rounded bevels.

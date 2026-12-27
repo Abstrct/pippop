@@ -187,8 +187,9 @@ export function fridge(_ctx: Ctx): Screen {
     document.body.append(v);
   }
 
-  const offs: (() => unknown)[] = [empire.onChange(paint)];
-  const read = () => { if (left) return; load().catch(() => { if (!left) { bubble('Slow', 'slow', 'uh'); setTimeout(read, 8000); } }); };
+  let retry = 0;
+  const offs: (() => unknown)[] = [empire.onChange(paint), () => clearTimeout(retry)];
+  const read = () => { if (left) return; load().catch(() => { if (!left) { bubble('Slow', 'slow', 'uh'); retry = window.setTimeout(read, 8000); } }); };
   read();
   paint();
   return { el, title: 'Fridge', leave: () => { left = true; observer.disconnect(); window.removeEventListener('resize', frame); window.removeEventListener('keydown',keys); world.frameInset(0,0); offs.forEach((f) => f()); world.frame0(0); document.querySelectorAll('.veil').forEach((v) => v.remove()); } };

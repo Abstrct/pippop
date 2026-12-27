@@ -153,7 +153,7 @@ export function fridgeStage(on: { pick: (id: string | null) => void; page?: (dir
   const magnet = part(starGeo(), plastic(P.sun, { glow: 0.15 }), 2.24, 6.95, -0.23, 1.08);
   magnet.rotation.z = -0.2; hinge.add(magnet);
   let open = false, swing = 0;
-  tween(1, (k) => {
+  const stopOpening = tween(1, (k) => {
     swing = k;
     open = k > .8;
   }, { ease: ease.inOut, delay: .22 });
@@ -356,7 +356,7 @@ export function fridgeStage(on: { pick: (id: string | null) => void; page?: (dir
         tween(0.9, (k) => { s.position.y = p.y + 3 - k * 3; s.rotation.y = k * 8; }, { delay: i * 0.08, ease: ease.inOut, done: () => group.remove(s) });
       }
     },
-    dispose() { glow.dispose(); faces.dispose(); liner.dispose(); jarBody.dispose(); topShape.dispose(); },
+    dispose() { stopOpening(); glow.dispose(); faces.dispose(); liner.dispose(); jarBody.dispose(); topShape.dispose(); },
   };
   layout(innerHeight >= innerWidth);
   return stage;
