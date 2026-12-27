@@ -48,8 +48,27 @@ export function mat(ctx: Ctx): Screen {
   const peek = h('div',{class:'mat-owner'});
   // the toy box: every toy on this mat as a button (a way in for keyboards, screen readers and small fingers)
   const strip = h('section', { class: 'card panel toybox', 'aria-label': 'Toys here' });
+  // On a small screen a full mat can be ten swipes long. The four-colour
+  // count button unfolds the same portraits into a single sheet.
+  const squares = () => h('span', { class:'mat-squares', 'aria-hidden':'true' }, h('i'), h('i'), h('i'), h('i'));
+  const count = h('span');
+  const tiles = h('div', { class:'toy-row', role:'group', 'aria-label':'Toys' });
+  const close = h('button', { type:'button', class:'round', 'aria-label':'Close', onclick:()=>closeGrid() }, icon('close',34));
+  const grid = h('dialog', { class:'mat-grid', id:'mat-grid', 'aria-label':'All toys' },
+    h('div', { class:'mat-case' },
+      h('div', { class:'mat-lid' }, squares(), 'Toys', count, close),
+      tiles));
+  // Native modality keeps even the controls under transparent corners
+  // inert. Escape closes this sheet without also dismissing a toy card.
+  grid.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key==='Escape') { e.preventDefault(); closeGrid(); }
+  });
+  grid.addEventListener('cancel', e => { e.preventDefault(); closeGrid(); });
+  grid.addEventListener('click', e => { if (e.target===grid) closeGrid(); });
+  stage.paused = () => grid.open;
   const opening = h('div',{class:'mat-window','aria-hidden':true});
-  const el = h('div', { class: 'mat-room' }, signs, opening, strip, card, fab, peek);
+  const el = h('div', { class: 'mat-room' }, signs, opening, strip, card, fab, peek, grid);
   const header=document.querySelector('.top')!;
   const dock=document.querySelector('.dock')!;
   // The box and the camera use the same rectangle. In landscape the strip
@@ -71,7 +90,58 @@ export function mat(ctx: Ctx): Screen {
   let left = false;
   const timeout = watching ? setTimeout(() => { if (!player()) paint(); }, 8200) : undefined;
 
+  // A live update can move another button under a resting finger. Some
+  // browsers send the click to that replacement after touchend. Keep the
+  // original toy ID, so a badge change is fine but a neighbour can't open.
+  function control(target: EventTarget | null) {
+    const button = target instanceof Element ? target.closest('button') : null;
+    return button?.dataset.key || button || target;
+  }
+  let pressed: { area: HTMLElement; key: ReturnType<typeof control> } | undefined;
+  function remember(e: PointerEvent) {
+    if (!e.isPrimary) return;
+    const area = grid.open ? grid : e.target instanceof Node && strip.contains(e.target) ? strip : null;
+    pressed = area ? { area, key:control(e.target) } : undefined;
+  }
+  function guard(e: MouseEvent) {
+    if (!pressed || !e.detail) return; // keyboard activation has no pointer
+    const { area, key } = pressed;
+    pressed = undefined;
+    if (e.target instanceof Node && area.contains(e.target) && control(e.target)===key) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  window.addEventListener('pointerdown',remember,true);
+  window.addEventListener('click',guard,true);
+
+  function openGrid() {
+    const p = player();
+    if (!p || grid.open || !el.isConnected) return;
+    grid.showModal();
+    paintStrip(p);
+    close.focus({preventScroll:true});
+    tiles.scrollTop=0;
+    audio.chime('open');
+  }
+
+  function closeGrid(id?: string) {
+    if (!grid.open) return;
+    grid.close();
+    tiles.replaceChildren();
+    const opener = strip.querySelector<HTMLButtonElement>('.mat-all');
+    opener?.setAttribute('aria-expanded','false');
+    const item = id ? player()?.structs.get(id) : undefined;
+    if (id && item?.type && !item.destroyed) {
+      pick(id);
+      card.querySelector<HTMLElement>('.x')?.focus({preventScroll:true});
+    } else {
+      opener?.focus({preventScroll:true});
+      audio.chime('boop');
+    }
+  }
+
   function pick(id: string | null) {
+    if (grid.open) return;
     if (id && id.startsWith('deco:')) { stage.boing(id); audio.chime(id.startsWith('deco:suds:') ? 'pop' : id === 'deco:wagon' ? 'squeak' : 'boing'); return; }
     if (id && sel === id) {
       stage.select(id);
@@ -308,15 +378,24 @@ export function mat(ctx: Ctx): Screen {
     if (!p) return;
     const shield = num(p.planet?.planetAttributes?.planetaryShield);
     const toys = [...p.structs.values()].filter((s) => !s.destroyed && s.type).sort((a, b) => (a.typeId === 1 ? -1 : b.typeId === 1 ? 1 : 0) || (a.type!.category === 'planet' ? 1 : 0) - (b.type!.category === 'planet' ? 1 : 0) || a.typeId - b.typeId);
-    strip.append(h('div', { class: 'row nowrap', style: { gap: '8px' } },
+    const tile = (s: OwnedStruct, expanded=false) => {
+      const shake = shakeOf(s.id);
+      const mini = !s.built ? 'gift' : !s.online ? (s.type && isRig(s.type) && rigDay(p, s).block === 'done' ? 'check' : 'nap') : s.hidden ? 'hide' : shake ? KIND[shake.kind][0] : null;
+      return h('button', { type:'button', 'aria-pressed':String(sel===s.id), class:sel===s.id ? 'on' : '', 'data-key':s.id,
+        'aria-label':toy(s.typeId).word + (mini ? ' ' + mini : ''), onclick:()=>expanded ? closeGrid(s.id) : pick(sel===s.id ? null : s.id) },
+        portrait(s.typeId,44), mini ? h('span', { class:'mini' }, icon(mini,22)) : null);
+    };
+    if (grid.open && !toys.length) closeGrid();
+    strip.append(h('div', { class:'row nowrap' },
       h('span', { class: 'state', role: 'img', 'aria-label': `Fort ${shield}`, title: 'Fort' }, icon('fort', 26), String(shield)),
-      h('span', { class: 'state', role: 'img', 'aria-label': `Toys ${toys.length}` }, icon('make', 26), String(toys.length))),
-      h('div', { class: 'toy-row', role: 'group','aria-label':'Toys' }, ...toys.map((s) => {
-        const shake = shakeOf(s.id);
-        const mini = !s.built ? 'gift' : !s.online ? (s.type && isRig(s.type) && rigDay(p, s).block === 'done' ? 'check' : 'nap') : s.hidden ? 'hide' : shake ? KIND[shake.kind][0] : null;
-        return h('button', { type: 'button', 'aria-pressed':String(sel===s.id), class: sel === s.id ? 'on' : '', 'data-key': s.id, 'aria-label': toy(s.typeId).word + (mini ? ' ' + mini : ''), onclick: () => pick(sel === s.id ? null : s.id) },
-          portrait(s.typeId,44), mini ? h('span', { class: 'mini' }, icon(mini, 22)) : null);
-      })));
+      h('button', { type:'button', class:'mat-all', 'aria-haspopup':'dialog', 'aria-controls':'mat-grid', 'aria-expanded':String(grid.open),
+        'aria-label':`All toys, ${toys.length}`, disabled:!toys.length, onclick:openGrid }, squares(), String(toys.length))),
+      h('div', { class:'toy-row', role:'group', 'aria-label':'Toys' }, ...toys.map(s=>tile(s))));
+    if (grid.open) {
+      count.textContent=String(toys.length);
+      keepFocus(grid, () => morph(tiles, h('div',null,...toys.map(s=>tile(s,true)))));
+      if (!grid.contains(document.activeElement)) close.focus({preventScroll:true});
+    }
   }
   /** Each block, the open card's progress moves on in place: the bar slides and the time ticks, and
    * nothing else on the card is rebuilt (so nothing blinks under a finger). */
@@ -374,7 +453,7 @@ export function mat(ctx: Ctx): Screen {
       sel = null;
       note = null;
     }
-    if (changed) { shownFor = p?.playerId ?? null; raiders = []; raidAt = 0; }
+    if (changed) { closeGrid(); shownFor = p?.playerId ?? null; raiders = []; raidAt = 0; }
     if (p?.planet && Date.now() - raidAt > 5000) { raidAt = Date.now(); void raidersAt(p.planet).then((r) => { if (JSON.stringify(r) !== JSON.stringify(raiders)) { raiders = r; paint(); } }); }
     keepFocus(el, () => { paintSigns(p); paintCard(p); paintStrip(p); paintPeek(p); });
     fab.hidden = !!watching || !mine() || !card.hidden;
@@ -421,6 +500,15 @@ export function mat(ctx: Ctx): Screen {
     if (raid && JSON.stringify(raid.data).includes(p.planetId)) stage.rite('grab');
   }));
   offs.push(empire.onChange(paint), wallet.onChange(paint), live.onBlock(() => { const p = player(); paintProgress(p); tickCard(); }));
+  // Refresh a tile's little badge when work starts or ends, never for
+  // each progress tick. The expanded sheet shares the same live list.
+  let work = '';
+  offs.push(pow.onChange(() => {
+    const current = pow.active.map(t=>t.objectId+':'+t.kind).join(',');
+    if (work===current) return;
+    work = current;
+    if (el.isConnected && !left) keepFocus(strip, () => paintStrip(player()));
+  }));
   window.addEventListener('resize', paint);
   window.addEventListener('resize', frame);
   paint();
@@ -429,6 +517,9 @@ export function mat(ctx: Ctx): Screen {
     el, title: watching ? 'Peek' : 'Mat',
     leave: () => {
       left = true;
+      if (grid.open) grid.close();
+      window.removeEventListener('pointerdown',remember,true);
+      window.removeEventListener('click',guard,true);
       clearTimeout(timeout);
       observer.disconnect();
       world.frameInset(0,0);

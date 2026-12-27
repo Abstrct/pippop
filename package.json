@@ -13,6 +13,7 @@
     "smoke": "node scripts/smoke.mjs",
     "smoke:sky": "node scripts/sky.mjs",
     "smoke:guest": "node scripts/guest.mjs",
+    "smoke:player": "node scripts/player.mjs",
     "smoke:graphics": "node scripts/graphics.mjs",
     "smoke:play": "node scripts/play.mjs",
     "soak:play": "node scripts/play-soak.mjs",

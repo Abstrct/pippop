@@ -3,6 +3,7 @@
  * Launches headless Chrome with software WebGL, attaches to pages, evaluates, screenshots, drives
  * input, and collects every console message and uncaught exception the page produces. */
 import { spawn } from 'node:child_process';
+import { Script } from 'node:vm';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -163,12 +164,28 @@ export class Page {
   async reload() { await this.send('Page.reload', { ignoreCache: true }); await sleep(300); }
   /** Evaluate an expression (may use await); returns its JSON value. Throws with the page's error. */
   async eval(expression, { timeout = 90000 } = {}) {
-    // an expression first; statements (with their own return) when that does not parse
-    // a navigation mid-evaluation can leave the call unanswered: never wait longer than the timeout
-    const run = (body) => Promise.race([this.send('Runtime.evaluate', { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true, timeout }), sleep(timeout + 2000).then(() => { throw new Error('eval: no answer in ' + timeout + 'ms (did the page navigate?)'); })]);
-    let r = await run('return (' + expression + '\n)');
-    if (r.exceptionDetails && /SyntaxError/.test(r.exceptionDetails.exception?.description || r.exceptionDetails.text || '')) r = await run(expression);
-    if (r.exceptionDetails) { const d = r.exceptionDetails; throw new Error('page: ' + (d.exception?.description || d.text)); }
+    // Distinguish statements before calling Chrome. A failed syntax probe
+    // creates a remote error object that can stay alive for the entire test.
+    let source = `(async () => { return (${expression}\n) })()`;
+    try { new Script(source); }
+    catch (e) {
+      if (!(e instanceof SyntaxError)) throw e;
+      source = `(async () => { ${expression}\n })()`;
+    }
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('eval: no answer in ' + timeout + 'ms (did the page navigate?)')), timeout + 2000);
+    });
+    let r;
+    try {
+      r = await Promise.race([this.send('Runtime.evaluate', { expression: source, awaitPromise: true, returnByValue: true, timeout }), deadline]);
+    } finally { clearTimeout(timer); }
+    if (r.exceptionDetails) {
+      const d = r.exceptionDetails;
+      const ids = new Set([r.result?.objectId, d.exception?.objectId]);
+      for (const objectId of ids) if (objectId) await this.send('Runtime.releaseObject', { objectId }).catch(() => {});
+      throw new Error('page: ' + (d.exception?.description || d.text));
+    }
     return r.result.value;
   }
   /** Poll until an expression is truthy. */
