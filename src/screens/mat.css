@@ -1,0 +1,172 @@
+/* One rectangle, measured between the real header and the dock. The
+   camera looks through .mat-window in both orientations. */
+.mat-room {
+  --edge-l:max(10px,env(safe-area-inset-left));
+  --edge-r:max(10px,env(safe-area-inset-right));
+  position:fixed; inset:var(--above,122px) var(--edge-r) var(--below,100px) var(--edge-l);
+  display:grid; grid-template:
+    "notes notes" auto
+    "view view" minmax(0,1fr)
+    "box make" auto / minmax(0,1fr) auto;
+  max-width: 960px; margin-inline:auto;
+  align-items:center;
+}
+.mat-room .mat-window { grid-area:view; align-self:stretch; min-width:0; }
+.mat-room .signs,
+.mat-room .panel, .mat-room .mat-owner .peekbar, .mat-room .fab { position:static; inset:auto; transform:none; }
+.mat-room .signs, .mat-room .mat-owner { grid-area:notes; min-width:0; }
+.mat-room .signs {
+  width:100%; display:flex; flex-direction:row; justify-content:safe center; gap:8px;
+  overflow-x:auto; overflow-y:hidden; padding:3px 0 10px; scrollbar-width:none;
+}
+.mat-room .signs:empty, .mat-room .mat-owner:empty,
+.mat-room.visiting .signs, .mat-room.inspecting .signs, .mat-room.inspecting .mat-owner,
+.mat-room .toybox .toy-row:empty { display:none; }
+.mat-room .sign { flex:none; font-size:18px; padding:4px 6px; gap:5px; }
+.mat-room .sign .ic { width:28px; height:28px; }
+.mat-room .sign .pill { min-height:44px; font-size:17px; padding-inline:10px; }
+.mat-room .sign .pill .ic { width:26px; height:26px; }
+.mat-room .sign .w { padding-inline:0; }
+.mat-room .sign .state { overflow:hidden; max-width:8em; }
+.mat-room .mat-owner .peekbar { width:100%; max-width:none; margin:0; padding-bottom:12px; gap:6px; }
+.mat-room .peekbar .sign { flex: 0 1 auto; }
+.mat-room .peekbar .pill { flex:none; }
+.mat-room .toybox {
+  grid-area:box; display:flex; width:fit-content; max-width:100%; min-width:0; max-height:none;
+  justify-self:center; padding:5px 7px; gap:6px; align-items:center;
+  overflow:visible; border-radius:25px; box-shadow:0 6px var(--cream-d),0 13px 19px #29478028;
+}
+.mat-room.inspecting .toybox { display:none; }
+.mat-room .toybox .row { flex:none; flex-direction:column; gap:4px!important; }
+.mat-room .toybox .state {
+  min-height:22px; font-size:15px; width:100%; padding:2px 5px; line-height:1; gap:4px;
+}
+.mat-room .toybox .state .ic { width:20px; height:20px; }
+.mat-room .toybox .toy-row {
+  padding:3px 2px 8px; min-width:0; display:flex; flex-wrap:nowrap; gap:7px;
+  overflow:auto; scroll-snap-type:x proximity; overscroll-behavior:contain;
+}
+.mat-room .toybox .toy-row button {
+  display:grid; place-items:center; width:53px; height:53px; background:#d3f3ff; border-radius:17px;
+  padding:1px; box-shadow:0 4px #86c9eb,inset 0 2px #fff8; scroll-snap-align: start;
+}
+.mat-room .toybox .toy-row button:nth-child(4n+2) { background:#ffe4ed; box-shadow:0 4px #ec91b1; }
+.mat-room .toybox .toy-row button:nth-child(4n+3) { background:#d2fde8; box-shadow:0 4px #82d5b7; }
+.mat-room .toybox .toy-row button:nth-child(4n+4) { background:#eee4ff; box-shadow:0 4px #bfb0ff; }
+.mat-room .toybox .toy-row button.on { background:var(--sun); box-shadow:0 4px var(--sun-d),inset 0 0 0 3px white; }
+.mat-room .toybox .toy-row button:active { transform:translateY(3px); }
+.mat-room .toybox .toy-portrait { width:47px; height:47px; }
+.mat-room .toybox .toy-row .mini { border-radius:50%; background:#fff; padding:1px; box-shadow:0 2px #22376a2f; }
+.mat-room .toybox .toy-row .mini .ic { width:20px; height:20px; }
+.mat-room .fab {
+  grid-area:make; margin:0 0 3px 8px; width:62px; height:62px;
+  border:3px solid white; background:linear-gradient(#ff6870,#fb2049); box-shadow:0 5px #c31549,0 10px 14px #2e45742a;
+}
+.mat-room .fab .ic { width:38px; height:38px; }
+.mat-room .fab::after {
+  content:'+'; position:absolute; top:-4px; right:-4px; line-height:21px; font-size:24px;
+  display:grid; place-items:center; width:24px; height:24px; border-radius:50%; color:var(--ink); background:var(--sun); border:2px solid white;
+}
+.mat-room .fab { position:relative; justify-self:center; }
+.mat-room .fab:active { transform:translateY(3px); box-shadow:0 2px #c31549; }
+.mat-room .toy-card {
+  grid-area:box / box / box / make; position:relative; inset:auto; place-self:end center;
+  width:min(100%,540px); max-height: min(45dvh, 480px); padding:14px; gap:10px;
+  grid-template-columns:minmax(0,1fr); border-radius:28px;
+  overflow:auto; scroll-padding-block:8px;
+}
+.mat-room.inspecting { grid-template-columns:minmax(0,1fr) 0; }
+.mat-room .toy-card .x {
+  position:sticky; grid-area:1/1; inset:0 auto auto; z-index:2; justify-self:end;
+}
+.mat-room .toy-card .toy-head { grid-area:1/1; gap:8px; padding-right:56px; }
+.mat-room .toy-card .toy-head > .stack { gap:2px!important; }
+.mat-room .toy-card .toy-head > .stack .big-word { font-size:clamp(22px,7vw,32px); padding-right:0; }
+.mat-room .toy-card .toy-head .hearts { max-width:100%; gap:1px; }
+.mat-room .toy-card .toy-head .hearts .ic { width:22px; height:22px; }
+.mat-room .toy-card .toy-head > .ic { width:59px; height:59px; }
+.mat-room .toy-card .pill { min-height:48px; }
+.mat-room .toy-card .facts { gap:6px; }
+@media(max-width:500px) {
+  .mat-room .signs { gap:6px; }
+  .mat-room .signs .sign { padding:3px 4px; gap:3px; font-size:16px; }
+  .mat-room .sign .pill { font-size:16px; gap:3px; padding-inline:7px; }
+  .mat-room .signs .sign > .ic, .mat-room .sign .pill .ic { width:23px; height:23px; }
+  .mat-room .signs .sign > .w + .ic { display:none; }
+  .mat-room .mat-owner .peekbar .pill { padding-inline:9px; }
+  .mat-room .mat-owner .peekbar .flag { display:none; }
+  .mat-room .mat-owner .peekbar .state { padding:4px 6px; }
+  .mat-room .mat-owner .peekbar .pill:last-child { font-size:0; gap:0; }
+}
+@media(max-height:680px) and (orientation:portrait) {
+  .mat-room .toy-card { max-height:38dvh; }
+}
+@media (min-width:961px) and (min-aspect-ratio:6/5), (min-width:520px) and (orientation:landscape) and (max-height:640px) {
+  .mat-room, .mat-room.inspecting {
+    --rail:clamp(208px,22vw,290px);
+    max-width:none;
+    grid-template:"box view notes" minmax(0,1fr) "make view notes" auto / var(--rail) minmax(0,1fr) var(--rail);
+    column-gap:12px;
+  }
+  .mat-room.inspecting { grid-template-columns:var(--rail) minmax(0,1fr) min(34vw,356px); }
+  .mat-room .signs, .mat-room .mat-owner .peekbar {
+    flex-direction:column; align-self:center; max-height:100%; padding:4px 0 10px;
+    overflow:auto; overscroll-behavior:contain;
+  }
+  .mat-room .mat-owner { max-height:100%; overflow:auto; }
+  .mat-room .mat-owner .peekbar .sign { max-width:100%; }
+  .mat-room .sign { max-width:100%; }
+  .mat-room .sign .w { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .mat-room .sign .pill { flex:none; }
+  .mat-room.inspecting .toybox { display:flex; }
+  .mat-room .toybox {
+    display:flex; flex-direction:column; min-height:0; align-self:center;
+    max-height:100%; width:fit-content; padding:10px; gap:8px;
+  }
+  .mat-room .toybox .row { flex-direction:row; }
+  .mat-room .toybox .toy-row {
+    flex:0 1 auto; min-height:0; flex-wrap:wrap; max-width:100%; justify-content:center; scroll-snap-type:y proximity;
+  }
+  .mat-room .toybox .state { width:auto; font-size:18px; }
+  .mat-room .toybox .state .ic { width:26px; height:26px; }
+  .mat-room .fab { margin:16px 0 0; width:72px; height:72px; }
+  .mat-room .toy-card { grid-area:notes; place-self:center; width:100%; max-height:100%; }
+}
+@media(max-width:360px), (min-width:520px) and (orientation:landscape) and (max-height:640px) {
+  .mat-room .toy-card .toy-head .hearts .ic { width:18px; height:18px; }
+  .mat-room .toy-card .toy-head > .stack { min-width:0; }
+  .mat-room .toy-card .toy-head > .stack .big-word { font-size:22px; }
+  .mat-room .toy-card .toy-head > .ic { width:44px; height:44px; }
+  .mat-room .toy-card .row { gap:5px!important; }
+  .mat-room .toy-card .state { padding:2px 6px; gap:4px; font-size:15px; min-height:27px; }
+  .mat-room .toy-card .state .ic { width:20px; height:20px; }
+}
+@media (min-width:520px) and (orientation:landscape) and (max-height:640px) {
+  .mat-room, .mat-room.inspecting {
+    --rail:76px;
+    grid-template-columns:var(--rail) minmax(0,1fr) min(32vw,205px);
+    column-gap:7px;
+  }
+  .mat-room.inspecting { grid-template-columns:var(--rail) minmax(0,1fr) min(46vw,328px); }
+  .mat-room:not(.inspecting):has(.signs:empty):not(.visiting) { grid-template-columns:var(--rail) minmax(0,1fr) var(--rail); }
+  .mat-room .toybox { padding:4px; border-radius:21px; gap:2px; }
+  .mat-room .toybox .row { flex-direction:column; gap:1px!important; }
+  .mat-room .toybox .state { font-size:15px; min-height:21px; padding:1px 4px; }
+  .mat-room .toybox .state .ic { width:18px; height:18px; }
+  .mat-room .toybox .toy-row button { width:48px; height:48px; }
+  .mat-room .toybox .toy-portrait { width:44px; height:44px; }
+  .mat-room .fab { position:absolute; width:56px; height:56px; left:4px; top:10px; margin:0; }
+  .mat-room .fab .ic { width:32px; height:32px; }
+  .mat-room .signs { justify-content:safe center; gap:6px; }
+  .mat-room .signs .sign { gap:4px; font-size:16px; padding:3px 4px; }
+  .mat-room .signs .sign > .w + .ic { display:none; }
+  .mat-room .sign .pill { padding-inline:9px; gap:3px; }
+  .mat-room .peekbar .flag { display:none; }
+  .mat-room .mat-owner .peekbar { gap:4px; flex-wrap:wrap; flex-direction:row; }
+  .mat-room .mat-owner .peekbar .sign { flex-basis:100%; min-height:36px; justify-content:center; }
+  .mat-room .mat-owner .peekbar .state { min-height:32px; }
+  .mat-room .mat-owner .peekbar .pill { font-size:16px; min-height:44px; padding:3px 9px; }
+  .mat-room .toy-card { padding:10px; border-radius:19px; gap:6px; }
+  .mat-room .toy-card .toy-head > .ic { width:48px; height:48px; }
+  .mat-room .toy-card .pill { font-size:17px; min-height:44px; }
+}

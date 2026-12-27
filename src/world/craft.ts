@@ -85,10 +85,37 @@ function finish(kind: Finish) {
   });
 }
 
+/** Retain the grid dimensions of regular surfaces for the small, distant
+ * versions used in crowded rooms. Never hold onto the source meshes. */
+export interface Patch { first: number; cols: number; rows: number; kind: 'round' | 'turned' | 'box' }
+export const castLayout = new WeakMap<T.BufferGeometry, { recipe: string; patches: Patch[] }>();
+function surface(g: T.BufferGeometry, first: number, list: Patch[]) {
+  if (!g.index) return;
+  if (g.type === 'RoundedBoxGeometry') {
+    const n = Math.sqrt(g.attributes.position.count / 6);
+    if (Number.isInteger(n) && n % 2 === 0) {
+      for (let i = 0; i < 6; i++) list.push({ first: first + i*n*n, cols: n-1, rows: n-1, kind: 'box' });
+    }
+    return;
+  }
+  let cols: number, rows: number;
+  if (g instanceof T.SphereGeometry) {
+    cols = g.parameters.widthSegments; rows = g.parameters.heightSegments;
+  } else if (g instanceof T.TorusGeometry) {
+    cols = g.parameters.tubularSegments; rows = g.parameters.radialSegments;
+  } else if (g instanceof T.LatheGeometry) {
+    cols = g.parameters.points.length-1; rows = g.parameters.segments;
+  } else return;
+  if (cols <= 8 && rows <= 6) return;
+  if (Number.isInteger(cols) && Number.isInteger(rows) && (cols+1)*(rows+1) === g.attributes.position.count)
+    list.push({ first, cols, rows, kind: g instanceof T.LatheGeometry ? 'turned' : 'round' });
+}
+
 /** Cast each rigid assembly into one indexed mesh, once per design. The recipe only
  * runs on first use. Animated joints and translucent shells stay separate. */
 export function cast(id: string, build: (g: T.Group) => void, kind: Finish = 'enamel') {
-  const geometry = sharedGeometry('cast:' + kind + ':' + id, () => {
+  const recipe = 'cast:' + kind + ':' + id;
+  const geometry = sharedGeometry(recipe, () => {
     const g = new T.Group();
     build(g); g.updateMatrixWorld(true);
     const pieces: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
@@ -104,8 +131,10 @@ export function cast(id: string, build: (g: T.Group) => void, kind: Finish = 'en
     const uv = kind === 'plush' ? new Float32Array(vertices * 2) : null;
     const faces = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
     const point = new T.Vector3(), normal = new T.Matrix3();
+    const surfaces: Patch[] = [];
     let begin = 0, next = 0;
     for (const piece of pieces) {
+      surface(piece.geometry, begin, surfaces);
       const { position, normal: local } = piece.geometry.attributes;
       normal.getNormalMatrix(piece.matrixWorld);
       for (let i = 0; i < position.count; i++) {
@@ -123,6 +152,7 @@ export function cast(id: string, build: (g: T.Group) => void, kind: Finish = 'en
       begin += position.count;
     }
     const shape = new T.BufferGeometry();
+    if (surfaces.length) castLayout.set(shape, { recipe, patches: surfaces });
     shape.setAttribute('position', new T.BufferAttribute(points, 3));
     shape.setAttribute('normal', new T.BufferAttribute(normals, 3));
     shape.setAttribute('color', new T.BufferAttribute(rgb, 3));

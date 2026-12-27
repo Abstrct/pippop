@@ -2,6 +2,8 @@
  * button signs a real transaction. `#/mat/<kid>` peeks at another kid's mat (look, no touch). */
 import { h, bubble, confirmBox, keepFocus, holdButton, morph } from '../core/dom';
 import { icon } from '../ui/icons';
+import { portrait } from '../ui/portrait';
+import './mat.css';
 import { shout } from '../ui/hud';
 import { world } from '../world/world';
 import { matStage } from '../world/mat';
@@ -43,34 +45,51 @@ export function mat(ctx: Ctx): Screen {
   const card = h('section', { class: 'card panel right toy-card', 'aria-label': 'Toy', hidden: true });
   const signs = h('div', { class: 'signs', 'aria-live': 'polite' });
   const fab = h('a', { class: 'fab', href: '#/toys', 'aria-label': 'Make' }, icon('make', 48));
-  const peek = h('div');
+  const peek = h('div',{class:'mat-owner'});
   // the toy box: every toy on this mat as a button (a way in for keyboards, screen readers and small fingers)
   const strip = h('section', { class: 'card panel toybox', 'aria-label': 'Toys here' });
-  const el = h('div', { class: 'mat-room' }, signs, strip, card, fab, peek);
-  stage.view.fitHeight = 13;
+  const opening = h('div',{class:'mat-window','aria-hidden':true});
+  const el = h('div', { class: 'mat-room' }, signs, opening, strip, card, fab, peek);
+  const header=document.querySelector('.top')!;
+  const dock=document.querySelector('.dock')!;
+  // The box and the camera use the same rectangle. In landscape the strip
+  // runs up the side and the cards live beside the mat, even on a phone.
   function frame() {
     if (!el.isConnected) return;
-    const phone = matchMedia('(max-width: 760px)').matches;
-    const high = [document.querySelector('.top'), signs, phone ? document.querySelector('.busy') : null]
-      .map(part => part?.getBoundingClientRect()).filter(rect => rect && rect.height);
-    const low = [document.querySelector('.dock'), peek.firstElementChild, phone ? strip : null, phone ? card : null]
-      .map(part => part?.getBoundingClientRect()).filter(rect => rect && rect.height);
-    world.frameInset(Math.max(0,...high.map(rect => rect!.bottom))+8, innerHeight-Math.min(innerHeight,...low.map(rect => rect!.top))+8);
+    const high=Math.ceil(header.getBoundingClientRect().bottom)+10;
+    const low=Math.ceil(innerHeight-dock.getBoundingClientRect().top)+12;
+    el.style.setProperty('--above',high+'px');
+    el.style.setProperty('--below',low+'px');
+    const rect=opening.getBoundingClientRect();
+    stage.fit(rect.width);
+    world.frameInset(rect.top,innerHeight-rect.bottom);
+    world.frame0(Math.round((innerWidth-rect.left-rect.right)/2));
   }
   const observer = new ResizeObserver(frame);
-  for (const part of [signs,strip,card,document.querySelector('.top')!,document.querySelector('.busy')!]) observer.observe(part);
+  for (const part of [opening,header,dock,strip,signs,card,peek]) observer.observe(part);
   const openedAt = Date.now();
   let left = false;
   const timeout = watching ? setTimeout(() => { if (!player()) paint(); }, 8200) : undefined;
 
   function pick(id: string | null) {
     if (id && id.startsWith('deco:')) { stage.boing(id); audio.chime(id.startsWith('deco:suds:') ? 'pop' : id === 'deco:wagon' ? 'squeak' : 'boing'); return; }
+    if (id && sel === id) {
+      stage.select(id);
+      audio.chime('squeak');
+      return;
+    }
     const was = sel;
     sel = id; stage.select(id); note = null;
     if (id) audio.chime('squeak'); else audio.chime('boop');
     paint();
-    // closing a card hands focus back to that toy in the toy box
-    if (!id && was) (strip.querySelector(`[data-key="${was}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
+    if (id && id!==was) {
+      card.scrollTop=0;
+      card.querySelector<HTMLElement>('.x')?.focus({preventScroll:true});
+    } else if (!id && was) {
+      const button=strip.querySelector<HTMLElement>(`[data-key="${was}"]`);
+      button?.focus({preventScroll:true});
+      button?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
   }
 
   /** The shake (proof of work) a toy is waiting on, and what it is: being made, digging, popping. */
@@ -166,8 +185,7 @@ export function mat(ctx: Ctx): Screen {
   function buildCard(card: HTMLElement, p: PlayerState | null) {
     const s = p && sel ? p.structs.get(sel) : undefined;
     card.hidden = !s || !s.type || s.destroyed;
-    fab.classList.toggle('lifted', !card.hidden);
-    world.frame0(!card.hidden && matchMedia('(min-width: 761px)').matches ? 170 : 0);
+    el.classList.toggle('inspecting', !card.hidden);
     if (!p || !s || !s.type || s.destroyed) return;
     const t = s.type, T = toy(s.typeId), me = mine();
     // a Digger or a Popper: how far along its rock or star is, and whether today's step is done
@@ -177,7 +195,7 @@ export function mat(ctx: Ctx): Screen {
     const hearts = h('span', { class: 'hearts', role: 'img', 'aria-label': `${s.health} of ${t.maxHealth}` }, ...Array.from({ length: t.maxHealth }, (_, i) => icon(i < s.health ? 'heart' : 'heart0', 26)));
     card.append(
       h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => pick(null), style: { width: '52px', height: '52px' } }, icon('close', 34)),
-      h('div', { class: 'toy-head' }, icon(T.icon, 64), h('div', { class: 'stack', style: { gap: '6px' } }, h('h2', { class: 'big-word' }, T.word), hearts)),
+      h('div', { class: 'toy-head' }, portrait(s.typeId,64), h('div', { class: 'stack', style: { gap: '6px' } }, h('h2', { class: 'big-word' }, T.word), hearts)),
       h('div', { class: 'row', style: { gap: '8px' } },
         h('span', { class: 'state' }, icon(state[0], 26), state[1]),
         h('span', { class: 'state', style: { background: REALM_COLOR[realm], color: '#fff' } }, icon(LEVEL_ICON[realm], 26), REALM_NAME[realm]),
@@ -275,9 +293,10 @@ export function mat(ctx: Ctx): Screen {
   function paintPeek(p: PlayerState | null) {
     if (!watching) return;
     const next = h('div');
-    peek.hidden = !card.hidden && matchMedia('(max-width: 760px)').matches;
+    el.classList.toggle('visiting',!!p);
     next.append(h('div', { class: 'panel center row peekbar' },
       h('span', { class: 'sign' }, icon('eye', 32), h('span', { class: 'w' }, p ? kidName(p) : '...'), p ? h('span', { class: 'flag', style: { minHeight: '40px' } }, h('span', { class: 'sw', style: { background: clubColor(p.guildId) } })) : null),
+      p ? h('span',{class:'state',title:'Rocks'},icon('rock',24),String(p.ore)) : null,
       h('a', { class: 'pill red', href: `#/bonk/${watching}` }, icon('bonk', 28), 'Bonk'),
       h('a', { class: 'pill', href: '#/' }, icon('home', 28), 'Me')));
     morph(peek, next);
@@ -285,18 +304,18 @@ export function mat(ctx: Ctx): Screen {
   }
 
   function buildStrip(strip: HTMLElement, p: PlayerState | null) {
-    strip.hidden = !p || (!cardBox.hidden && matchMedia('(max-width: 760px)').matches);
+    strip.hidden = !p;
     if (!p) return;
     const shield = num(p.planet?.planetAttributes?.planetaryShield);
     const toys = [...p.structs.values()].filter((s) => !s.destroyed && s.type).sort((a, b) => (a.typeId === 1 ? -1 : b.typeId === 1 ? 1 : 0) || (a.type!.category === 'planet' ? 1 : 0) - (b.type!.category === 'planet' ? 1 : 0) || a.typeId - b.typeId);
     strip.append(h('div', { class: 'row nowrap', style: { gap: '8px' } },
       h('span', { class: 'state', role: 'img', 'aria-label': `Fort ${shield}`, title: 'Fort' }, icon('fort', 26), String(shield)),
       h('span', { class: 'state', role: 'img', 'aria-label': `Toys ${toys.length}` }, icon('make', 26), String(toys.length))),
-      h('div', { class: 'toy-row', role: 'list' }, ...toys.map((s) => {
+      h('div', { class: 'toy-row', role: 'group','aria-label':'Toys' }, ...toys.map((s) => {
         const shake = shakeOf(s.id);
         const mini = !s.built ? 'gift' : !s.online ? (s.type && isRig(s.type) && rigDay(p, s).block === 'done' ? 'check' : 'nap') : s.hidden ? 'hide' : shake ? KIND[shake.kind][0] : null;
-        return h('button', { type: 'button', role: 'listitem', class: sel === s.id ? 'on' : '', 'data-key': s.id, 'aria-label': toy(s.typeId).word + (mini ? ' ' + mini : ''), onclick: () => pick(sel === s.id ? null : s.id) },
-          icon(toy(s.typeId).icon, 40), mini ? h('span', { class: 'mini' }, icon(mini, 22)) : null);
+        return h('button', { type: 'button', 'aria-pressed':String(sel===s.id), class: sel === s.id ? 'on' : '', 'data-key': s.id, 'aria-label': toy(s.typeId).word + (mini ? ' ' + mini : ''), onclick: () => pick(sel === s.id ? null : s.id) },
+          portrait(s.typeId,44), mini ? h('span', { class: 'mini' }, icon(mini, 22)) : null);
       })));
   }
   /** Each block, the open card's progress moves on in place: the bar slides and the time ticks, and
@@ -348,7 +367,14 @@ export function mat(ctx: Ctx): Screen {
     if (left) return;
     const p = player();
     if (!watching && !p && !wallet.active?.playerId && wallet.state !== 'locked') { ctx.go('#/hi'); return; }
-    if ((p?.playerId ?? null) !== shownFor) { shownFor = p?.playerId ?? null; sel = null; raiders = []; raidAt = 0; }
+    const changed = (p?.playerId ?? null) !== shownFor;
+    const chosen = sel && p ? p.structs.get(sel) : undefined;
+    if (sel && (changed || !chosen?.type || chosen.destroyed)) {
+      stage.select(null);
+      sel = null;
+      note = null;
+    }
+    if (changed) { shownFor = p?.playerId ?? null; raiders = []; raidAt = 0; }
     if (p?.planet && Date.now() - raidAt > 5000) { raidAt = Date.now(); void raidersAt(p.planet).then((r) => { if (JSON.stringify(r) !== JSON.stringify(raiders)) { raiders = r; paint(); } }); }
     keepFocus(el, () => { paintSigns(p); paintCard(p); paintStrip(p); paintPeek(p); });
     fab.hidden = !!watching || !mine() || !card.hidden;

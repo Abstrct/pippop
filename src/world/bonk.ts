@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Stage } from './world';
 import { world } from './world';
+import { Crowd } from './crowd';
 import { P, plastic, felt, glass, geo, part, burstSprite, wordSprite, confetti, tween, ease, starGeo, heartGeo, reducedMotion } from './kit';
 import { makeToy, type ToyCtl } from './toys';
 import { ricochet } from '../play/network-track';
@@ -27,7 +28,7 @@ export interface BonkStage extends Stage {
 const ROW: Record<Realm, { y: number; z: number }> = { tub: { y: 0.0, z: 2.9 }, grass: { y: 0.0, z: 1.0 }, sky: { y: 2.5, z: -0.6 }, moon: { y: 4.7, z: -2.0 } };
 
 export function bonkStage(on: { pick: (id: string | null) => void; hover?: (id: string | null) => void }): BonkStage {
-  const group = new THREE.Group();
+  const group = new Crowd();
   // the rug: a big round braided mat, blue on our side and red on theirs
   const rug = new THREE.Group(); group.add(rug);
   rug.add(part(geo.cyl(9.6, 9.8, 0.3, 80), plastic(P.sun), 0, -0.16, 0));
@@ -151,10 +152,12 @@ export function bonkStage(on: { pick: (id: string | null) => void; hover?: (id: 
         if (s) { s.position.set(side * 5.2, 7.0, -1.5); group.add(s); }
         if (side < 0) tagOurs = s; else tagTheirs = s;
       }
+      group.arrange(toys, levels, ...dots);
     },
     mark(kind, id) {
       if (kind === 'a') { const was = markA; markA = id; for (const x of [was, id]) { const t = x ? toys.get(x) : undefined; if (t) t.ctl.look({ sleep: t.u.sleep, hidden: t.u.hidden, picked: x === markA }); } }
       else markT = id;
+      group.focus = markA; group.other = markT;
     },
     strike(from, to, o) {
       const a = toys.get(from), b = toys.get(to), g = o.blocker ? toys.get(o.blocker) : undefined;
@@ -240,11 +243,14 @@ export function bonkStage(on: { pick: (id: string | null) => void; hover?: (id: 
       const y0 = r.position.y;
       tween(0.9, (k) => { r.rotation.z = (t.side < 0 ? 1 : -1) * k * Math.PI * 0.5; r.position.y = y0 + Math.sin(k * Math.PI) * 0.8; }, { ease: ease.out, done: () => {
         confetti(group, r.position.clone().add(new THREE.Vector3(0, 0.5, 0)), { n: 50, power: 3, stars: true });
-        tween(0.3, (k) => r.scale.setScalar(Math.max(0.001, 1 - k)), { done: () => { root.remove(r); t.ctl.dispose(); toys.delete(id); } });
+        tween(0.3, (k) => r.scale.setScalar(Math.max(0.001, 1 - k)), { done: () => {
+          root.remove(r); t.ctl.dispose(); toys.delete(id);
+          if (world.current === stage) group.arrange(toys, levels, ...dots);
+        } });
       } });
     },
     anchor(id) { const t = toys.get(id); return t ? t.ctl.root.position.clone().add(new THREE.Vector3(0, t.ctl.height + 0.7, 0)).applyMatrix4(group.matrixWorld) : null; },
-    dispose() { fabric.dispose(); for (const { ctl } of toys.values()) ctl.dispose(); },
+    dispose() { group.release(); fabric.dispose(); for (const { ctl } of toys.values()) ctl.dispose(); },
   };
   return stage;
 }

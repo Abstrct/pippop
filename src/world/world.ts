@@ -7,6 +7,9 @@ import { studio } from './studio';
 import { backdrop } from './clouds';
 import { setTweenFrames, stepTweens, tween, ease, disposeTree, reducedMotion, releaseGraphics, trimGeometry, preparePickBounds } from './kit';
 
+/** A packed crowd can still be touched on its exact, moving moulds. */
+export const PICK_ONLY = 1;
+
 export interface Stage {
   group: THREE.Group;
   /** Where the camera likes to sit for this stage, and what it looks at. */
@@ -56,6 +59,7 @@ class World {
 
   mount(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
+    this.ray.layers.enable(PICK_ONLY);
     try {
       this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     } catch (e) { setTweenFrames(false); console.warn('[pippop] no webgl', e); return; }

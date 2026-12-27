@@ -13,6 +13,7 @@ import { fmtStars, fmtJuice, juice, kidName, short, toy, verbOf, clubColor, oops
 import { typeOf } from '../data/catalogue';
 import { openMe } from './me';
 import logo from './wordmark.svg';
+import './hud.css';
 
 const DOCK = [
   ['#/', 'Mat', 'd-mat'], ['#/toys', 'Toys', 'd-toys'], ['#/sky', 'Sky', 'd-sky'],
@@ -34,8 +35,10 @@ export function mountHud(root: HTMLElement) {
     h('span', { class: 'ic room-art', 'aria-hidden': 'true' }), h('span', null, word)));
   dock.append(...links);
   /* busy tray */
-  const busy = h('div', { class: 'busy', 'aria-label': 'Busy', role: 'status' });
-  root.append(top, dock, busy);
+  const busy = h('div', { class: 'busy-list', 'aria-label': 'Busy', role: 'status' });
+  const tray = h('div', { class: 'busy' }, busy);
+  top.append(tray);
+  root.append(top, dock);
 
   function paintSound() { sound.setAttribute('aria-pressed', String(!audio.quiet)); clear(sound); sound.append(icon(audio.quiet ? 'mute' : 'sound', 30)); }
   paintSound();
@@ -44,6 +47,7 @@ export function mountHud(root: HTMLElement) {
   function paintTop() {
     const k = h('span'), ms = h('span');
     buildTop(k, ms);
+    top.classList.toggle('player', !!ms.childElementCount);
     kid.classList.toggle('remind', k.classList.contains('remind'));
     morph(kid, k); morph(meters, ms);
   }
@@ -131,10 +135,10 @@ export function mountHud(root: HTMLElement) {
       const tId = toyOfTask(t);
       const label = `${verbWord(t.kind)} ${tId ? toy(tId).word : ''} ${pow.say(t)}`;
       keep('pow:' + t.id, [t.kind, tId, t.waits || ''].join('|'),
-        () => h('div', { class: 'chip' + (t.waits ? ' wait' : ''), role: 'img' },
-          ring(e.frac),
-          h('span', { class: 'shaker' }, icon('shake', 28)),
-          icon(KIND_ICON[t.kind], 28), tId ? icon(toy(tId).icon, 28) : null,
+        () => h('div', { class: 'chip timer' + (t.waits ? ' wait' : ''), role: 'img' },
+          h('span', { class: 'timer-ring' }, ring(e.frac),
+            h('span', { class: 'task-icon' }, icon(KIND_ICON[t.kind], 24))),
+          tId ? icon(toy(tId).icon, 28) : null,
           t.waits ? icon(t.waits === 'juice' ? 'juice' : t.waits === 'raid' ? 'grab' : 'bear', 24) : h('span', { class: 'eta' }, '')),
         (el) => {
           setRing(el.querySelector('svg.ring'), e.frac);
@@ -152,25 +156,29 @@ export function mountHud(root: HTMLElement) {
       const waitWhy = j.status === 'waiting' && j.waitReason ? oops(j.waitReason) : null;
       const busyNow = j.status === 'pending' || j.status === 'signing';
       keep('tx:' + j.id, [v.w, tId, waitWhy?.i || '', busyNow].join('|'),
-        () => h('div', { class: 'chip' + (waitWhy ? ' wait' : ''), role: 'img', 'aria-label': v.w },
-          h('span', { class: 'ring', style: { display: 'grid', placeItems: 'center' } }, h('span', { class: busyNow ? 'spin' : '' }, icon(waitWhy ? waitWhy.i : 'tick', 30))),
-          icon(v.i, 28), tId && typeOf(tId) ? icon(toy(tId).icon, 28) : null,
-          h('span', null, v.w)),
+        () => h('div', { class: 'chip order' + (waitWhy ? ' wait' : ''), role: 'img', 'aria-label': v.w },
+          h('span', { class: 'timer-ring' },
+            h('span', { class: 'ring' + (busyNow ? ' spin' : '') }),
+            h('span', { class: 'task-icon' }, icon(waitWhy ? waitWhy.i : v.i, 24))),
+          tId && typeOf(tId) ? icon(toy(tId).icon, 28) : null, h('span', { class: 'eta' }, v.w)),
         () => {}, order);
     }
     // chips that finished leave; the rest stay where they are (moving a chip would replay its pop-in)
     for (const [k, c] of chips) if (!order.includes(k)) { c.el.remove(); chips.delete(k); }
-    // the busy box's gift button, when it is here, leads the tray
-    const lead = busy.firstElementChild?.classList.contains('busytab') ? 1 : 0;
-    order.forEach((k, i) => { const el = chips.get(k)!.el; if (busy.children[i + lead] !== el) busy.insertBefore(el, busy.children[i + lead] || null); });
+    // The flower stays put even when the timers need to scroll.
+    order.forEach((k, i) => {
+      const el = chips.get(k)!.el;
+      if (busy.children[i] !== el) busy.insertBefore(el, busy.children[i] || null);
+    });
+    document.body.toggleAttribute('data-busy', order.length > 0);
   }
   const verbWord = (k: PowTask['kind']) => ({ build: 'Make', mine: 'Dig', refine: 'Pop', raid: 'Grab' })[k];
 
-  const offs: Array<() => void> = [empire.onChange(paintTop), wallet.onChange(() => { paintTop(); paintDock(); }), live.onBlock(() => { paintTop(); paintBusy(); }), pow.onChange(paintBusy), txq.onChange(paintBusy)];
+  const offs: Array<() => void> = [empire.onChange(paintTop), wallet.onChange(() => { paintTop(); paintDock(); paintBusy(); }), live.onBlock(() => { paintTop(); paintBusy(); }), pow.onChange(paintBusy), txq.onChange(paintBusy)];
   window.addEventListener('hashchange', paintDock);
   offs.push(() => window.removeEventListener('hashchange', paintDock));
   paintTop(); paintDock(); paintBusy();
-  return { lift(on: boolean) { busy.classList.toggle('lifted', on); }, dispose: () => offs.forEach((f) => f()) };
+  return { dispose: () => offs.forEach((f) => f()) };
 }
 
 /* ── the big shout ── */

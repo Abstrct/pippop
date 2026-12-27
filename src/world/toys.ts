@@ -2,7 +2,8 @@
  * life: wheels turn, rotors spin, the popper pops, the duck bobs. A toy stands on y = 0, about one
  * unit tall, facing +z. */
 import * as THREE from 'three';
-import { P, plastic, glass, geo, part, wordSprite, starGeo, reducedMotion } from './kit';
+import { P, plastic, geo, part, wordSprite, starGeo, reducedMotion } from './kit';
+import { wrapping } from './wrapping';
 import { teddy, duck } from './friends';
 import { rocket, racer, saucer, plane, copter } from './flight';
 import { engine, truck, digger, popper, corkCannon } from './wheels';
@@ -95,21 +96,8 @@ export function makeToy(typeId: number, options: { poseable?: boolean } = {}): T
 
   /* ── state on top of every toy ── */
   // Most toys live on the shelf or in the Book. Allocate extra meshes and canvases only on demand.
-  let zzz: THREE.Sprite | undefined, gift: THREE.Group | undefined;
+  let zzz: THREE.Sprite | undefined, gift: ReturnType<typeof wrapping> | undefined;
   let halo: THREE.Mesh | undefined, hugRing: THREE.Mesh | undefined;
-  function wrap() {
-    const box = new THREE.Group();
-    box.add(part(geo.box(0.9, 0.8, 0.9, 0.08), glass(P.red, 0.55), 0, 0.42, 0));
-    box.add(part(geo.box(0.14, 0.84, 0.94, 0.03), plastic(P.sun), 0, 0.42, 0));
-    box.add(part(geo.box(0.94, 0.84, 0.14, 0.03), plastic(P.sun), 0, 0.42, 0));
-    for (const sx of [-1, 1]) {
-      const b = part(geo.ring(0.13, 0.05, 16), plastic(P.sun), sx * 0.12, 0.92, 0, 1.05, 0.64, 1);
-      b.rotation.z = sx * 0.55; box.add(b);
-    }
-    root.add(box);
-    return box;
-  }
-
   // the progress pill: a camera-facing sprite redrawn only when what it says changes
   let pill: THREE.Sprite | undefined;
   let pillSig = '';
@@ -161,17 +149,20 @@ export function makeToy(typeId: number, options: { poseable?: boolean } = {}): T
       if (active) animate?.(t, answer);
       // breathing, hopping when chosen
       const hop = L.picked ? Math.abs(Math.sin(t * 4)) * 0.12 : L.hover ? Math.abs(Math.sin(t * 6)) * 0.05 : 0;
-      body.position.y = active && !still ? hop : 0;
+      body.position.y = L.building ? .14 : active && !still ? hop : 0;
       let sx = 1, sy = 1;
-      if (L.sleep) { sy = 1 + Math.sin(t * 1.6) * 0.02; body.rotation.z = 0.22; }
+      if (L.sleep && !L.building) { sy = 1 + Math.sin(t * 1.6) * 0.02; body.rotation.z = 0.22; }
       else if (!L.picked) sy = 1 + Math.sin(t * 2.4 + typeId) * 0.015;
       if (squashT >= 0 && squashT < 0.5) {
         const k = squashT / 0.5;
         const w = Math.sin(k * Math.PI * 3) * (1 - k) * 0.35 * squashP;
         sy -= w; sx += w * 0.6;
       }
-      body.scale.set(sx, sy, sx).multiplyScalar(L.building ? Math.min(0.6, 0.8 / height) : 1);
-      if (gift?.visible) { gift.rotation.z = Math.sin(t * 18) * 0.05 * (Math.sin(t * 2) > 0 ? 1 : 0.2); gift.rotation.x = Math.cos(t * 15) * 0.03; }
+      body.scale.set(sx, sy, sx).multiplyScalar(L.building ? Math.min(.478, .504 / height) : 1);
+      if (gift?.tin.visible) {
+        const rock = squashT < 0 ? 0 : Math.sin(squashT * 20) * (1 - squashT) ** 3;
+        gift.tick(t, !!L.picked, still ? 0 : rock);
+      }
       if (zzz?.visible) zzz.position.y = height + 0.2 + Math.sin(t * 1.5) * 0.08;
       if (halo?.visible) halo.scale.setScalar(1 + Math.sin(t * 4) * 0.04);
       // A quick blink. Different toys open their eyes at different points in the cycle.
@@ -185,9 +176,9 @@ export function makeToy(typeId: number, options: { poseable?: boolean } = {}): T
         zzz.position.set(0.3, height + 0.2, 0); root.add(zzz);
       }
       if (zzz) zzz.visible = !!L.sleep && !L.building;
-      if (L.building) gift ??= wrap();
-      if (gift) gift.visible = !!L.building;
-      if (was.sleep && !L.sleep) body.rotation.z = 0;
+      if (L.building && !gift) { gift = wrapping(); root.add(gift.tin); }
+      if (gift) gift.tin.visible = !!L.building;
+      if (was.sleep && (!L.sleep || L.building)) body.rotation.z = 0;
       if (L.picked && !halo) {
         halo = part(geo.ring(0.62, 0.05, 48), plastic(P.white, { glow: 0.6 }), 0, 0.04, 0).rotateX(Math.PI / 2);
         halo.castShadow = false; root.add(halo);
@@ -212,7 +203,7 @@ export function makeToy(typeId: number, options: { poseable?: boolean } = {}): T
       pill.visible = true;
       const sig = `${Math.round(frac * 40)}|${color}|${label}`;
       if (sig !== pillSig) { pillSig = sig; drawPill(pill.material.map!, Math.max(0, Math.min(1, frac)), color, label); }
-      pill.position.y = (L.building ? 1.25 : height + 0.55) + (L.sleep && !L.building ? 0.35 : 0);
+      pill.position.y = L.building ? (L.picked ? 1.491 : 1.25) : height + .55 + (L.sleep ? .35 : 0);
     },
     dispose() {
       if (L.hidden) setHidden(false);

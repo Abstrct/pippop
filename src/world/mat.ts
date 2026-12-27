@@ -5,6 +5,10 @@
 import * as THREE from 'three';
 import type { Stage } from './world';
 import { world } from './world';
+import { Crowd } from './crowd';
+import { canopy } from './canopy';
+import { digSpot, pullWagon, pennant } from './mat-details';
+import { displayStand } from './stand';
 import { P, plastic, felt, glass, geo, part, wordSprite, confetti, tween, ease, starGeo, heartGeo, reducedMotion } from './kit';
 import { makeToy, rockPile, type ToyCtl } from './toys';
 import { bathVisitor } from '../play/network-duck';
@@ -14,6 +18,7 @@ import type { Realm } from '../lore';
 
 export interface MatInfo { ground: number; rocks: number; fort: number; wagonHome: boolean; name: string; club: string; empty?: boolean; playerId?: string }
 export interface MatStage extends Stage {
+  fit(width: number): void;
   sync(units: MatUnit[], info: MatInfo): void;
   select(id: string | null): void;
   rite(kind: 'dig' | 'pop' | 'feed' | 'find' | 'hug' | 'make' | 'grab' | 'wake' | 'nap', id?: string): void;
@@ -84,7 +89,8 @@ function print(surface: 'water' | 'felt') {
 }
 
 export function matStage(on: { pick: (id: string | null) => void; hover?: (id: string | null) => void }): MatStage {
-  const group = new THREE.Group();
+  const room = new THREE.Group();
+  const group = new Crowd(); room.add(group);
   let visitor: ReturnType<typeof bathVisitor> | undefined;
   const base = new THREE.Group(); group.add(base);
 
@@ -197,15 +203,16 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
   // the club flag on top
   const flag = new THREE.Group(); flag.position.set(0, 5.65, 0); pole.add(flag);
   flag.add(part(geo.cyl(0.03, 0.03, 1.4, 8), plastic(P.white), 0, 0.7, 0));
-  const flagCloth = part(geo.box(0.62, 0.38, 0.03, 0.04), plastic(P.red), 0.33, 1.2, 0); flag.add(flagCloth);
+  const {flag:banner,cloth:flagCloth}=pennant();
+  banner.position.y=1.2;
+  flag.add(banner);
   flag.add(part(geo.ball(12), plastic(P.sun), 0, 1.42, 0, 0.08));
   let nameTag: THREE.Sprite | null = null;
 
   /* the fort: a striped blanket dome */
-  const fortTex = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d')!; for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#FFFFFF' : '#E4002B'; x.fillRect(i * 32, 0, 32, 64); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t; })();
-  const fortMat = new THREE.MeshStandardMaterial({ map: fortTex, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, roughness: 0.9 });
-  const fort = new THREE.Mesh(new THREE.SphereGeometry(7.1, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2), fortMat);
-  fort.position.y = -0.4; fort.visible = false; group.add(fort);
+  const fort=canopy();
+  group.add(fort.dome);
+  let strength=0, wanted=0;
 
   /* rocks lying out (stored ore), and rocks still in the ground */
   let pile: THREE.Group | null = null;
@@ -213,10 +220,7 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
   const mounds: THREE.Group[] = [];
   const moundRoot = new THREE.Group(); group.add(moundRoot);
   function mound(i: number) {
-    const m = new THREE.Group();
-    m.add(part(geo.ball(18), felt(0x8A5A2B), 0, 0, 0, 0.32, 0.16, 0.32));
-    m.add(part(geo.ball(10), plastic(P.grey), 0.06, 0.14, 0.04, 0.1));
-    m.add(part(starGeo(), plastic(P.sun, { glow: 0.6 }), -0.08, 0.2, 0, 0.12));
+    const m=digSpot();
     const a = Math.PI * 1.1 + i * 0.55, r = 1.25 + (i % 3) * 0.55;
     m.position.set(Math.cos(a) * r, 0.03, Math.sin(a) * r);
     m.userData.pick = 'deco:mound:' + i;
@@ -224,23 +228,11 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
   }
 
   /* the wagon: home or away */
-  const wagon = new THREE.Group(); wagon.position.set(-1.9, 0.02, 2.55); wagon.rotation.y = 0.5; wagon.userData.pick = 'deco:wagon'; group.add(wagon);
-  let wagonX = -1.9;
-  wagon.add(part(geo.box(1.0, 0.36, 0.62, 0.06), plastic(P.red), 0, 0.38, 0));
-  wagon.add(part(geo.box(0.9, 0.06, 0.52, 0.02), plastic(0x9E001E), 0, 0.57, 0));
-  for (const [x, z] of [[-0.36, 0.34], [0.36, 0.34], [-0.36, -0.34], [0.36, -0.34]]) { const w = part(geo.cyl(0.16, 0.16, 0.08, 20), plastic(P.ink), x, 0.16, z); w.rotation.x = Math.PI / 2; wagon.add(w); wagon.add(part(geo.cyl(0.08, 0.08, 0.1, 12), plastic(P.sun), x, 0.16, z).rotateX(Math.PI / 2)); }
-  const handle = part(geo.cyl(0.035, 0.035, .847, 10), plastic(P.ink), .837, .551, 0);
-  handle.rotation.z = -.948; wagon.add(handle);
-  wagon.add(part(geo.ring(.105,.037,14),plastic(P.ink),1.246,.854,0));
-  detail(wagon, 'mat-wagon', p => {
-    p.add(part(geo.ball(10),plastic(P.sun),.493,.308,0,.087),
-      part(geo.box(1.072,.07,.657,.032), plastic(0xff4262),0,.533,0),
-      part(starGeo(),plastic(P.cream),0,.382,.316,.193));
-    for (const side of [-1,1]) {
-      screw(p, .36 * side, .16, .404, .057);
-      screw(p, .392 * side, .393, .316, .038);
-    }
-  });
+  const cart=pullWagon();
+  const wagon=cart.wagon;
+  group.add(wagon);
+  wagon.position.set(-1.9,.02,2.55);
+  let wagonX=-1.9;
 
   /* the toys */
   const toys = new Map<string, { ctl: ToyCtl; u: MatUnit; slot: THREE.Vector3; tag?: THREE.Sprite; busy?: boolean; stopHop?: () => boolean }>();
@@ -346,9 +338,7 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
     while (mounds.length > want) { const m = mounds.pop()!; confetti(group, m.position.clone().add(new THREE.Vector3(0, 0.2, 0)), { n: 14, power: 1.4, colors: [0x8A5A2B, P.grey, P.sun] }); moundRoot.remove(m); }
     while (mounds.length < want) { const m = mound(mounds.length); mounds.push(m); moundRoot.add(m); }
     // the fort
-    const f = Math.max(0, Math.min(1, inf.fort));
-    fort.visible = f > 0;
-    if (inf.fort !== previous?.fort) tween(0.8, (k) => { fortMat.opacity += (f * 0.22 - fortMat.opacity) * k; });
+    wanted=Math.max(0,Math.min(1,inf.fort));
     wagon.visible = inf.wagonHome;
     if (inf.club !== previous?.club) flagCloth.material = plastic(new THREE.Color(inf.club).getHex());
     if (inf.name !== previous?.name) {
@@ -356,6 +346,7 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       nameTag = inf.name ? wordSprite(inf.name, { bg: '#FFFFFF', size: 0.5 }) : null;
       if (nameTag) { nameTag.position.set(0, 7.45, 0); pole.add(nameTag); }
     }
+    group.arrange(toys, moundRoot, wagon, pile);
     previous = { ...inf };
     first = false;
   }
@@ -376,22 +367,24 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
     if (age == null) return 0;
     return Math.sin(age * Math.PI * 3) * (1 - age) ** 2;
   }
-  const focusAt = new THREE.Vector3(), focusFrom = new THREE.Vector3();
+  const stand=displayStand(room,group,toyRoot);
 
   const stage: MatStage = {
-    group,
-    view: { pos: new THREE.Vector3(0, 8.6, 18.5), look: new THREE.Vector3(0, 2.9, 0), fitWidth: 14.5 },
+    group:room,
+    view: { pos: new THREE.Vector3(0, 8.6, 18.5), look: new THREE.Vector3(0, 2.37, 0), fitWidth: 14.5, fitHeight:13 },
+    fit(width) {
+      stage.view.fitWidth=14.52*innerWidth/Math.max(1,width);
+    },
     spin: true,
     tick(t, dt) {
+      const chosen = sel ? toys.get(sel) : undefined;
+      if (chosen) {
+        chosen.ctl.tick(t,dt);
+        stand.tick(chosen.u.realm,chosen.u.building,chosen.u.offline,!!chosen.busy,t,dt);
+        return;
+      }
       visitor?.tick(t, dt);
       for (const { ctl } of toys.values()) ctl.tick(t, dt);
-      // the chosen toy is the star of the shot: the camera comes close and follows it as the mat turns
-      const chosen = sel ? toys.get(sel) : undefined;
-      if (chosen && world.current === stage) {
-        const at = chosen.ctl.root.getWorldPosition(focusAt);
-        at.y += chosen.ctl.height * 0.5;
-        world.aim(focusFrom.set(at.x * 0.35, 2.6, Math.max(at.z, 0) * 0.35 + 6.2).add(at), at);
-      }
       for (const [id, age] of taps) {
         if (age + dt >= 1 || reducedMotion()) taps.delete(id);
         else taps.set(id, age + dt);
@@ -403,16 +396,17 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       skyRing.rotation.y = -t * 0.05 + cloudPop * 0.31;
       puffs.scale.y = 1 + cloudPop;
       crescent.rotation.y = Math.sin(t * 0.6) * 0.4;
-      flagCloth.rotation.y = Math.sin(t * 3) * 0.25;
+      banner.rotation.y = Math.sin(t * 3) * 0.25;
       const stack = bounce('deco:rings');
       rings.children.forEach((ring, i) => { ring.position.y = 0.2 + i * 0.36 + stack * (0.18 + 0.215 * i); });
       const roll = bounce('deco:wagon');
+      cart.roll(roll*.71);
       wagon.position.x = wagonX + roll * 0.71; wagon.position.y = 0.02 + Math.abs(roll) * 0.32; wagon.rotation.z = roll * 0.28;
       water.rotation.z = t * 0.04;
       // Keep the bright little crescent on the camera side as the bath turns.
-      const shine = -group.rotation.y - 0.67;
+      const shine = -room.rotation.y-group.rotation.y - 0.67;
       const dx = Math.sin(shine) * 0.68, dz = Math.cos(shine) * 0.68;
-      stamp.rotation.set(0, -group.rotation.y, -0.65, 'YXZ');
+      stamp.rotation.set(0, -room.rotation.y-group.rotation.y, -0.65, 'YXZ');
       suds.children.forEach((s, i) => {
         const age = taps.get(s.userData.pick) ?? 1;
         const lift = Math.min(1, age / 0.35);
@@ -432,29 +426,46 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       }
       mounds.forEach((m, i) => {
         const pop = bounce(m.userData.pick);
-        m.scale.y = 1 + pop * 0.58;
-        m.children[2].rotation.y = t * 2 + i; m.children[2].position.y = 0.22 + Math.sin(t * 3 + i) * 0.04 + pop * 0.58;
-        m.children[2].scale.setScalar(0.12 + pop * 0.28);
+        const parts=m.children;
+        const lift=Math.max(0,pop);
+        parts[1].position.y=.036+.374*lift;
+        parts[1].rotation.z=pop*.25;
+        parts[2].rotation.y=Math.sin(t*2+i)*.496;
+        parts[2].position.y=.31+Math.sin(t*3+i)*.017+lift*.66;
+        parts[2].scale.setScalar(.137+lift*.32);
       });
-      if (fort.visible) fort.rotation.y = t * 0.02;
+      const goal=sel||!wanted?0:Math.sqrt(wanted);
+      strength=reducedMotion()?goal:goal+(strength-goal)*Math.exp(-8*dt);
+      fort.amount=strength;
+      fort.dome.rotation.y=t*.017;
     },
-    pickables: () => [toyRoot, wagon, rings, moundRoot, crescent, stars, puffs, suds, ...(visitor?.picks() ?? [])],
+    pickables: () => sel ? [stand.mount] : [toyRoot, wagon, rings, moundRoot, crescent, stars, puffs, suds, ...(visitor?.picks() ?? [])],
     onPick: (id) => id === 'deco:visitor' ? visitor?.tap() : on.pick(id),
     onHover: (id) => { stage.hover(id); on.hover?.(id); },
     sync,
     select(id) {
       const was = sel; sel = id;
-      if (!id && was && world.current === stage) world.aim(stage.view.pos, stage.view.look);
-      for (const x of [was, id]) if (x) { const t = toys.get(x); if (t) t.ctl.look(lookOf(t.u)); tagFor(x, x === sel); }
+      group.focus = sel;
+      stand.choose(id ? toys.get(id)?.ctl : undefined);
+      if (world.current===stage && id!==was) { world.resetZoom(); world.nudge(0); }
+      taps.clear();
+      // The card names the foreground toy. Keep its face and crown clear.
+      for (const x of [was, id]) if (x) { const t = toys.get(x); if (t) t.ctl.look(lookOf(t.u)); tagFor(x, false); }
       if (id) toys.get(id)?.ctl.squash(0.8);
     },
     hover(id) {
       const was = hov; hov = id;
+      group.other = hov;
       for (const x of [was, id]) if (x) { const t = toys.get(x); if (t) t.ctl.look(lookOf(t.u)); if (x !== sel) tagFor(x, x === hov); }
     },
     anchor(id) { const t = toys.get(id); if (!t) return null; const v = new THREE.Vector3(0, t.ctl.height + 0.3, 0); return t.ctl.root.localToWorld(v); },
     progress(id, frac, color, label) { const t = toys.get(id); if (!t) return; t.ctl.progress(frac, color, label); t.busy = frac != null; if (t.tag) t.tag.position.y = tagY(t); },
     boing(id) {
+      if(id==='deco:stand') {
+        if(sel) toys.get(sel)?.ctl.squash(.731);
+        world.nudge(.126);
+        return;
+      }
       if (reducedMotion()) return;
       if (id === 'deco:mound') id = 'deco:mound:0';
       taps.set(id, 0);
@@ -462,14 +473,15 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
     rite(kind, id) {
       const at = (tid?: string) => { const t = tid ? toys.get(tid) : [...toys.values()].find((x) => x.u.type === ({ dig: 14, pop: 15, feed: 20 } as Record<string, number>)[kind]); return t ? t.ctl.root.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.8, 0)) : new THREE.Vector3(0, 1.2, 0); };
       const toyAt = (tid?: string) => (tid ? toys.get(tid) : undefined);
-      const pos = group.worldToLocal(at(id));
+      const target = sel ? room : group;
+      const pos = sel ? new THREE.Vector3(0,2.723,0) : group.worldToLocal(at(id));
       switch (kind) {
-        case 'dig': confetti(group, pos, { n: 26, power: 2.2, colors: [0x8A5A2B, P.grey, 0xB59A73] }); world.rumble(0.25); break;
-        case 'pop': confetti(group, pos, { n: 40, power: 3, stars: true }); break;
-        case 'feed': confetti(group, pos, { n: 26, power: 2.4, colors: [P.sun, P.peach], stars: true }); break;
-        case 'make': confetti(group, pos, { n: 40, power: 2.6 }); break;
-        case 'grab': confetti(group, new THREE.Vector3(pile?.position.x ?? 2.1, 0.6, pile?.position.z ?? 1.8), { n: 30, power: 3, colors: [P.grey, 0xB59A73] }); world.rumble(0.6); break;
-        case 'hug': hearts(pos); break;
+        case 'dig': confetti(target, pos, { n: 26, power: 2.2, colors: [0x8A5A2B, P.grey, 0xB59A73] }); world.rumble(0.25); break;
+        case 'pop': confetti(target, pos, { n: 40, power: 3, stars: true }); break;
+        case 'feed': confetti(target, pos, { n: 26, power: 2.4, colors: [P.sun, P.peach], stars: true }); break;
+        case 'make': confetti(target, pos, { n: 40, power: 2.6 }); break;
+        case 'grab': confetti(target, new THREE.Vector3(pile?.position.x ?? 2.1, 0.6, pile?.position.z ?? 1.8), { n: 30, power: 3, colors: [P.grey, 0xB59A73] }); world.rumble(0.6); break;
+        case 'hug': hearts(pos,target); break;
         case 'find': { const y0 = group.rotation.y; tween(2.2, (k) => { group.rotation.y = y0 + k * Math.PI * 4; group.position.y = Math.sin(k * Math.PI) * 1.5; }, { ease: ease.inOut }); confetti(group, new THREE.Vector3(0, 3, 0), { n: 80, power: 4, stars: true }); break; }
         case 'wake': case 'nap': break;
       }
@@ -515,18 +527,19 @@ export function matStage(on: { pick: (id: string | null) => void; hover?: (id: s
       } });
     },
     dispose() {
-      feltPrint.dispose(); ripplePrint.dispose(); fortTex.dispose();
+      group.release();
+      feltPrint.dispose(); ripplePrint.dispose(); fort.dispose();
       visitor?.dispose();
       puffs.dispose(); stars.dispose(); glints.dispose();
       for (const { ctl } of toys.values()) ctl.dispose();
     },
   };
-  function hearts(at: THREE.Vector3) {
+  function hearts(at: THREE.Vector3, target: THREE.Group) {
     for (let i = 0; i < 6; i++) {
       const m = part(heartGeo(), plastic(P.pink, { glow: 0.3 }), at.x, at.y, at.z, 0.3);
-      group.add(m);
+      target.add(m);
       const dx = (Math.random() - 0.5) * 1.2, dz = (Math.random() - 0.5) * 1.2;
-      tween(1.6, (k) => { m.position.set(at.x + dx * k, at.y + k * 2.2, at.z + dz * k); m.scale.setScalar(0.3 * (1 - k * 0.6)); m.rotation.y = k * 4; }, { delay: i * 0.08, done: () => group.remove(m) });
+      tween(1.6, (k) => { m.position.set(at.x + dx * k, at.y + k * 2.2, at.z + dz * k); m.scale.setScalar(0.3 * (1 - k * 0.6)); m.rotation.y = k * 4; }, { delay: i * 0.08, done: () => target.remove(m) });
     }
   }
   return stage;
