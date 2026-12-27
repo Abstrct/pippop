@@ -4,6 +4,8 @@
  * the odds come from the ledger's own rules (game/war.ts). */
 import { h, bubble, keepFocus, morph } from '../core/dom';
 import { icon } from '../ui/icons';
+import { portrait } from '../ui/portrait';
+import './bonk.css';
 import { shout } from '../ui/hud';
 import { world } from '../world/world';
 import { bonkStage, type BonkUnit } from '../world/bonk';
@@ -27,14 +29,15 @@ const LEVEL_ICON: Record<string, string> = { space: 'moon', air: 'cloud', land: 
 const FACE: Record<string, [string, string]> = { good: ['check', 'Yes'], fair: ['check', 'Ok'], risky: ['oops', 'Eek'], deadly: ['no', 'No'], futile: ['no', 'No'] };
 
 export function bonk(ctx: Ctx): Screen {
-  const stage = bonkStage({ pick: (id) => { if (!id) return; const p = me(); if (p?.structs.has(id)) chooseA(id); else chooseT(id); } });
+  const stage = bonkStage({ pick: (id) => { if (!id) return; if (id === 'die') { void lucky(); return; } const p = me(); if (p?.structs.has(id)) chooseA(id); else chooseT(id); } });
   world.use(stage);
   const bar = h('div', { class: 'war', role: 'group', 'aria-label': 'Steps' });
-  const side = h('section', { class: 'card panel left stack hide-phone wide-only', 'aria-label': 'Toys' });
+  const side = h('section', { class: 'teams', 'aria-label': 'Toys' });
   const strike = h('section', { class: 'card panel center strike', 'aria-label': 'Bonk' });
   // the live sections; each paint builds a fresh copy and morphs these to match, so only what changed changes
   const barBox = bar, sideBox = side, strikeBox = strike;
-  const el = h('div', { class:'arena-room' }, bar, side, strike);
+  const opening = h('div', { class:'rug-window', 'aria-hidden':true });
+  const el = h('div', { class:'arena-room' }, bar, opening, side, strike);
 
   let target: string | null = ctx.param || null;
   let atk: string | null = null, mark: string | null = null, chose = false;
@@ -145,12 +148,13 @@ export function bonk(ctx: Ctx): Screen {
       if (e.type !== 'EventAttack') return;
       const bw = readBlow(e.data, `${key}:${i}`, (id) => typeOf(id));
       if (!bw) return;
-      const sig = `${bw.attackerId}>${bw.shots.map((s) => `${s.targetId}:${s.targetHpAfter}:${s.evaded}:${s.damage}`).join(',')}:${bw.attackerHpAfter}`;
+      const sig = `${height || key}:${bw.attackerId}>${bw.shots.map((s) => `${s.targetId}:${s.targetHpAfter}:${s.evaded}:${s.damage}`).join(',')}:${bw.attackerHpAfter}`;
       if (told.has(sig)) return;
       const p = me(), f = foe();
       const party = new Set([p?.playerId, f?.playerId].filter(Boolean) as string[]);
       if (!party.has(bw.attackerOwner) && !bw.shots.some((s) => party.has(s.targetOwner))) return;
       told.add(sig);
+      if (told.size > 96) told.delete(told.values().next().value!);
       const mine = !!p && bw.attackerOwner === p.playerId;
       const sh = bw.shots[0];
       applyBlow(bw, height);
@@ -161,7 +165,12 @@ export function bonk(ctx: Ctx): Screen {
         dmg: sh.damage, felled: sh.blockerId ? sh.blockerFelled : sh.targetFelled, backs: [...sh.counters.filter((c) => c.dmg > 0).map((c) => ({ type: c.type, dmg: c.dmg })), ...(sh.back ? [{ type: sh.targetType, dmg: sh.back }] : [])], aFelled: bw.attackerFelled });
       // the bonk, a hugging pal jumping in to take it, then every bonk back: defenders' counters and
       // the target's own, each a ball of its own; knock-outs wait until the last one has landed
-      stage.strike(bw.attackerId, sh.targetId, { miss: sh.evaded, mine, blocker: sh.blockerId, done: () => {
+      const departing: string[] = [];
+      if (sh.targetFelled) departing.push(sh.targetId);
+      if (sh.blockerFelled && sh.blockerId) departing.push(sh.blockerId);
+      if (bw.attackerFelled) departing.push(bw.attackerId);
+      stage.strike(bw.attackerId, sh.targetId, { miss: sh.evaded, mine, departing, blocker: sh.blockerId, done: () => {
+        if (!el.isConnected) return;
         if (sh.evaded) { stage.pop(sh.targetId, 'Boing!', 'miss'); audio.chime('boing'); }
         else if (sh.blockerId) { stage.pop(sh.blockerId, sh.damage ? `-${sh.damage}` : 'Hug!', 'guard'); audio.chime('hug'); }
         else { stage.pop(onId, sh.damage ? `-${sh.damage}` : 'Bonk!', 'hit'); audio.chime('bonk'); }
@@ -175,7 +184,7 @@ export function bonk(ctx: Ctx): Screen {
         if (sh.targetFelled) gone(sh.targetId);
         if (sh.blockerFelled && sh.blockerId) gone(sh.blockerId, 350);
         if (bw.attackerFelled) gone(bw.attackerId, settled);
-        if (sh.targetFelled && isWyrm(empire.ownerOf(sh.targetId)?.structs.get(sh.targetId))) setTimeout(() => shout(mine ? 'Bonk!' : 'Uh oh!', 'bear', mine ? 'yay' : 'uh'), 900);
+        if (sh.targetFelled && isWyrm(empire.ownerOf(sh.targetId)?.structs.get(sh.targetId))) setTimeout(() => { if (el.isConnected) shout(mine ? 'Bonk!' : 'Uh oh!', 'bear', mine ? 'yay' : 'uh'); }, 900);
       } });
       if (!mine) bubble('Bonk', 'bonk', 'uh', { toy: toy(bw.attackerType).icon });
       // our Bear is out of hearts: this round is over, home to the mat (where it comes back)
@@ -202,9 +211,16 @@ export function bonk(ctx: Ctx): Screen {
   const unit = (s: OwnedStruct): BonkUnit => ({ id: s.id, type: s.typeId, realm: realmOf(s), mat: s.type!.category === 'planet', health: s.health, max: s.type!.maxHealth, sleep: s.built && !s.online, hidden: s.hidden });
   function paintScene() {
     const p = me(), f = foe();
-    const a = ours(p), b = theirs(f);
-    const sig = JSON.stringify([p && kidName(p), f && kidName(f), a.map((s) => [s.id, s.health, s.online, s.ambit]), b.map((s) => [s.id, s.health, s.online, s.ambit])]);
-    if (sig !== sceneSig) { sceneSig = sig; stage.set(a.map(unit), b.map(unit), { oursName: p ? kidName(p) : undefined, theirsName: f ? kidName(f) : undefined }); }
+    const a = ours(p).map(unit), b = theirs(f).map(unit);
+    const names = { oursName: p ? kidName(p) : undefined, theirsName: f ? kidName(f) : undefined };
+    const sig = JSON.stringify([a,b,names]);
+    if (sig !== sceneSig) {
+      sceneSig = sig;
+      stage.set(a, b, names);
+      el.classList.toggle('match', !stage.sweep);
+      el.classList.toggle('pop-up', !!stage.sweep);
+      el.classList.toggle('solo', !f || !p);
+    }
     stage.mark('a', atk); stage.mark('t', mark);
   }
   function paintBar() { const t = h('div'); buildBar(t); morph(barBox, t); barBox.hidden = t.hidden; }
@@ -222,22 +238,42 @@ export function bonk(ctx: Ctx): Screen {
     if (f && fort) bar.append(h('span', { class: 'st done', role: 'img', 'aria-label': `Fort ${fort}`, title: 'Fort' }, icon('fort', 30), String(fort)));
     bar.hidden = !f;
   }
-  function paintSide() { const t = h('div'); buildSide(t); morph(sideBox, t); sideBox.hidden = t.hidden; }
-  function buildSide(side: HTMLElement) {
-    const p = me(), f = foe();
-    const row = (title: string, ic: string, list: OwnedStruct[], pick: (id: string) => void, on: string | null) => h('div', { class: 'side-list' },
-      h('h3', null, icon(ic, 30), title),
-      h('div', { class: 'toy-row' }, ...list.map((s) => h('button', { type: 'button', 'aria-label': toy(s.typeId).word, class: (on === s.id ? 'on' : '') + (s.online ? '' : ' off'), onclick: () => pick(s.id) }, icon(toy(s.typeId).icon, 40), h('span', { class: 'mini' }, icon(LEVEL_ICON[s.ambit] || 'grass', 22))))));
-    if (p) side.append(row(kidName(p), 'wagon', ours(p), chooseA, atk));
-    if (f) side.append(row(kidName(f), 'kid', theirs(f), chooseT, mark));
-    side.hidden = !p && !f;
+  let lineup = '', centreTeams = true;
+  // Keep both rows reachable even when twenty-two toys are sharing a
+  // phone. Only scroll to a new choice, never on a routine refresh.
+  function paintSide() {
+    const next = [sceneSig,atk,mark].join(':');
+    if (lineup === next) return;
+    lineup = next;
+    const p = me(), f = foe(), tray = h('div');
+    const row = (title: string, team: string, list: OwnedStruct[], pick: (id: string) => void, on: string | null) => {
+      if (!list.length) return;
+      const chosen = list.find(s=>s.id===on);
+      const hearts = chosen && h('span', {class:'hearts', role:'img','aria-label':chosen.health+' of '+chosen.type!.maxHealth},
+        ...Array.from({ length:chosen.type!.maxHealth }, (_, i) => icon(i < chosen.health ? 'heart' : 'heart0', 18)));
+      tray.append(h('div', { class: 'squad '+team, role:'group', 'aria-label':title },
+        h('h3', {class:'leader'},
+          chosen ? portrait(chosen.typeId,58) : null, h('span', {class:'team-label'},h('span',null,title),hearts || null)),
+        h('div', { class: 'toy-row' }, ...list.map((s) => h('button', {
+            type: 'button', 'aria-label': toy(s.typeId).word + ' ' + s.health + ' of ' + s.type!.maxHealth,
+            'data-key':s.id, 'aria-pressed':String(on===s.id),
+            class: (on === s.id ? 'on' : '') + (s.online ? '' : ' off'), onclick: () => pick(s.id)
+          }, portrait(s.typeId, 44), h('span', { class:'mini' }, icon(LEVEL_ICON[s.ambit] || 'grass', 22)))))));
+    };
+    if (p) row(kidName(p), 'ours', ours(p), chooseA, atk);
+    if (f) row(kidName(f), 'theirs', theirs(f), chooseT, mark);
+    const was = [sideBox.querySelector('.ours .on'),sideBox.querySelector('.theirs .on')];
+    morph(sideBox,tray);
+    for (const e of sideBox.querySelectorAll('.on')) {
+      if (!was.includes(e)) e.scrollIntoView({block:'nearest',inline:'center'});
+    }
   }
   /** The dice: somebody at random to bonk (see luckyKid), then their bonk page. */
   let dicing = false;
   async function lucky() {
     const p = me();
     if (!p || dicing) return;
-    dicing = true; paintStrike(); audio.chime('shake');
+    dicing = true; stage.roll(); paintStrike(); audio.chime('shake');
     const t0 = Date.now();
     try {
       const id = await luckyKid(p);
@@ -268,18 +304,18 @@ export function bonk(ctx: Ctx): Screen {
       return;
     }
     const odds = h('div', { class: 'odds' });
-    const btns = h('div', { class: 'row center' });
+    const btns = h('div', { class: 'row center moves' });
     strike.append(odds, btns);
     if (!inFight()) {
       const away = p.fleet?.status === 'away';
       if (away) odds.append(h('span', { class: 'odd' }, icon('wagon', 32), 'Away'));
-      btns.append(h('button', { type: 'button', class: 'pill huge blue bonk-btn wiggle', onclick: rollThere }, icon('roll', 48), 'Roll'));
-      if (away) btns.append(h('button', { type: 'button', class: 'pill big sun', onclick: goHome }, icon('home', 34), 'Home'));
+      btns.append(h('button', { type: 'button', class: 'pill huge blue bonk-btn', onclick: rollThere }, icon('roll', 48), 'Roll'));
+      if (away) btns.append(h('button', { type: 'button', class: 'pill big sun', 'aria-label':'Home', onclick: goHome }, icon('home', 34), 'Home'));
     } else {
       const a = p.structs.get(atk || ''), t = f.structs.get(mark || '');
       const r = a && t ? reach(a, t) : null;
       const fc = a && t && r?.weapon ? forecast(a, t, r.weapon, f) : null;
-      if (a && t) odds.append(h('span', { class: 'odd' }, icon(toy(a.typeId).icon, 34), h('span', { class: 'arrow' }, '›'), icon(toy(t.typeId).icon, 34)));
+      if (a && t) odds.append(h('span', { class: 'odd pair', 'aria-label': toy(a.typeId).word+' to '+toy(t.typeId).word }, portrait(a.typeId,34), h('span', { class: 'arrow' }, '›'), portrait(t.typeId,34)));
       if (fc) {
         const dots = (k: number, risk = false) => h('span', { class: 'dots' + (risk ? ' risk' : '') }, ...Array.from({ length: 5 }, (_, i) => h('i', { class: i < Math.round(k * 5) ? 'on' : '' })));
         const [fi, fw] = FACE[fc.verdict.tone];
@@ -300,10 +336,10 @@ export function bonk(ctx: Ctx): Screen {
       const job = pending();
       const cost = fc?.arm.charge ?? 0;
       const label = job ? (['queued', 'waiting'].includes(job.status) ? 'Stop' : '...') : r && !r.weapon && r.soar ? 'Hop' : 'Bonk!';
-      btns.append(h('button', { type: 'button', class: 'pill huge red bonk-btn' + (job ? '' : ' wiggle'), disabled: !a || !t || job?.status === 'pending' || job?.status === 'signing', onclick: hit },
+      btns.append(h('button', { type: 'button', class: 'pill huge red bonk-btn', disabled: !a || !t || job?.status === 'pending' || job?.status === 'signing', onclick: hit },
         icon(label === 'Hop' ? 'hop' : label === 'Stop' ? 'no' : 'bonk', 48), label, cost && !job ? h('span', { class: 'cost' }, icon('wind', 18), '≥' + cost) : null));
-      if (abroad()) btns.append(h('button', { type: 'button', class: 'pill big sun', onclick: goHome }, icon('home', 34)));
-      const p2 = me(); if (p2 && a && cost > empire.charge(p2)) strike.append(h('span', { class: 'state' }, icon('wind', 26), `${empire.charge(p2)}/${cost}`));
+      if (abroad()) btns.append(h('button', { type: 'button', class: 'pill big sun', 'aria-label':'Home', onclick: goHome }, icon('home', 34)));
+      if (a && cost > empire.charge(p)) odds.prepend(h('span', { class:'odd charge' }, icon('wind', 26), `${empire.charge(p)}/${cost}`));
     }
     if (say) strike.append(h('p', { class: 'note', role: 'alert' }, icon(say.i, 32), say.w));
   }
@@ -312,20 +348,40 @@ export function bonk(ctx: Ctx): Screen {
     settle();
     paintScene();
     keepFocus(el, () => { paintBar(); paintSide(); paintStrike(); });
-    requestAnimationFrame(frameArena);
+    if (!framing) framing = requestAnimationFrame(() => {
+      framing = 0;
+      frameArena();
+    });
   }
   /** The arena sits in the space the step bar, the side list and the Bonk panel leave open, so the
    * bonking is always in view. */
+  function orient() { centreTeams = true; frameArena(); }
   function frameArena() {
     if (!el.isConnected) return;
-    const shown = (e: Element | null): e is HTMLElement => !!e && !(e as HTMLElement).hidden && e.getClientRects().length > 0;
-    const tops = [barBox, document.querySelector('.top')].filter(shown).map((e) => e.getBoundingClientRect().bottom);
-    el.classList.toggle('pop-up',!!stage.sweep);
-    const aside = !!stage.sweep && matchMedia('(orientation: landscape) and (max-height: 620px)').matches;
-    const lows = [aside ? null : strikeBox, document.querySelector('.dock')].filter(shown).map((e) => e.getBoundingClientRect().top);
-    world.frameInset((tops.length ? Math.max(...tops) : 0) + 6, lows.length ? innerHeight - Math.min(...lows) + 6 : 0);
-    world.frame0(aside ? -48 : shown(sideBox) ? -Math.round(sideBox.getBoundingClientRect().right / 2) : 0);
+    const top = document.querySelector('.top')!.getBoundingClientRect().bottom;
+    const low = document.querySelector('.dock')!.getBoundingClientRect().top;
+    if (stage.sweep) {
+      const aside = matchMedia('(orientation: landscape) and (max-height: 620px)').matches;
+      world.frameInset(top + 6, innerHeight - Math.min(low,aside ? low : strikeBox.getBoundingClientRect().top) + 6);
+      world.frame0(aside ? -48 : 0);
+      stage.view.fitWidth = 16;
+      return;
+    }
+    el.style.setProperty('--above',Math.ceil(top + 10)+'px');
+    el.style.setProperty('--below',Math.ceil(innerHeight - low + 11)+'px');
+    const r = opening.getBoundingClientRect();
+    world.frameInset(r.top,innerHeight-r.bottom);
+    world.frame0(Math.round((innerWidth-r.left-r.right)/2));
+    stage.fit(r.width, !sideBox.querySelector<HTMLElement>('h3')?.offsetWidth);
+    bonkBubble.frame(r);
+    if (centreTeams) {
+      centreTeams = false;
+      for (const e of sideBox.querySelectorAll('.on')) e.scrollIntoView({block:'center',inline:'center'});
+    }
   }
+  const resize = new ResizeObserver(frameArena);
+  for (const node of [opening,bar,strike,document.querySelector('.top')!,document.querySelector('.dock')!]) resize.observe(node);
+  offs.push(() => resize.disconnect());
   const playKey = (e:KeyboardEvent) => {
     if(!stage.sweep || !world.ok || e.repeat || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.veil')) return;
     if(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input,textarea,select'))) return;
@@ -333,15 +389,15 @@ export function bonk(ctx: Ctx): Screen {
   };
   window.addEventListener('keydown',playKey);
   offs.push(()=>window.removeEventListener('keydown',playKey));
-  window.addEventListener('resize', frameArena);
-  offs.push(() => window.removeEventListener('resize', frameArena), () => { world.frameInset(0, 0); world.frame0(0); });
-  let soon = 0;
+  window.addEventListener('resize', orient);
+  offs.push(() => window.removeEventListener('resize', orient), () => { world.frameInset(0, 0); world.frame0(0); });
+  let soon = 0, framing = 0;
   offs.push(empire.onChange(paint), wallet.onChange(paint), live.onBlock(paint), txq.onChange(() => paintStrikeSoon()));
   function paintStrikeSoon() { if (soon) return; soon = requestAnimationFrame(() => { soon = 0; keepFocus(el, paintStrike); frameArena(); }); }
   paint();
   void REALM_OF_AMBIT;
   return {
     el, title: 'Bonk',
-    leave: () => { bonkBubble.stop(); offs.forEach((f) => f()); claims.forEach(releaseClaim); for (const w of watched) empire.unwatch(w); },
+    leave: () => { cancelAnimationFrame(soon); cancelAnimationFrame(framing); bonkBubble.stop(); offs.forEach((f) => f()); claims.forEach(releaseClaim); for (const w of watched) empire.unwatch(w); },
   };
 }

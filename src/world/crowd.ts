@@ -18,7 +18,10 @@ function sample(i: number, n: number, min: number, box: boolean) {
     return i <= half ? k : n-k;
   }
   const segments = Math.max(min, Math.round(n/4)*2);
-  return segments >= n ? i : Math.round(Math.round(i*segments/n)*n/segments);
+  if (!i || i === n || segments >= n) return i;
+  // Keep interior rows off the poles. Each pole is already a single point.
+  const j = Math.max(1, Math.min(segments-1, Math.round(i*segments/n)));
+  return Math.round(j*n/segments);
 }
 
 /** Collapse neighbouring rows and columns of the mould. Keep colours,
@@ -26,21 +29,23 @@ function sample(i: number, n: number, min: number, box: boolean) {
  * Unrecognised pieces retain their original triangles. */
 function pack(source: T.BufferGeometry, patches: Patch[]) {
   const count = source.attributes.position.count;
-  const remap = new Uint32Array(count);
+  const Index = count > 65535 ? Uint32Array : Uint16Array;
+  const remap = new Index(count);
   for (let i = 0; i < count; i++) remap[i] = i;
   for (const { first, cols, rows, kind } of patches) {
     const w = cols+1;
-    for (let y = 0; y <= rows; y++) {
-      const v = sample(y, rows, 6, kind === 'box');
-      for (let x = 0; x <= cols; x++) {
-        const u = kind === 'turned' ? x : sample(x, cols, 8, kind === 'box');
-        remap[first+y*w+x] = first+v*w+u;
-      }
+    // All rows use the same columns. Sample the first row just once.
+    if (kind !== 'turned') {
+      for (let x = 0; x <= cols; x++) remap[first+x] = first + sample(x, cols, 8, kind === 'box');
+    }
+    for (let y = 1; y <= rows; y++) {
+      const offset = sample(y, rows, 6, kind === 'box')*w;
+      for (let x = 0; x <= cols; x++) remap[first+y*w+x] = remap[first+x]+offset;
     }
   }
   const old = source.index!.array;
-  const slots = new Uint32Array(count); // one-based, zero means unused
-  const indices = count > 65535 ? new Uint32Array(old.length) : new Uint16Array(old.length);
+  const slots = new Index(count); // one-based, zero means unused
+  const indices = new Index(old.length);
   let vertices = 0, length = 0;
   for (let i = 0; i < old.length; i += 3) {
     const a = remap[old[i]], b = remap[old[i+1]], c = remap[old[i+2]];
@@ -53,19 +58,25 @@ function pack(source: T.BufferGeometry, patches: Patch[]) {
   result.setIndex(new T.BufferAttribute(indices.slice(0, length), 1));
   for (const [key, attr] of Object.entries(source.attributes)) {
     const size = attr.itemSize;
-    const data = new Float32Array(vertices*size);
+    const data = new Float32Array(vertices*size), values = attr.array;
     for (let i = 0; i < count; i++) if (slots[i]) {
       const offset = (slots[i]-1)*size;
-      for (let k = 0; k < size; k++) data[offset+k] = attr.array[i*size+k];
+      for (let k = 0; k < size; k++) data[offset+k] = values[i*size+k];
     }
     result.setAttribute(key, new T.BufferAttribute(data, size));
   }
   return result;
 }
 
+// The tummy and feathers lie very close to the surface underneath.
+// Preserve their smooth edges even when the toy is far away.
+const keepDetail = new Set(['cast:plush:teddy-body', 'cast:enamel:duck-wing']);
+
 function small(source: T.BufferGeometry) {
   const layout = castLayout.get(source);
-  if (layout && source.index) return sharedGeometry('small:'+layout.recipe, () => pack(source, layout.patches));
+  if (layout && source.index && !keepDetail.has(layout.recipe)) {
+    return sharedGeometry('small:'+layout.recipe, () => pack(source, layout.patches));
+  }
   // Uncast eyes, noses, and the row of tiny hearts above each toy.
   if (source instanceof T.SphereGeometry && source.parameters.widthSegments > 12 &&
       source === geo.ball(source.parameters.widthSegments)) return geo.ball(12);

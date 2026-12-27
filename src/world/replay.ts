@@ -26,6 +26,14 @@ let r: THREE.WebGLRenderer | null = null, broken = false, lost = false;
 let wrap: HTMLElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera, mat: THREE.Mesh;
 const queue: Replay[] = [];
 let busy = false, raf = 0, gen = 0;
+let frame: DOMRect | undefined;
+function positionBubble() {
+  if (!frame || !wrap) return;
+  const size = Math.min(218, frame.width*.42, frame.height*.76);
+  wrap.style.width = wrap.style.height = Math.round(size)+'px';
+  wrap.style.left = Math.round(frame.right - size)+'px';
+  wrap.style.top = Math.round(frame.top + 4)+'px';
+}
 
 function setup(): boolean {
   if (r) return true;
@@ -37,6 +45,7 @@ function setup(): boolean {
     const shine = document.createElement('span'); shine.className = 'shine';
     wrap.append(canvas, shine);
     document.body.append(wrap);
+    positionBubble();
     r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -46,7 +55,7 @@ function setup(): boolean {
     const sun = new THREE.DirectionalLight(0xfff4dc, 2.2); sun.position.set(2, 6, 5); scene.add(sun);
     const fill = new THREE.DirectionalLight(0xbfe3ff, 0.6); fill.position.set(-4, 3, -3); scene.add(fill);
     camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
-    camera.position.set(0, 1.55, 5.4); camera.lookAt(0, 0.62, 0);
+    camera.position.set(0, 1.55, 5.4); camera.lookAt(0, 0.819, 0);
     // a little round rug, split in two: the striker's half and the other half
     scene.add(part(geo.cyl(2.75, 2.85, 0.16, 48), plastic(P.sun), 0, -0.1, 0));
     mat = part(geo.disc(2.66, 48), new THREE.MeshStandardMaterial({map: arena(384), roughness: .95})).rotateX(-Math.PI/2);
@@ -66,6 +75,7 @@ function setup(): boolean {
 }
 
 export const bonkBubble = {
+  frame(r:DOMRect) { frame = r; positionBubble(); },
   play(x: Replay) {
     if (lost || document.hidden || reducedMotion()) return;
     queue.push(x);
@@ -112,8 +122,10 @@ function next() {
   const bursts: { s: THREE.Sprite; t0: number; y: number }[] = [];
   const burst = (on: ToyCtl, text: string, fill: string, fg: string, t: number) => {
     const s = burstSprite(text, fill, fg);
-    const y = on.root.position.y + on.height * on.root.scale.y + 0.45;
-    s.position.set(on.root.position.x, y, 0.2); s.scale.setScalar(0.001); scene.add(s);
+    // The top corners of the camera are outside the circular crop.
+    // Let the impact drift inwards while it grows.
+    const y = Math.min(1.477, on.root.position.y + on.height * on.root.scale.y + .345);
+    s.position.set(THREE.MathUtils.clamp(on.root.position.x, -.54, .54), y, 0.2); s.scale.setScalar(0.001); scene.add(s);
     bursts.push({ s, t0: t, y });
   };
   cleanup = () => {
@@ -201,11 +213,11 @@ function next() {
       const k = (t - b.t0) / 1.2;
       const pop = k < 0.18 ? 1 + 0.25 * Math.sin((k / 0.18) * Math.PI) * (k / 0.18) : 1;
       b.s.scale.setScalar(Math.max(0.001, 1.05 * Math.min(1, k / 0.12) * pop));
-      b.s.position.y = b.y + Math.min(1, k) * 0.35;
+      b.s.position.y = b.y + Math.min(1, k) * 0.194;
       (b.s.material as THREE.SpriteMaterial).opacity = k > 0.8 ? Math.max(0, 1 - (k - 0.8) / 0.2) : 1;
     }
     // a gentle bob of the whole bubble's camera, so it feels alive
-    camera.position.x = Math.sin(t * 1.3) * 0.12; camera.lookAt(0, 0.62, 0);
+    camera.position.x = Math.sin(t * 1.3) * 0.12; camera.lookAt(0, 0.819, 0);
     r!.render(scene, camera);
     if (t >= end) {
       audio.chime('pop');

@@ -617,6 +617,10 @@ body[data-room="hi"]:has(.welcome-actions) > .hand .hand-img { rotate: 28deg; sc
   .toy-strip .toy-row { scroll-snap-type:y proximity; }
 }
 @media (max-width:360px) { .dock a { font-size: 10px; } }
+@media (max-width:307px) {
+  .dock { gap:2px; padding:5px 3px; }
+  .dock a { width:calc((100vw - 18px) / 6); }
+}
 
 /* Keep the rug's full height available to small hands on a sideways phone. */
 @media (orientation: landscape) and (max-height: 620px) {

@@ -1,0 +1,196 @@
+/* The two teams share a row above the controls on phones. On a big
+   screen each one gets a place on its own side of the rug. */
+.arena-room.match {
+  container: arena / size;
+  --btn: 57px;
+  --edge: 10px;
+  position:fixed;
+  inset:var(--above,120px) max(var(--edge),env(safe-area-inset-right))
+    var(--below,100px) max(var(--edge),env(safe-area-inset-left));
+  display:grid;
+  grid-template:"steps steps" auto "rug rug" minmax(0,1fr) "ours theirs" auto "move move" auto /
+    minmax(0,1fr) minmax(0,1fr);
+  align-items:center; gap:9px 8px;
+  max-width:990px; margin:auto;
+}
+.match .rug-window { grid-area:rug; align-self:stretch; }
+.match .war, .match .strike { position:static; inset:auto; transform:none; min-width:0; max-width:100%; margin:auto; }
+.match .war { grid-area:steps; padding:4px 6px; justify-content:safe center; overflow:auto; scrollbar-width:none; }
+.match .war .st { flex:none; }
+.match .teams { display:contents; }
+.match .ours { grid-area:ours; --bed:#e4faff; --cushion:#9fe8ff; --edge:#2aa7ee; }
+.match .theirs { grid-area:theirs; --bed:#ffe9ed; --cushion:#ffb5bf; --edge:#fc416f; }
+.match .squad {
+  pointer-events:auto; width:100%; max-height:100%; min-height:0; min-width:0;
+  background:var(--bed); box-shadow:0 4px var(--edge),inset 0 3px 0 #fff8;
+  border-radius:22px; overflow:hidden;
+}
+.match .squad h3 { display:none; }
+.match .squad .toy-row {
+  padding:5px 5px 9px; overflow:auto; flex-wrap:nowrap; align-items:center; justify-content:safe center;
+  overscroll-behavior:contain; scroll-snap-type:x proximity; gap:6px;
+}
+.match .squad .toy-row button {
+  width:var(--btn); height:var(--btn); border-radius:16px;
+  background:var(--cushion); box-shadow:0 3px var(--edge); scroll-snap-align:center;
+}
+.match .squad .toy-row button.on { background:var(--sun); box-shadow:0 3px var(--sun-d),inset 0 0 0 3px white; }
+.match .squad .toy-row button:active { transform:translateY(3px); box-shadow:none; }
+.match .squad .toy-row button .toy-portrait { width:calc(var(--btn) - 6px); height:calc(var(--btn) - 6px); }
+.match .squad .mini { background:white; border-radius:50%; }
+.match .squad .mini .ic { width:calc(var(--btn) * .384); height:calc(var(--btn) * .384); }
+.match .strike {
+  grid-area:move; border-radius:26px; padding:8px 12px 12px; max-height:100%; overflow:auto;
+  box-shadow:0 5px var(--cream-d),0 12px 21px #20538f25;
+}
+.match .strike .row { min-width:0; }
+.match .strike .odds {
+  min-width:0; align-items:center; overflow-x:auto; scrollbar-width:none;
+  overscroll-behavior:contain; flex-wrap:nowrap; justify-content:safe center;
+}
+.match .strike .odds:empty { display:none; }
+.match .odds .odd { white-space:nowrap; flex:none; }
+.match .strike .odd[class*="face-"] { order:-1; }
+.match .strike .note { margin:0; }
+.match .strike .big-word { font-size:28px; }
+.match .strike .row > .ic { width:40px; height:40px; }
+.match .strike .pill { min-height:55px; font-size:24px; padding:6px 18px; }
+.match .strike .pill .ic { width:34px; height:34px; }
+.match .strike .pill .cost .ic { width:22px; height:22px; }
+.match .strike .pill .cost { font-size:17px; }
+.match .strike .moves .sun:has(.ic:only-child) { padding-inline:16px; }
+
+@media (max-width:760px), (max-height:700px) {
+  .arena-room.match { --btn:49px; gap:9px 6px; }
+  .match .war { padding:3px; gap:4px; }
+  .match .war .st { padding:2px 6px 2px 3px; gap:2px; font-size:15px; }
+  .match .war .st .ic { width:24px; height:24px; }
+  .match .strike { border-radius:20px; padding:5px 8px 10px; gap:4px 8px; }
+  .match .strike .odds { gap:4px; }
+  .match .odds .odd { font-size:15px; padding:2px 6px; gap:3px; min-height:31px; }
+  .match .strike .odd .ic { width:22px; height:22px; }
+  .match .odds .dots { gap:2px; }
+  .match .odds .dots i { width:10px; height:10px; }
+  .match .strike .row { gap:7px; }
+  .match .strike .pill { min-height:48px; font-size:22px; padding:4px 14px; gap:6px; }
+  .match .strike .pill .ic { width:28px; height:28px; }
+  .match .strike .pill .cost { padding:2px 5px; font-size:15px; }
+  .match .strike .row > .ic { width:32px; height:32px; }
+  .match .strike .state, .match .strike .note { font-size:15px; padding:2px 6px; gap:4px; margin:3px 0; }
+}
+@media (min-width:961px) and (min-height:641px) and (orientation:landscape) {
+  .arena-room.match {
+    --rail: clamp(142px,15vw,232px);
+    --btn: clamp(51px,4.5vw,66px);
+    max-width:none;
+    grid-template:
+      "ours steps theirs" auto
+      "ours rug theirs" minmax(0,1fr)
+      "ours move theirs" auto /
+      var(--rail) minmax(0,1fr) var(--rail);
+  }
+  .match .squad { display:flex; flex-direction:column; border-radius:28px; }
+  .match .squad .toy-row {
+    flex-wrap:wrap; gap:9px; padding:10px 5px 15px;
+    scroll-snap-type:y proximity;
+  }
+}
+@media (min-width:520px) and (max-height:640px) and (orientation:landscape) {
+  .arena-room.match {
+    --btn:48px;
+    grid-template:
+      "rug . ." minmax(0,1fr)
+      "rug steps steps" auto
+      "rug ours theirs" auto
+      "rug move move" auto
+      "rug . ." minmax(0,1fr) /
+      minmax(0,1fr) clamp(120px,17vw,175px) clamp(120px,17vw,175px);
+    align-content:center; gap:0 6px;
+  }
+  .match .rug-window { grid-row:1 / -1; }
+  .match .squad { align-self:center; margin:8px 0 10px; }
+  .match .squad .toy-row { gap:4px; }
+  .match .strike { width:100%; }
+  .match .war .st { font-size:14px; padding-inline:2px; }
+  .match .war .st .ic { width:20px; height:20px; }
+  .match .war { gap:2px; max-width:100%; }
+  .match .odds .pair { display:none; }
+  .match .strike .pill, .match .strike .row.nowrap .pill { padding-inline:8px; font-size:19px; gap:4px; }
+  .match .strike .pill .ic { width:27px; height:27px; }
+  .match .strike .pill .cost { font-size:14px; }
+  .match .strike .moves .sun { padding-inline:10px; }
+  .match .strike .pill .cost .ic { width:17px; height:17px; }
+}
+@media (max-width:360px), (orientation:landscape) and (max-height:379px) {
+  .arena-room.match { --btn:44px; column-gap:6px; }
+  .match .squad { border-radius:18px; }
+  .match .squad .toy-row { padding:2px 4px 6px; gap:4px; }
+  .match .war { padding:2px; }
+  .match .war .st { font-size:14px; }
+  .match .war .st .ic { width:18px; height:18px; }
+  .match .strike { padding:3px 5px 7px; gap:2px 5px; }
+  .match .strike .pill { min-height:44px; padding:3px 9px; }
+  .match .strike .odd { min-height:25px; font-size:14px; padding:2px 4px; }
+  .match .strike .odd .ic { width:19px; height:19px; }
+  .match .strike .row > .ic { width:25px; height:25px; }
+}
+
+.arena-room.solo .squad { grid-column:ours-start / theirs-end; }
+@media (min-width:961px) and (min-height:641px) and (orientation:landscape) {
+  .arena-room.solo .ours { grid-column:ours; }
+  .arena-room.solo .theirs { grid-column:theirs; }
+}
+@media (min-width:520px) and (max-height:374px) and (orientation:landscape) {
+  .match .war { position:absolute; grid-area:1/1/-1/2; inset:0 0 auto; margin:0 auto; width:fit-content; }
+  .match .squad { margin-block:0 9px; }
+  .match .rug-window { margin-top:31px; }
+  .arena-room.solo .rug-window { margin-top:0; }
+}
+
+/* The current pair in close-up, with one heart for each hit they can take. */
+@media (min-width:961px) and (min-height:641px) and (orientation:landscape),
+       (orientation:portrait) and (min-height:750px) and (max-aspect-ratio:4/5) {
+  .match .squad h3 {
+    display:flex; align-items:center; justify-content:safe center; gap:3px;
+    flex:none; padding:5px; margin:0; min-height:69px;
+    background:var(--edge); color:white; text-shadow:0 2px #17336955; border-radius:18px;
+  }
+  .match .leader .toy-portrait {
+    flex:none; width:clamp(46px,5vw,64px); height:clamp(46px,5vw,64px);
+    border-radius:50%; background:white; box-shadow:0 3px #0002;
+  }
+  .match .team-label { min-width:0; display:grid; gap:4px; justify-items:center; }
+  .match .team-label > span:first-child {
+    max-width:100%; font-size:clamp(15px,2.8vw,18px);
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .match .leader .hearts {
+    background:#fff; border-radius:15px; gap:0; padding:3px;
+    justify-content:center; flex-wrap:wrap; max-width:100%;
+  }
+  .match .leader .hearts .ic { width:14px; height:14px; }
+  .match .odds .pair { display:none; }
+}
+@media (min-width:961px) and (min-height:750px) and (orientation:landscape) {
+  .match .squad h3 { flex-direction:column; gap:4px; padding:7px; }
+  .match .leader .toy-portrait { width:74px; height:74px; }
+  .match .team-label { width:100%; }
+}
+@media (min-width:520px) and (min-height:375px) and (orientation:landscape) and (max-height:425px) {
+  .match .squad { margin-block:6px 9px; }
+}
+.match .odds .charge { order:-1; background:#d0f3ff; }
+
+@container arena (min-width:410px) and (max-height:148px) {
+  /* A phone folded down to 280px. Share the top line with the odds, so
+     the action buttons still have a full-height row to themselves. */
+  .match .war { inset:0 auto auto 0; max-width:143px; }
+  .match .war .st { font-size:0; gap:0; padding:2px 3px; }
+  .match .war .st:last-child:not(.now) { font-size:13px; }
+  .match .strike { overflow:visible; max-height:none; }
+  .match .strike .odds {
+    position:absolute; inset:0 252px auto 150px; width:auto;
+    border-radius:14px; background:var(--cream); justify-content:safe start;
+  }
+  .match .squad { margin-bottom:6px; }
+}
