@@ -500,6 +500,10 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
     }
   });
   const shade = blob(2.1); shade.position.y = .05; stand.add(shade);
+  // Keep the middle tappable even through the wand, between the sails
+  // or under a flying toy. The outer silhouette still uses the real mesh.
+  const core = new THREE.Mesh(geo.cyl(1.22,1.72,4.15,16),catchTap);
+  core.position.y=2.1; stand.add(core);
   stand.visible = false;
   const toys = new Map<number, { ctl: ToyCtl; home: THREE.Vector3; fit: number; badge: THREE.Group; casters: THREE.Object3D[] }>();
   const wide = new THREE.Vector3(0,4.8,14), close = new THREE.Vector3(0,7.6,11);
