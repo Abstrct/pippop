@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { audio } from '../core/audio';
 import { rocking } from '../core/rock';
-import { cord } from '../world/craft';
+import { cord, sheet } from '../world/craft';
+import { soapFilm } from '../world/film';
 import { P, blob, ease, felt, geo, glass, heartGeo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { makeToy, type ToyCtl } from '../world/toys';
 import { plume } from './plume';
@@ -978,11 +979,137 @@ function follow(a: Theatre): Activity {
   };
 }
 
+// Show a bit of fabric in the paw during the first breath. Catching the
+// sneeze brings both paws up with it. Bow the hem around the muzzle.
+function hankie(a: Theatre, grip: THREE.Mesh) {
+  const { left, right } = a.rig;
+  const cloth = detail(a.bear.body, 'achoo-cloth', g => {
+    function fold(u: number, v: number): [number,number,number] {
+      const w = 2*u-1;
+      return [w*(.233-.068*v), .225*v-.129+.03*(1-v)*cos(4*PI*w)+.061*v*(1-w*w),
+        .056-.065*w*w+.028*(1-v)*cos(4*PI*w)];
+    }
+    g.add(sheet(0x199efa,32,6,fold),sheet(P.cream,32,1,(x,y)=>{
+      const p = fold(x,.04*y+.07);
+      p[2] += .003;
+      return p;
+    }),
+      badge('heart', pink, 0,.023,.079,.124));
+    for (const x of [.15,.23,.77,.85]) for (const y of [.29,.57,.81]) {
+      g.add(dot(P.white, ...fold(x,y), .011, .011, .007));
+    }
+  }, 'silk');
+  cloth.add(grip);
+  cloth.name = 'hankie'; cloth.userData.pick = 'hankie'; cloth.visible = false;
+  function raise(paw: THREE.Group, s: number, lift: number) {
+    paw.position.set(s*(.305-.04*lift), .536+.138*lift, .085+.39*lift);
+    paw.rotation.z += (s*3.48 - paw.rotation.z)*lift;
+  }
+  return (lift: number, show: number) => {
+    cloth.visible = max(lift,show) > .06;
+    cloth.scale.setScalar(lift + 1.074*show*(1-lift));
+    cloth.position.set((.469+.129*sin(right.rotation.z))*(1-lift),
+      (.468-.18*cos(right.rotation.z))*(1-lift)+.862*lift, .222+.271*lift);
+    cloth.rotation.z = -.29*(1-lift);
+    raise(left,-1,lift); raise(right,1,lift);
+  };
+}
+
+// The hat changes edge-on during the somersault. The tilt and landing both
+// belong to the crown joint, so the brim follows even a very wiggly Bear.
+function sneezeHats(a: Theatre) {
+  const joint = a.rig.crown;
+  const hats = [
+    joint.children[0],
+    detail(joint,'party-cone', g => {
+      for (let i=0; i<5; i++) {
+        g.add(part(geo.cyl(.156-i*.031,.187-i*.031,.064,24), plastic(i%2 ? P.cream : pink), 0,-.012+i*.063));
+      }
+      g.add(dot(P.sun,0,.271,0,.058),part(geo.ring(.183,.022,24),plastic(yellow),0,-.04).rotateX(PI/2));
+    }),
+    detail(joint,'froggy-cap', g => {
+      g.add(dot(0x21cf74,0,.01,0,.257,.152,.221),
+        dot(0x119960,0,-.023,.144,.259,.026,.144));
+      for (const s of [-1,1]) {
+        g.add(dot(0x2eda7e,s*.107,.118,.05,.079), dot(P.white,s*.107,.125,.086,.068),
+          dot(P.ink,s*.098,.126,.145,.034), dot(P.white,s*.098-.01,.136,.177,.011),
+          dot(P.pink,s*.13,.042,.179,.031,.016,.008));
+      }
+      g.add(part(geo.smile(),plastic(P.ink),0,.056,.214,.046).rotateZ(PI));
+    }),
+  ];
+  hats[0].name = 'coronet'; hats[1].name = 'party'; hats[2].name = 'froggy';
+  return (round: number, age: number, big: boolean) => {
+    const u = reducedMotion() ? 1 : clamp(age/.94);
+    const flip = u*u*(3-2*u);
+    const which = (round + (flip < .25 ? -1 : 0)) % hats.length;
+    for (let i=0; i<hats.length; i++) hats[i].visible = which===i;
+    const jump = pulse(u);
+    joint.position.y = (which===2 ? .337 : .364) + jump*(big ? .294 : .185);
+    joint.position.x = -.015 + jump*(round%2 ? -.19 : .19);
+    joint.rotation.x = flip===1 ? 0 : -2*PI*flip;
+    joint.rotation.z += jump*.51 + (which===1 ? -.24 : 0);
+  };
+}
+
+// Each bubble stays within a thumb's reach after the puff. Keep them
+// off the face and out of the butterfly's flight path.
+function sneezeBubbles(a: Theatre, grips: THREE.Object3D[]) {
+  const film = soapFilm();
+  const smiles: THREE.Mesh[] = [];
+  const bubbles = Array.from({length:6},(_,i)=>{
+    const shell = new THREE.Mesh(geo.ball(22),film);
+    shell.userData.pick = shell.name = 'puff'+i;
+    shell.visible = false; shell.renderOrder = 3;
+    if (i<2) smiles.push(detail(shell,'puff-grin',g=>smile(g,0,.094,.52,1.13)));
+    a.root.add(shell); grips.push(shell); return shell;
+  });
+  const origin = v();
+  return {
+    blow(p: THREE.Vector3, n: number) {
+      origin.copy(p);
+      bubbles.forEach((m,i)=>{ m.visible=i<n; });
+      for (const face of smiles) face.visible = n===6;
+    },
+    pop(p: Touch, key?: string) {
+      const hit = key && bubbles.find(m=>m.visible && m.scale.x>.14 && m.name===key);
+      const bubble = hit || bubbles.find(m=>m.visible && m.scale.x>.26 &&
+        Math.hypot(m.position.x-p.x*.9,m.position.y-p.y-.19)<m.scale.x+.15);
+      if (!bubble) return false;
+      bubble.visible = false;
+      const {x,y,z}=bubble.position;
+      a.burst(x,y,z); audio.chime('pop');
+      return true;
+    },
+    tick(age: number, still: boolean) {
+      if (age>5) return;
+      film.uniforms.clock.value = still ? 0 : age;
+      bubbles.forEach((m,i)=>{
+        if (!m.visible) return;
+        const step = age - .036*i;
+        if (step>4.6) { m.visible=false; return; }
+        const k = still ? 1 : ease.out(clamp(step/.86));
+        const travel = still ? .46 : clamp(step/4.5);
+        const x = i<2 ? 2.42 : i<4 ? 2.69 : 1.36;
+        const y = i<2 ? .67 : i<4 ? 2 : .27;
+        const r = i<2 ? .596 : i<4 ? .438 : .354;
+        m.position.set(origin.x*(1-k) + k*(i%2 ? 1 : -1)*(x+(still?0:.125*sin(3*step+i))),
+          origin.y*(1-k) + k*(y+.72*travel), 1.58);
+        m.scale.setScalar(max(.001,r*k*(still ? 1 : clamp((4.6-step)/.27))));
+      });
+    },
+  };
+}
+
 function sneeze(a: Theatre): Activity {
-  const bug = group(a.root, 'flutter', -2.8, 3.76, .61);
-  bug.add(dot(P.ink,0,-.092,.085,.131,.345,.106),dot(0xffb03e,0,.171,.161,.205,.198,.165));
-  smile(bug,0,.206,.318,.232);
-  for(const y of [-.099,-.224])bug.add(dot(P.sun,0,y,.191,.112,.03,.027));
+  const bug = group(a.root, 'flutter', -2.56, 3.92, .81);
+  detail(bug,'flutter-body',g=>{
+    g.add(dot(P.ink,0,-.092,.085,.131,.345,.106),dot(0xffb03e,0,.171,.161,.205,.198,.165));
+    smile(g,0,.206,.318,.232);
+    for (const y of [-.099,-.224]) g.add(dot(P.sun,0,y,.191,.112,.03,.027));
+    for (const s of [-1,1]) g.add(part(geo.capsule(.02, .22), plastic(P.ink), .093*s,.425,.063).rotateZ(-s*.54),
+      dot(P.sun,.166*s,.543,.06,.056));
+  });
   const wings = [-1, 1].map(s => {
     const wing = group(bug, '');
     detail(wing, 'flutter:'+s, g=>{
@@ -995,78 +1122,196 @@ function sneeze(a: Theatre): Activity {
         dot(P.cream,s*.594,.113,.121,.048),
         dot(P.cream,s*.473,-.007,.121,.037));
     });
-    bug.add(part(geo.capsule(.02, .22), plastic(P.ink), .093 * s, .425, .063).rotateZ(-s * .54),
-      dot(P.sun, .166 * s, .543, .06, .056));
     return wing;
   });
-  const nose = v(), launch = v(), perch = v(-2.82, 3.74, .6);
-  let started = -6, owner: number | null = null, count = 0, flying = false, auto = 2.7;
-  function land() {
-    if (a.time - started < 3.6) return;
-    started = a.time; count = 0; flying = false; launch.copy(bug.position);
-    audio.chime('tap');
+  const { head, nose, eyes, tie } = a.rig;
+  const dark = nose.material, pinkNose = plastic(0xfb3761, {rough:.23});
+  const size = nose.scale.clone();
+  bug.name = 'flutter'; nose.name = 'itch';
+  a.bear.root.scale.setScalar(3.33);
+  // Only the two moving grips and the bubbles need a hit test. The whole
+  // stage answers a missed pat, without tracing Bear's fur or the drum.
+  const feeling = new THREE.MeshBasicMaterial({visible:false});
+  const wingsHit = new THREE.Mesh(geo.ball(8),feeling);
+  const clothHit = new THREE.Mesh(geo.ball(8),feeling);
+  wingsHit.scale.set(.94,.79,.3);
+  clothHit.scale.set(.302,.236,.159);
+  bug.add(wingsHit);
+  const grips:THREE.Object3D[] = [wingsHit, clothHit];
+  const cloth = hankie(a,clothHit), grin = giggle(a);
+  let hats: ReturnType<typeof sneezeHats> | undefined;
+  let bubbles: ReturnType<typeof sneezeBubbles> | undefined;
+
+  // The fingertip drives the tickle, the wings settle on the actual nose.
+  // Keep detection separate from the moving perch so a big breath can't
+  // push a perfectly still finger away.
+  const target = v(), start = bug.position.clone(), nostril = v(0,3.15,1.57);
+  const perch = bug.position.clone(), landing = v();
+  let mode: 'home' | 'held' | 'land' | 'fly' = 'home';
+  let owner: number | null = null, cover: number | null = null;
+  let moved = 0, breath = 0, near = false, teases = 0, snubbed = -8;
+  let round = 0, blew = -10, big = false, lift = 0, tickle = 0, show = 0;
+  const swiping = new Set<number>();
+
+  function fly(to: typeof mode) {
+    start.copy(bug.position); moved = a.time; mode = to;
+  }
+  function follow(p: Touch) {
+    target.set(clamp(p.x*.91,-2.66,2.66),clamp(p.y+.21,.57,5.16),1.94);
+  }
+  function distanceToNose() {
+    return Math.hypot(target.x-nostril.x, target.y-clamp(nostril.y,3.07,3.49));
+  }
+  function retreat() {
+    // Back off to save a breath. On the third try it simply won't stay in.
+    near = false; snubbed = a.time; teases++; breath = 0;
+    if (teases===3) sneezeNow();
+    else audio.material('rubber',.54+.14*teases);
+  }
+  function sneezeNow() {
+    blew = a.time; round++;
+    big = teases>=3 || cover!==null;
+    a.ctx.sound('sneeze');
+    if (!reducedMotion()) a.burst(nostril.x,nostril.y,.87);
+    bubbles?.blow(nostril,big ? 6 : round%2 ? 2 : 4);
+    owner = cover = null;
+    near = false; breath = teases = 0; snubbed = -8;
+    perch.x *= -1; fly('fly');
   }
   return {
-    down(p) { if (owner == null && a.time - started >= 3.6) owner = p.id; },
+    targets: () => grips,
+    down(p) {
+      if (p.key!=='flutter' && p.key!=='hankie' && bubbles?.pop(p,p.key)) { swiping.add(p.id); return; }
+      if (cover!==null) return;
+      // A second hand can catch the sneeze, or one hand can tap to
+      // send the butterfly, then hold the cloth over the nose.
+      if (owner!==null || mode==='land' && (p.key==='hankie' ||
+          p.key!=='flutter' && Math.hypot(p.x-nostril.x,p.y-nostril.y)<1.25)) {
+        cover = p.id;
+        audio.material('plush',.79);
+        return;
+      }
+      owner = p.id;
+      fly('held');
+      if (p.key==='flutter') target.copy(bug.position);
+      else follow(p);
+      audio.chime('tap');
+    },
     move(p) {
-      if (owner !== p.id) return;
-      bug.position.set(clamp(p.x, -3.39, 3.39), clamp(p.y + .34, .8, 4.86), 1.71);
+      if (p.id===owner) {
+        follow(p);
+        // A quick flick and release can both arrive before the next frame.
+        if (near && cover===null && distanceToNose()>=1.52) retreat();
+      } else if (swiping.has(p.id)) bubbles?.pop(p);
     },
-    up(p, cancelled) {
-      if (owner !== p.id) return;
+    up(p,cancelled) {
+      swiping.delete(p.id);
+      if (p.id!==owner && p.id!==cover) return;
+      if (cancelled) {
+        owner = cover = null; near = false; breath = teases = 0;
+        fly('home'); return;
+      }
+      if (p.id===cover) {
+        if (near) sneezeNow();
+        else cover = null;
+        return;
+      }
       owner = null;
-      if (cancelled) auto = a.time + 2.7;
-      else land();
+      if (snubbed>=moved && !near) { cover = null; fly('home'); }
+      else fly('land');
     },
-    tick(t) {
+    tick(t,dt) {
       const still = reducedMotion();
-      if (owner == null && t > auto && !still) land();
-      const age = t - started;
-      const inhale = age > .49 && age < 2.59;
-      wings.forEach((w, i) => { w.rotation.y = (i ? 1 : -1) * (.34 + (still ? 0 : .54 * sin(t * (inhale ? 6 : 19)))); });
-      a.rig.nose.position.x = 0;
-      if (owner != null) { a.aim(bug.position); return; }
-      if (inhale) {
-        const n = (age - .49) / .7;
-        const breath = pulse(n % 1) * (.62 + .18 * n);
-        if (Math.floor(n) >= count) { count++; audio.chime('boop'); }
-        a.bear.body.scale.y *= 1 + .105 * breath;
-        a.rig.head.rotation.x -= .32 * breath;
-        a.paws(.57 + .76 * breath); a.eyes(1 - .81 * breath); a.mouth(breath);
+      const elapsed = t-moved;
+      if (mode==='home' && elapsed>4) teases=0;
+      const waiting = cover!==null;
+      const distance = distanceToNose();
+      const dock = mode==='land' ? still ? 1 : ease.out(clamp(elapsed/.43)) : 0;
+      const close = waiting || (mode==='held' ? distance < (near ? 1.52 : 1.04) : mode==='land' && (dock>.84 || near));
+      if (near && !close) retreat();
+      near = close;
+      if (near) {
+        const prev = breath;
+        breath = min(1,breath+dt*(still ? 1.5 : .74+.11*teases));
+        if (!prev || prev<.34 && breath>=.34 || prev<.68 && breath>=.68) audio.chime('boop');
+        // Prepare the next trick during the breath, out of the opening frame.
+        hats ??= sneezeHats(a);
+        bubbles ??= sneezeBubbles(a,grips);
+        if (breath===1 && cover===null) sneezeNow();
       }
-      if (age >= 2.59 && age < 4.45) {
-        if (!flying) {
-          flying = true; auto = t + 6.5;
-          a.ctx.sound('sneeze'); a.burst(0, 3.81, .42);
-          launch.copy(bug.position); perch.x *= -1;
-        }
-        const k = clamp((age - 2.59) / 1.55);
-        const sneeze = pulse(k * 4);
-        a.paws(.58 + 1.43 * sneeze); a.eyes(1 - sneeze); a.mouth(sneeze * 1.22);
-        a.rig.head.rotation.x += .53 * sneeze;
-        a.bear.body.scale.y *= 1 - .17 * sneeze;
-        bug.position.lerpVectors(launch, perch, ease.out(k));
-        if (!still) bug.position.y += sin(PI * k) * 1.69;
-        bug.rotation.z = still ? 0 : 2 * PI * ease.out(k);
-      } else if (age < 2.59) {
-        a.rig.nose.getWorldPosition(nose); a.root.worldToLocal(nose);
-        nose.y += .215; nose.z += .18;
-        bug.position.lerpVectors(launch, nose, ease.inOut(clamp(age / .49)));
+      const age = t-blew;
+      const puff = still ? +(age<.33) : pulse(age/.43);
+      const laugh = still ? +(age>.33 && age<.82) : pulse((age-.34)/.87);
+      const shy = near ? 0 : still ? +(t-snubbed<.31) : pulse((t-snubbed)/.59);
+      const inhale = still ? .65*+near : breath*(.36+.64*breath) + .47*pulse((breath*3)%1);
+      const invite = mode==='home' && !still && !a.ctx.guiding?.() ? pulse((elapsed-.39)/1.56)**2 : 0;
+      const approach = near ? 1 : mode==='held' ? clamp((2.51-distance)/1.69) : max(dock,.55*invite);
+      tickle += (approach-tickle)*smooth(19,dt);
+      lift += (+waiting-lift)*smooth(waiting ? 17 : 36,dt);
+      show += (+(near || mode==='land' || mode==='held' && distance<2)-show)*smooth(18,dt);
+      const shimmy = still ? 0 : sin(t*38)*(inhale+.34*tickle);
+      const flinch = .68*shy + (big ? 1.2 : 1)*puff;
+      a.aim(bug.position);
+      if (!still) {
+        a.bear.body.scale.y *= 1+.075*inhale-.146*flinch+.031*laugh;
+        head.rotation.x += .36*flinch-.19*inhale;
+        head.rotation.z += .037*shimmy + (teases%2 ? -.22 : .22)*shy;
+        tie.rotation.z += .29*shimmy+.39*flinch;
+      }
+      head.rotation.x *= 1-.69*lift;
+      head.rotation.y *= 1-.86*lift;
+      if (tickle>.02 || flinch || laugh) {
+        a.eyes(1+.27*tickle-.84*inhale-.95*flinch);
+        a.paws(.6+.86*inhale+1.57*flinch+.25*laugh);
+      }
+      cloth(lift,show);
+      grin(near ? 0 : max(shy,laugh));
+      if (!near && max(shy,laugh)>.1) a.lips.visible=false;
+      else a.mouth(max(.16*tickle,1.14*inhale,puff*1.29));
+      for (let i=0;i<eyes.length;i++) {
+        eyes[i].position.x += (i ? -1 : 1)*.045*tickle;
+        eyes[i].position.z += .014*tickle;
+      }
+      nose.material = near || teases ? pinkNose : dark;
+      nose.position.x = .014*shimmy;
+      nose.scale.copy(size).multiplyScalar(1+.25*tickle+.13*teases+.23*inhale);
+      hats?.(round,age,big);
+      bubbles?.tick(age,still);
+
+      a.root.worldToLocal(nose.getWorldPosition(nostril));
+      const docked = mode==='land' || near;
+      const flap = still ? 0 : sin(t*(docked ? 10 : 21));
+      wings[0].rotation.y = -(.31+.52*flap);
+      wings[1].rotation.y = -wings[0].rotation.y;
+      const pos = bug.position;
+      bug.rotation.z = still ? 0 : .118*sin(t*3);
+      if (docked) {
+        landing.set(nostril.x+1.19*lift,nostril.y+.166+.7*lift,nostril.z+.241);
+        if (mode==='land') pos.lerpVectors(start,landing,dock);
+        else pos.lerp(landing,smooth(31,dt));
+      } else if (mode==='held') {
+        pos.lerp(target,smooth(29,dt));
       } else {
-        bug.position.copy(perch);
-        if (!still) { bug.position.x += .52 * sin(t * 2.4); bug.position.y += .5 * sin(t * 3); }
-        a.aim(bug.position);
+        const travel = mode==='fly' ? 1.13 : .49;
+        // The last sniff can start a new flight on this same frame.
+        const k = still ? 1 : clamp((t-moved)/travel);
+        pos.lerpVectors(start,perch,ease.out(k));
+        if (!still) {
+          pos.x += k*.145*sin(t*2.8); pos.y += k*.23*sin(t*3);
+          pos.x += 1.13*invite;
+          pos.y -= .61*invite;
+          if (mode==='fly') {
+            pos.y += (big ? 1.36 : 1.06)*pulse(k);
+            bug.rotation.z += 2*PI*ease.out(k);
+          }
+        }
       }
-      const approaching=clamp(age/.49)*(1-clamp((age-2.59)/.254));
-      bug.scale.setScalar(1.15 - .69 * approaching);
-      // Converge on the visitor and twitch the nose just before the sneeze.
-      if (approaching>0) {
-        a.rig.eyes[0].position.x += .038*approaching;
-        a.rig.eyes[1].position.x -= .038*approaching;
-        if (inhale && !still) a.rig.nose.position.x = .011*sin(age*37);
-      }
+      bug.scale.setScalar(1.11 - .695*tickle+.19*lift);
     },
-    hint: () => [a.pointOn(bug), a.pointOn(a.rig.nose)],
+    hint() {
+      const from = a.pointOn(bug), tip = a.pointOn(nose);
+      return round && !reducedMotion() ? [from,tip,v(-perch.x*.86,2.93),tip] : [from,tip];
+    },
   };
 }
 

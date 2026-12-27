@@ -745,9 +745,133 @@ function badge(i:number,c:number,size:number) {
   return part(glyph,plastic(c),0,i===2?-.07*size:0,0,size);
 }
 
+// A geared crank on the front of the case, between two little music-box
+// figures. The whole face takes a hand, including the gap behind the arm.
+function winder(s:Scene,hits:ReturnType<typeof controls>) {
+  const wheel=at(s.root,0,1.049,3.347);
+  wheel.rotation.x=-.175;
+  detail(wheel,'music-case',p=>{
+    disc(p,0x092f7a,0,0,-1.187,.682,2.28).rotation.x=PI/2;
+    p.add(turned(0x116ae7,[[0,-.41],[.86,-.41],[.97,-.34],[1.019,-.267],[1.019,-.075],
+      [.967,0],[0,0]],48).rotateX(PI/2));
+    ring(p,0x62e6ff,0,0,-.048,.964,.054);
+    ring(p,P.sun,0,0,0,.897,.077);
+    disc(p,0x103992,0,0,.006,.824,.046).rotation.x=PI/2;
+    // Broad curved arrows leave an obvious trail to follow around the axle.
+    for(const d of [-1,1]){
+      const arc=at(p,0,0,.053);
+      arc.rotation.z=d*PI/2-.593;
+      arc.add(part(new T.TorusGeometry(.647,.047,8,20,1.276),plastic(P.cream)));
+      arc.add(cutout(P.cream,[[.542,.045],[.654,-.142],[.757,.045]],.041));
+      orb(arc,0x4ce3ff,.047,.645,0,.059);
+      orb(arc,0x4ce3ff,-.114,.637,0,.044);
+    }
+  });
+  shade(s.root,1.235,0,.015,3.083);
+  const arm=at(wheel,0,0,.156);
+  arm.name='winder';
+  detail(arm,'music-arm',p=>{
+    box(p,0xffb412,.417,0,-.036,1.067,.391,.227,.107);
+    box(p,0xffe883,.457,0,.066,.668,.178,.066,.032);
+    disc(p,0xffbb11,0,0,-.031,.241,.23).rotation.x=PI/2;
+    ring(p,0xffeb90,0,0,.087,.202,.044);
+    orb(p,0x00cedd,0,0,.116,.164,.164,.088);
+    disc(p,0xf26610,.837,0,.074,.246,.322).rotation.x=PI/2;
+  },'brass');
+  const handle=at(arm,.837,0,.39);
+  handle.name='grip';
+  detail(handle,'music-grip',p=>{
+    p.add(turned(0xfe1646,[[0,-.246],[.344,-.246],[.399,-.169],[.421,-.048],[.41,.089],
+      [.362,.18],[.296,.23],[.164,.279],[0,.286]],36).rotateX(PI/2));
+    ring(p,0xffb51d,0,0,-.146,.387,.041);
+    star(p,0,0,.282,.389,P.white);
+  });
+  hits.add(wheel,'wind',0,0,.15,1.039,1.039,.314);
+  hits.add(handle,'wind',0,0,0,.537,.537,.449);
+
+  // Touch supplies the camera ray at z=0. Intersect the tilted plane
+  // through the knob so it stays under the fingertip all the way around.
+  const ray=new T.Ray(), point=v(0,0), depth=arm.position.z+handle.position.z;
+  const plane=new T.Plane().setFromNormalAndCoplanarPoint(v(0,0,1).applyQuaternion(wheel.quaternion),mark(wheel,0,0,depth));
+  return {
+    bearing(p:Touch) {
+      ray.origin.copy(world.camera.position);
+      ray.direction.set(p.x,p.y,0).sub(ray.origin).normalize();
+      if(!ray.intersectPlane(plane,point))return NaN;
+      const {x,y}=wheel.worldToLocal(point);
+      return Math.hypot(x,y)<.18?NaN:Math.atan2(y,x);
+    },
+    hint:()=>Array.from({length:9},(_,i)=>{
+      const a=arm.rotation.z-i*PI/4;
+      return mark(wheel,handle.position.x*cos(a),handle.position.x*sin(a),depth);
+    }),
+    tick(angle:number,held:boolean) {
+      arm.rotation.z=.48-angle*2;
+      handle.rotation.z=-arm.rotation.z;
+      handle.scale.setScalar(held?1.091:1);
+    },
+  };
+}
+
+function dancers(s:Scene,hits:ReturnType<typeof controls>) {
+  return [1,11].map((type,i)=>{
+    const side=i?1:-1;
+    const stand=at(s.root,side*2.097,0,2.987);
+    detail(stand,'music-foot',p=>{
+      disc(p,0x0c3983,0,.078,0,.746,.147);
+      disc(p,0xff9a1d,0,.14,0,.743,.082);
+      disc(p,0x0a8fef,0,.199,0,.711,.093);
+      ring(p,0xffdd58,0,.229,0,.674,.066).rotation.x=PI/2;
+    });
+    const lamp=disc(stand,P.cream,0,.226,0,.639,.051);
+    lamp.castShadow=false;
+    shade(stand,.863,0,.019,0);
+    shade(stand,.613,0,.256,0);
+    const toy=s.toy(type,i?1.431:1.133,0,.249,0,stand);
+    hits.add(stand,'toy'+i,0,.957,0,.777,1.039,.718);
+    toy.root.name=i?'music-duck':'music-bear';
+    let life=0, tilt=0, aim=0, leader=-1;
+    let pull=0,yaw=0,lift=0,twist=0;
+    return {
+      hint:()=>[mark(toy.root,0,.866)],
+      drag(p?:Touch) {
+        pull=p?clamp(.133+p.dy*.48,0,.649):0;
+        yaw=p?clamp(p.dx,-1.88,1.88):0;
+      },
+      jump(key:number,color:number) {
+        // On a chord Bear follows the low bell and Duck the high one.
+        // Bounce from the current height instead of snapping to the floor.
+        if(leader>=0&&side*(leader-key)>0)return;
+        leader=key;
+        life=Math.max(life,1-life);
+        aim=key-2;
+        lamp.material=plastic(color,{glow:.42});
+      },
+      tick(dt:number,still:boolean) {
+        leader=-1;
+        life=Math.max(0,life-dt*2.45);
+        if(!life)lamp.material=plastic(P.cream);
+        const leap=still?0:4*life*(1-life);
+        const follow=1-Math.exp(-dt*19);
+        tilt=mix(tilt,aim,follow);
+        lift=still?0:mix(lift,pull,follow);
+        twist=still?0:mix(twist,yaw,follow);
+        toy.root.position.y=.249+Math.max(lift,(.259+side*tilt*.064)*leap);
+        toy.root.rotation.z=leap*(side*.219-tilt*.086);
+        toy.root.rotation.y=-side*(i?.43:.184)+leap*tilt*.224+twist;
+        const rig=toy.bear;
+        if(rig) {
+          rig.left.rotation.z=-.6-leap*(.578+1.28*clamp(1-tilt,0,1));
+          rig.right.rotation.z=.6+leap*(.578+1.28*clamp(1+tilt,0,1));
+        }
+      },
+    };
+  });
+}
+
 const SAVE='pippop.music.pegs';
 function musicBox(s:Scene):Activity {
-  const root=s.root;
+  const root=at(s.root,0,0,-1.154);
   const length=12;
   let score=[1,0,4,2,0,8,0,4,16,0,2,0];
   try {
@@ -757,6 +881,8 @@ function musicBox(s:Scene):Activity {
   const hits=controls();
   const centre=2.611,radius=1.81;
   const hub=at(root,0,centre);
+  hub.name='cylinder';
+  const crank=winder(s,hits), pals=dancers(s,hits);
   const wood=maple();
   const barrel=part(geo.cyl(radius,radius,6.125,80),wood);
   barrel.rotation.z=PI/2;
@@ -838,6 +964,18 @@ function musicBox(s:Scene):Activity {
       p.add(oval(0xffcd38,0,-.696,0,.124,.124,.124,18));
     },'brass');
 
+    // Reuse a single enamel picture per lane. It pops out of the actual
+    // sounding plug and flies up to the matching bell, even in reverse.
+    const spark=at(root,x);
+    spark.name='strike'+i;
+    detail(spark,'music-spark'+i,p=>{
+      orb(p,c,0,0,0,.238,.238,.096);
+      ring(p,P.cream,0,0,.01,.224,.036);
+      p.add(badge(i,P.white,.27).translateZ(.106));
+      orb(p,c,0,-.31,0,.089);
+      orb(p,c,0,-.493,0,.051);
+    });
+
     // Keep the score editable through real pick volumes, but draw every
     // recessed seat on a track in one batch and every raised plug in another.
     const socket=cast('band-hole-'+i,p=>{
@@ -858,53 +996,206 @@ function musicBox(s:Scene):Activity {
       const hole=new T.Matrix4().makeRotationX(-a).setPosition(x,radius*sin(a),radius*cos(a));
       const hit=hits.add(hub,'peg'+(j*5+i),x,(radius+.062)*sin(a),(radius+.062)*cos(a),1.146,.986,.111,slot);
       hit.rotation.x=-a;
-      return {hit,hole,a,life:0};
+      return {hit,hole,a,life:0,held:0};
     });
-    return {bell,shell,pivot,clapper,life:0,holes,plugs,pegs,c};
+    return {bell,shell,pivot,clapper,spark,source:0,life:0,ringing:0,holes,plugs,pegs,c};
   });
-  function strike(i:number){
-    audio.bell(bars[i+2],.14,1.65);
-    keys[i].life=1;
+  const step=TAU/length, tempo=1.53;
+  const row=(n:number)=>(n%length+length)%length;
+  let phase=0,dir=1,speed=tempo,guide='paint',lane=3,winding=0;
+  type Hand={
+    mode:'press'|'paint'|'wind'|'roll', i:number, j:number, remove:boolean,
+    angle:number, age:number, x:number, y:number, start:number,
+  };
+  const hands=new Map<number,Hand>();
+
+  // Intersect the near arc of the cylinder. The rows look much closer
+  // together near the top, and a sweep must never paint around the back.
+  function drumAngle(p:Touch) {
+    const camera=world.camera.position;
+    const slope=(camera.y-p.y)/camera.z;
+    const intercept=p.y-centre+slope*root.position.z;
+    return Math.atan(slope)+Math.asin(clamp(intercept/((radius+.062)*Math.hypot(1,slope)),-1,1));
   }
-  let phase=0,guide=3;
-  function press(p:Touch) {
-    const peg=p.key.startsWith('peg') ? Number(p.key.slice(3)):-1;
+
+  function strike(i:number,j:number,y=centre+radius*sin(j*step-hub.rotation.x)) {
+    const key=keys[i];
+    // Several hands may hit the same bell in the same frame. Share its
+    // attack, but show every passing peg and never delay a different bell.
+    if(!key.ringing){
+      audio.bell(bars[i+2],.14,1.65);
+      key.ringing=.072;
+    }
+    key.life=1;
+    key.source=y;
+    key.pegs[j].life=1;
+    for(const friend of pals)friend.jump(i,key.c);
+  }
+  function paint(hand:Hand,x:number,y:number) {
+    if(hand.mode==='press'){
+      keys[hand.i].pegs[hand.j].held--;
+      score[hand.j]|=1<<hand.i;
+      hand.mode='paint';
+    }
+    // Fill skipped cells on a slow frame. Entering an occupied seat plays
+    // it again, without erasing it or chattering as a finger rests on it.
+    const n=Math.ceil(Math.max(Math.abs(x-hand.x),Math.abs(y-hand.y)));
+    let last=Math.round(hand.x)+5*row(Math.round(hand.y));
+    for(let m=1;m<=n;m++){
+      const i=Math.round(mix(hand.x,x,m/n)),j=row(Math.round(mix(hand.y,y,m/n)));
+      if(last===i+5*j)continue;
+      last=i+5*j;
+      score[j]|=1<<i;
+      strike(i,j);
+    }
+    hand.x=x;hand.y=y;
+  }
+  function turn(delta:number) {
+    const end=phase+delta;
+    // Visit intermediate rows too. A fast hand can cross several between
+    // frames, and reversing must not ring the last row again on departure.
+    const d=delta>0?1:-1;
+    for(let n=Math.floor(d*phase)+1;n<=d*end;n++){
+      const j=row(n*d);
+      for(let i=0;i<5;i++)if(score[j]&(1<<i))strike(i,j,centre);
+    }
+    phase=end;
+    // A second hand can stamp a chain of pegs as the crank turns.
+    if(hands.size>1)for(const hand of hands.values()){
+      if(hand.mode==='paint')paint(hand,hand.x,hand.y+delta);
+      if(hand.mode==='press'&&Math.abs(phase-hand.start)>.5)paint(hand,hand.i,hand.j+phase-hand.start);
+    }
+  }
+  function down(p:Touch) {
+    if(p.key.startsWith('toy')){
+      const i=Number(p.key.slice(3));
+      pals[i].jump(4*i,keys[4*i].c);
+      pals[i].drag(p);
+      audio.material('wood',.48);
+      guide='tap';
+      return;
+    }
+    if(!hands.size&&reducedMotion())phase=Math.round(hub.rotation.x/step);
+    const peg=p.key.startsWith('peg')?Number(p.key.slice(3)):-1;
     const i=peg>=0?peg%5:p.key.startsWith('bell')?Number(p.key.slice(4)):clamp(Math.round(p.x/1.18)+2,0,4);
-    const j=peg>=0?Math.floor(peg/5):Math.round(phase)%length;
-    score[j]^=1<<i;
-    if(score[j]&(1<<i)) strike(i); else audio.material('metal',.42);
-    keys[i].pegs[j].life=1;
-    guide=(i+1)%5;
-    try {localStorage.setItem(SAVE,JSON.stringify(score));} catch { /* ephemeral */ }
+    const j=peg>=0?Math.floor(peg/5):row(Math.round(phase));
+    const wind=p.key==='wind';
+    hands.set(p.id,{mode:wind?'wind':'press',i,j,remove:!!(score[j]&(1<<i)),
+      angle:wind?crank.bearing(p):drumAngle(p),age:0,x:i,y:wind?0:j,start:phase});
+    speed=0;
+    if(wind){
+      winding++;
+      guide='roll';
+      audio.material('wood',.44);
+    }else{
+      // Preview on contact. A vertical pull turns the drum without leaving
+      // an accidental hole in a child's pattern.
+      keys[i].pegs[j].held++;
+      strike(i,j);
+      lane=(i+1)%5;
+      guide='paint';
+    }
+  }
+  function move(p:Touch) {
+    if(p.key.startsWith('toy'))return pals[Number(p.key.slice(3))].drag(p);
+    const hand=hands.get(p.id);
+    if(!hand)return;
+    const {i,j}=hand;
+    if(hand.mode==='press') {
+      if(Math.hypot(p.dx,p.dy)<.306)return;
+      if(Math.abs(p.dy)>1.48*Math.abs(p.dx)){
+        keys[i].pegs[j].held--;
+        hand.mode='roll';
+        hand.y=0;
+        guide='dance';
+      }
+    }
+    if(hand.mode==='paint'||hand.mode==='press'){
+      guide='wind';
+      const brush=p.key.startsWith('peg')?(drumAngle(p)-hand.angle)/step:clamp(p.dy/(radius*step),-2,2);
+      paint(hand,clamp(i+p.dx/1.18,0,4),j+phase-hand.start+brush);
+      return;
+    }
+    let delta=0;
+    if(hand.mode==='wind'&&!Number.isFinite(hand.angle)){
+      // A hand starting on the axle can push it across or down.
+      delta=(p.dx-p.dy-hand.y)/(step*radius);
+      hand.y=p.dx-p.dy;
+    }else if(hand.mode==='wind'){
+      const a=crank.bearing(p),change=hand.angle-a;
+      if(!Number.isFinite(a))return;
+      delta=Math.atan2(sin(change),cos(change))/(step*2);
+      hand.angle=a;
+    }else{
+      delta=(hand.y-p.dy)/(step*radius);
+      hand.y=p.dy;
+    }
+    if(Math.abs(delta)<.001)return;
+    turn(delta);
+    dir=Math.sign(delta);
+    speed=clamp(delta/Math.max(.016,p.age-hand.age),-7,7);
+    hand.age=p.age;
+  }
+  function up(p:Touch,cancelled:boolean) {
+    if(p.key.startsWith('toy'))return pals[Number(p.key.slice(3))].drag();
+    const hand=hands.get(p.id);
+    if(!hand)return;
+    hands.delete(p.id);
+    const {i,j,mode}=hand;
+    if(mode==='press'){
+      const peg=keys[i].pegs[j];
+      peg.held--;
+      if(cancelled)return;
+      if(hand.remove){score[j]&=~(1<<i); audio.material('metal',.42);}
+      else score[j]|=1<<i;
+      peg.life=1;
+    }
+    if(mode==='press'||mode==='paint'){
+      try {localStorage.setItem(SAVE,JSON.stringify(score));} catch { /* ephemeral */ }
+      if(!hands.size)speed=dir*tempo;
+    }else{
+      if(mode==='wind')winding--;
+      if(!cancelled&&mode==='wind'&&!hand.age&&p.age<.45)speed=dir*5.8;
+      else if(cancelled||p.age-hand.age>.125)speed=0;
+    }
   }
   const pose=new T.Matrix4(),size=new T.Vector3();
   return {
     receive:kind=>({
       action:'bounce',size:.642,beats:kind==='marble'?5:3,
       to(out,i){keys[i].bell.localToWorld(out.set(0,.59,0));},
-      onLand:strike,
+      onLand:i=>strike(i,row(Math.round(phase))),
     }),
-    down:press,
+    down,move,up,
     targets:hits.targets,
     tick(_,dt) {
-      const before=Math.floor(phase), still=reducedMotion();
-      phase+=dt*1.53;
-      if(Math.floor(phase)!==before) {
-        phase%=length;
-        for (let i=0;i<5;i++) if(score[Math.floor(phase)]&(1<<i)) strike(i);
+      const still=reducedMotion();
+      if(!hands.size){
+        speed=still?dir*tempo:mix(speed,dir*tempo,1-Math.exp(-dt*2.66));
+        turn(dt*speed);
       }
       // When a bell strikes, its peg is exactly between the two arrows.
-      hub.rotation.x=(still?Math.floor(phase):phase)*TAU/length;
+      hub.rotation.x=(still&&!hands.size?dir*Math.floor(dir*phase):phase)*step;
+      crank.tick(hub.rotation.x,!still&&winding>0);
+      for(const friend of pals)friend.tick(dt,still);
       const camera=world.camera.position;
-      const view=camera.z>0?Math.atan2(camera.y-centre,camera.z):.2;
+      const view=camera.z>0?Math.atan2(camera.y-centre,camera.z-root.position.z):.2;
       keys.forEach((k,i)=>{
         k.life=Math.max(0,k.life-2.8*dt);
+        k.ringing=Math.max(0,k.ringing-dt);
         const swing=still?0:sin(k.life*TAU)*k.life;
         k.pivot.rotation.z=.147*swing;
         k.pivot.rotation.x=.356*swing;
         k.clapper.rotation.z=-.58*swing;
         k.bell.scale.setScalar(still?1:1+.062*k.life);
         k.shell.material=plastic(k.c,{glow:k.life>.427?.49:0});
+        k.spark.visible=!still&&k.life>.34;
+        if(k.spark.visible){
+          const t=(1-k.life)/.66;
+          k.spark.position.y=mix(k.source,5.275,t);
+          k.spark.position.z=2.326-1.817*t*t*t;
+          k.spark.scale.setScalar(1.077-.6*t*t*t);
+        }
         let open=0,raised=0;
         k.pegs.forEach((peg,j)=>{
           const {hit,hole,a}=peg;
@@ -915,7 +1206,7 @@ function musicBox(s:Scene):Activity {
           hit.visible=facing>0;
           if(facing<-.501)return;
           k.holes.setMatrixAt(open++,hole);
-          const on=!!(score[j]&(1<<i)),life=peg.life;
+          const on=!!(score[j]&(1<<i))||peg.held>0,life=peg.life;
           if(!on&&!life)return;
           const bump=on?1-.17*sin(life*TAU)*life:life*life;
           const push=still?0:Math.max(0,(cos(angle)-.986)*31);
@@ -927,7 +1218,14 @@ function musicBox(s:Scene):Activity {
         k.holes.instanceMatrix.needsUpdate=k.plugs.instanceMatrix.needsUpdate=true;
       });
     },
-    hint:()=>[{x:(guide-2)*1.18,y:centre,z:radius}],
+    hint() {
+      const z=root.position.z+radius;
+      if(guide==='wind')return crank.hint();
+      if(guide==='roll')return [{x:0,y:centre-.776,z},{x:0,y:centre+1.341,z}];
+      if(guide==='dance')return pals[0].hint();
+      if(guide==='tap')return [{x:(lane-2)*1.18,y:centre,z}];
+      return [{x:-2.36,y:centre,z},{x:2.36,y:centre,z}];
+    },
     dispose(){wood.map?.dispose();},
   };
 }

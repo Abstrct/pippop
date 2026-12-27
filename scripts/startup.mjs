@@ -57,7 +57,7 @@ function clean(p) {
 
 try {
   const rates = (process.env.STARTUP_CPU || '4').split(',').map(Number);
-  for (const rate of rates) for (const hash of ['', '#/play/4', '#/play/11', '#/play/14', '#/play/49', '#/play/50', '#/play/51', '#/play/52', '#/play/53', '#/play/54', '#/play/show-8']) {
+  for (const rate of rates) for (const hash of ['', '#/play/4', '#/play/6', '#/play/10', '#/play/11', '#/play/14', '#/play/20', '#/play/30', '#/play/32', '#/play/49', '#/play/50', '#/play/51', '#/play/52', '#/play/53', '#/play/54', '#/play/show-8']) {
     const p = await page();
     await p.send('Emulation.setCPUThrottlingRate',{rate});
     if (rate > 1) await p.send('Network.emulateNetworkConditions',{

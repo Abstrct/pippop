@@ -1,9 +1,9 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
-import { cast } from '../world/craft';
+export { snow } from './snow';
 import { world } from '../world/world';
 import { P, felt, geo, glass, part, plastic, reducedMotion, starGeo } from '../world/kit';
-import { Scene, TAU, at, bead, clamp, group, handle, mark, plate, rim, star, swipes, studs, shade } from './land-kit';
+import { Scene, TAU, at, bead, clamp, group, handle, mark, plate, rim, star, studs, shade } from './land-kit';
 import type { Activity, Touch } from './types';
 
 /** The rim of a splash opens into droplets. A ring follows the displaced
@@ -266,151 +266,6 @@ export function bath(s: Scene): Activity {
       }
       dots.instanceMatrix.needsUpdate=true;
     },
-  };
-}
-
-export function snow(s: Scene): Activity {
-  const {root,ctx}=s;
-  ctx.sky(0x78c8fa);
-  const globe=group(root,0,0,0,'globe');
-  globe.add(plate(P.red,2.74,.78,.41),rim(P.sun,2.68,.12,.15),rim(P.sun,2.64,.13,.72),
-    rim(0x8f1441,2.734,.059,.039),plate(P.white,2.45,.28,.86));
-  studs(s,globe,P.cream,39,i=>{
-    const a=(i+1)*TAU/39;
-    return [2.742*Math.sin(a),.44,2.742*Math.cos(a),i%3===2?.001:.046];
-  });
-  for(let i=0;i<13;i++) {
-    const a=TAU*i/13;
-    globe.add(star(2.742*Math.sin(a),.44,2.742*Math.cos(a),.38).rotateY(a));
-  }
-  const shell=s.bubble(globe,3.03); shell.position.y=2.71;
-  const bear=s.toy(1,1.98,-.05,.94,.51,globe);
-  const rig=bear.bear!;
-  const scarf=rim(0xef264b,.295,.087,.62);
-  const scarfEnd=group(bear.body,-.15,.433,.32);
-  scarfEnd.rotation.z=-.21;
-  bear.body.add(scarf);
-  rig.tie.visible=false;
-  scarfEnd.add(part(geo.box(.16,.42,.12,.059),felt(P.red)));
-  for(const y of [-.151,-.071])scarfEnd.add(part(geo.box(.164,.036,.128,.017),felt(P.cream),0,y));
-  studs(s,scarfEnd,P.red,5,i=>[(i-2)*.034,-.216,0,.016,.052,.018]);
-  const tongue=bead(0xff6485,0,-.177,.436,.055,.084,.05);
-  rig.head.add(tongue);
-  for(const d of [-1,1]) {
-    const tree=group(globe,1.43*d,.96,-.56);
-    tree.scale.setScalar(d<0?.82:1.05);
-    tree.add(part(geo.cyl(.14,.19,.58),felt(P.brown),0,.22));
-    for(let j=0;j<3;j++) {
-      const r=.81-.16*j, y=.92+j*.51;
-      tree.add(part(geo.cone(r,1.21,16),felt(0x018a74),0,y),part(geo.cone(r*.9,1.13,16),felt(P.white),0,y+.135));
-    }
-    tree.add(star(0,2.62,0,.42));
-    for(let level=0;level<3;level++) {
-      const y=.568+level*.51, r=.62-level*.144;
-      studs(s,tree,level%2?P.sun:0xff3f50,9,i=>{
-        const a=i*TAU/9+level;
-        return [r*Math.sin(a),y,r*Math.cos(a),.087];
-      });
-    }
-    for(let j=0;j<4;j++) globe.add(bead(P.white,d*(.83+j*.4),1,.38*Math.sin(j*2),.48,.3,.57));
-  }
-  // Packing the snow takes several taps or one generous sweep. This little
-  // friend grows out of the snowbank and tips his hat on the next shake.
-  const snowman=group(globe,1.427,1.02,1.06);
-  snowman.rotation.y=-.35;
-  const snowballs=[.419,.34,.309].map((r,i)=>{
-    const ball=group(snowman,0,[.359,.876,1.357][i],0);
-    ball.add(bead(P.white,0,0,0,r));
-    ball.scale.setScalar(0);
-    return ball;
-  });
-  const topHat=group(snowballs[2],0,.235);
-  topHat.add(cast('snowman-hat',g=>{
-    g.add(plate(P.ink,.364,.086,.036),part(geo.cyl(.236,.209,.294),plastic(P.ink),0,.2),
-      plate(P.red,.231,.093,.133),star(0,.145,.233,.128));
-  }));
-  snowballs[2].add(cast('snowman-face',g=>{
-    for(const d of [-1,1])g.add(bead(P.ink,.115*d,.075,.284,.04,.052,.043),
-      bead(P.pink,.174*d,-.026,.252,.058,.029,.026));
-    g.add(part(geo.cone(.071,.246,16),plastic(0xf9670e),0,.001,.405).rotateX(Math.PI/2),
-      part(geo.smile(),plastic(P.ink),0,-.082,.302,.055).rotateZ(Math.PI));
-  }));
-  snowballs[1].add(cast('snowman-scarf',g=>{
-    g.add(rim(0x056ae0,.218,.069,.248),
-      part(geo.box(.126,.334,.086,.041),plastic(P.blue),.161,.133,.278).rotateZ(.31));
-    for(const y of [.108,-.074])g.add(bead(P.ink,0,y,.331,.044));
-  }));
-  const arms=[-1,1].map(d=>{
-    const arm=group(snowballs[1],.252*d,.045,0);
-    arm.add(part(geo.cyl(.032,.04,.416,8),plastic(P.brown),0,.201),
-      bead(P.red,0,.43,0,.091,.127,.094),bead(P.red,.078*d,.404,0,.057));
-    return arm;
-  });
-  // Every flake has its own orbit inside the glass. A single draw animates all 2,400.
-  const seeds=new Float32Array(2400*3);
-  for(let i=0;i<seeds.length;i++)seeds[i]=Math.random();
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position',new T.BufferAttribute(seeds,3));
-  const uniforms={clock:{value:0},spin:{value:0},gust:{value:0}};
-  const material = new T.ShaderMaterial({
-    uniforms, transparent:true, depthWrite:false,
-    vertexShader:`
-      uniform float clock,spin,gust;
-      varying float fade;
-      void main() {
-        float a = 6.283*position.x+spin*(.45+.65*position.z);
-        float f = fract(position.y-clock*(.066+.065*position.z));
-        float y = -1.68+4.62*f;
-        float r = sqrt(max(0.,8.65-y*y)*position.z);
-        vec3 p = vec3(r*cos(a),2.71+y,r*sin(a));
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-        gl_PointSize=1.3+position.x*3.35;
-        fade=(.16+gust*.53)*smoothstep(0.,.12,min(f,1.-f));
-      }`,
-    fragmentShader:`
-      varying float fade;
-      void main(){
-        float alpha = 1.-smoothstep(.21,.5,distance(gl_PointCoord,vec2(.5)));
-        gl_FragColor=vec4(1.,1.,1.,alpha*fade);
-      }`,
-  });
-  const flakes=new T.Points(geometry,material);flakes.frustumCulled=false;flakes.raycast=()=>{};globe.add(flakes);
-  let speed=0,spin=0,clock=0,packed=0,fresh=0,tip=1;
-  function gust(dir:number) {
-    if(Math.abs(speed)<2)ctx.sound('giggle');
-    else if(Math.sign(speed)!==dir)audio.material('glass',.52);
-    speed=dir*7;bear.squash(.53);
-    if(packed===3 && tip>.57)tip=0;
-    packed=Math.min(3,packed+1);fresh=7;
-  }
-  return {
-    hint:()=>[mark(globe,1.65,3,2.37),mark(globe,-1.65,3,2.37)],
-    ...swipes(.58,p=>gust(p.x>0?-1:1),(_p,dx)=>gust(dx<0?-1:1)),
-    tick(t,dt){
-      speed*=Math.exp(-dt*.86);
-      const k=Math.min(1,Math.abs(speed)*.5);
-      const still=reducedMotion();
-      if(!still){clock+=dt*(1+k*2);spin+=dt*(speed+.09);}
-      fresh=Math.max(0,fresh-dt);tip+=dt;
-      if(!fresh)packed=0;
-      snowman.visible=!!packed||snowballs[0].scale.x>.012;
-      for(const [i,ball] of snowballs.entries()){
-        const goal=packed>i?1:0;
-        const scale=still?goal:T.MathUtils.damp(ball.scale.x,goal,13,dt);
-        ball.visible=scale>.012;
-        ball.scale.setScalar(scale);
-      }
-      arms.forEach((arm,i)=>{arm.rotation.z=(i?-1:1)*(.835+Math.sin(t*9)*k*.47);});
-      const toss=still?0:Math.sin(Math.PI*clamp(tip/.64,0,1));
-      topHat.position.y=.235+toss*.683;
-      topHat.rotation.z=-.081-.39*toss;
-      uniforms.clock.value=clock;uniforms.gust.value=k;uniforms.spin.value=spin;
-      globe.rotation.z=Math.sin(t*8)*.06*k;
-      rig.head.rotation.x=-.15-.4*k;
-      tongue.visible=k>.12;
-      tongue.scale.y=.092*k;
-    },
-    dispose(){geometry.dispose();material.dispose();},
   };
 }
 
