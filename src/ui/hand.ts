@@ -4,6 +4,7 @@
  * (and the mat really spins), then pats the Bear (and the Bear really wiggles). It never speaks, and it
  * only ever points at things that are really there to press. */
 import { world } from '../world/world';
+import type { MatStage } from '../world/mat';
 import { empire } from '../game/empire';
 import { owned } from '../realm';
 
@@ -25,7 +26,8 @@ export function mountGuide() {
   // the fingertip, in the hand's own pixels: that is the point that touches the target
   const TIP = { x: (9 / 24) * 84, y: (3.2 / 24) * 84 };
 
-  let shownAt = 0, shownKey = '', lastInput = Date.now(), showing = false, demo: Animation | null = null, demoing = false;
+  let shownAt = 0, shownKey = '', lastInput = Date.now(), showing = false, demoing = false;
+  let endDemo: (()=>void) | undefined;
   const seen = new Set((store.get(SEEN) || '').split(',').filter(Boolean));
 
   const place = (p: Spot) => { hand.style.transform = `translate(${Math.round(p.x - TIP.x)}px, ${Math.round(p.y - TIP.y)}px)`; };
@@ -41,104 +43,138 @@ export function mountGuide() {
   function hide() {
     if (!showing && !demoing) return;
     hand.classList.remove('on', 'tap'); showing = false;
-    demo?.cancel(); demo = null; demoing = false;
+    endDemo?.(); endDemo=undefined; demoing = false;
   }
 
   /* any touch, click or key is the player playing: the hand steps back */
   const wake = () => { lastInput = Date.now(); hide(); };
-  for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, wake, { capture: true, passive: true });
+  const fingers=new Set<number>();
+  window.addEventListener('pointerdown', e=>{fingers.add(e.pointerId); wake();}, {capture:true,passive:true});
+  for (const ev of ['pointerup','pointercancel'] as const)
+    window.addEventListener(ev,e=>{fingers.delete(e.pointerId); wake();},{capture:true,passive:true});
+  for (const ev of ['keydown', 'wheel', 'hashchange', 'resize']) window.addEventListener(ev, wake, { capture: true, passive: true });
+  const reset = () => { fingers.clear(); wake(); };
+  window.addEventListener('blur',reset);
+  document.addEventListener('visibilitychange', reset);
 
   const visible = (el: Element | null): el is HTMLElement => {
     if (!el) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return false;
-    return !(el as HTMLButtonElement).disabled && !(el as HTMLElement).closest('[hidden]');
+    const button = el.closest('button,a') ?? el;
+    return !(button as HTMLButtonElement).disabled && !button.closest('[hidden],[inert]') &&
+      button.contains(document.elementFromPoint(r.left + .5*r.width,r.top + .55*r.height));
   };
   const centre = (el: HTMLElement): Spot => { const r = el.getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.55, key: (el.getAttribute('aria-label') || el.textContent || el.className).trim().slice(0, 40) }; };
   const first = (...sel: string[]): Spot | null => { for (const s of sel) for (const el of document.querySelectorAll(s)) if (visible(el)) return centre(el as HTMLElement); return null; };
-  const onScreen = (p: { x: number; y: number; behind?: boolean } | null) => (p && !p.behind && p.x > 20 && p.y > 90 && p.x < innerWidth - 20 && p.y < innerHeight - 110 ? p : null);
+  const onScreen = (p: { x: number; y: number; behind?: boolean } | null) =>
+    p && !p.behind && p.x>20 && p.x<innerWidth-20 && p.y>20 && p.y<innerHeight-40 &&
+    document.elementFromPoint(p.x,p.y)?.id==='world' ? p : null;
 
   /** The one thing worth touching next, from what is really on screen and in the game. */
   function target(): Spot | null {
     const room = document.body.dataset.room || '';
-    // A decision in a dialog belongs to the player. Never coach a spend or a hold.
-    if (document.querySelector('.veil')) return null;
+    // Only local play, previews and navigation belong here. Never infer a
+    // safe action from a button's size, colour or position in a group.
+    if (document.querySelector('.veil,#boot') || document.activeElement?.matches('input,textarea,select')) return null;
     const p = empire.commander;
     if (world.ok && (room === 'bonk' || room === 'book' || room === 'fridge')) {
       const toy = world.current?.guide?.();
       const spot = toy && onScreen(world.toScreen(toy));
-      if (spot) return { ...spot, key: 'toy' };
+      if (spot && world.hit(spot.x,spot.y,true)) return { ...spot, key: 'toy' };
     }
     switch (room) {
       case 'hi':
-        return first('.hello .play-mark', '.hello .pill.huge:not([disabled])', '.hello .pill.big.leaf:not([disabled])');
+        return first('.welcome-actions .start-btn .play-mark');
       case 'mat': {
-        // a toy that is napping, on an open card: wake it
-        const wake = first('.toy-card .acts .pill.sun');
-        if (wake && document.querySelector('.toy-card .note')) return wake;
-        // the signs say what needs doing (make a Digger, wake the Bear, bonk a raider, roll home…)
-        const sign = first('.signs .sign .pill');
-        if (sign) return sign;
-        if (p && !owned(p, 14)) return first('.fab');
-        if (p && !owned(p, 15)) return first('.fab');
-        return null;
+        if (document.querySelector('.mat-room .toy-card:not([hidden])')) return null;
+        if (p && (!owned(p,14) || !owned(p,15))) return first('.mat-room a.fab[href="#/toys"]');
+        return first('.mat-room .toybox button[data-key]');
       }
       case 'toys': {
-        const make = first('.toy-card .pill.huge.red');
-        if (make) return make;
+        if (document.querySelector('.toy-room .toy-card:not([hidden])'))
+          return first('.toy-room .toy-card a[href^="#/play/show-"]');
         if (p) for (const id of [14, 15, 20]) if (!owned(p, id)) { const b = first(`[data-key="toy:${id}"]:not(.off)`); if (b) return b; }
-        return null;
+        return first('.toy-room .toy-strip button[data-key]:not(.off)');
       }
       case 'sky': {
-        const act = first('.sky-pet .acts .pill.sky');
-        if (act) return { ...act, y: act.y + 16 };
+        const act = first('.sky-pet .acts a[href^="#/mat/"]', '.sky-pet .acts a[href="#/"]');
+        if (act) return act;
         const at = world.current?.guide?.();
         const sp = at ? onScreen(world.toScreen(at)) : null;
         return sp ? { x: sp.x, y: sp.y, key: 'sky-mat' } : first('.sky-dice');
       }
-      case 'bonk': return first('.strike .bonk-btn:not([disabled])', '.strike .dice-btn:not([disabled])', '.strike .pill.huge');
-      case 'fridge': return first('.fridge-room .hatch-button[aria-label="Eggs"]', '.toy-card .acts .pill.sun', '.panel.left .pill.wiggle');
+      case 'bonk': return first('.arena-room .strike a[href="#/sky"]', '.arena-room .strike a[href="#/play/39"]');
+      case 'fridge': return first('.fridge-room .hatch-button[aria-label="Eggs"]');
       default: return null;
     }
   }
 
   /** First time on a mat: drag across it (it spins), then pat the Bear (it wiggles). */
   function matDemo(): boolean {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || store.get(DEMO) || document.body.dataset.room !== 'mat') return false;
+    if (!world.ok || matchMedia('(prefers-reduced-motion: reduce)').matches || store.get(DEMO) || document.body.dataset.room !== 'mat' ||
+      document.querySelector('.veil,#boot,.mat-room .toy-card:not([hidden])') || location.hash.startsWith('#/mat/')) return false;
     const p = empire.commander;
     const bear = p ? [...p.structs.values()].find((s) => s.typeId === 1 && !s.destroyed && s.built) : undefined;
-    const st = world.current as unknown as { anchor?: (id: string) => unknown; hover?: (id: string | null) => void };
-    if (!bear || !st?.anchor || !st.hover) return false;
-    const anchor = st.anchor(bear.id);
-    if (!anchor) return false;
-    const bp = onScreen(world.toScreen(anchor as never));
-    if (!bp) return false;
-    store.set(DEMO, '1');
-    demoing = true;
-    hand.classList.add('on'); hand.classList.remove('tap');
-    const y = Math.min(innerHeight - 200, bp.y + 70);
-    const from = { x: innerWidth * 0.3, y }, to = { x: innerWidth * 0.7, y };
-    const tf = (s: Spot) => `translate(${Math.round(s.x - TIP.x)}px, ${Math.round(s.y - TIP.y)}px)`;
-    demo = hand.animate([{ transform: tf(from), offset: 0 }, { transform: tf(from), offset: 0.15 }, { transform: tf(to), offset: 0.6 }, { transform: tf(to), offset: 0.7 }, { transform: tf(bp), offset: 1 }], { duration: 2600, easing: 'ease-in-out', fill: 'forwards' });
-    setTimeout(() => { if (demoing) world.nudge(0.055); }, 600);
-    demo.onfinish = () => {
-      // the demo's last frame becomes the hand's own place; a finished animation left "filling" would
-      // pin the hand there and every later hint would point at the wrong spot
-      demo?.commitStyles(); demo?.cancel();
-      if (!demoing) return;
-      demo = null; demoing = false;
-      place(bp); hand.classList.add('tap'); showing = true; shownAt = Date.now();
-      st.hover!(bear.id);
-      setTimeout(() => { st.hover!(null); }, 1600);
-      setTimeout(() => { if (showing) hide(); lastInput = Date.now(); }, 3200);
+    const st=world.current as MatStage | null;
+    if (!bear || !st?.anchor) return false;
+    const face=()=>{
+      const pos=st.anchor(bear.id);
+      if (!pos) return null;
+      // anchor is the label over the crown. Point at Bear's face.
+      pos.y-=.837;
+      return onScreen(world.toScreen(pos));
     };
+    const bp=face();
+    if (!bp || world.hit(bp.x,bp.y,true)!==bear.id) return false;
+    const y=[bp.y+52,bp.y,bp.y-52].find(y=>
+      [.3,.4,.5,.6,.7].every(x=>onScreen({x:innerWidth*x,y})));
+    if (y==null) return false;
+    const from={x:innerWidth*.3,y}, to={x:innerWidth*.7,y};
+    const at=(a:Spot,b:Spot,t:number)=>{
+      const k=t*t*(3-2*t);
+      place({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k});
+    };
+    store.set(DEMO,'1');
+    demoing=true;
+    place(from);
+    hand.classList.add('on','drag');
+    const start=performance.now();
+    let spun=false, pat=false, frame=0;
+    const step=(now:number)=>{
+      const t=now-start;
+      if (world.current!==st || document.querySelector('.veil') || t>4860 ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) { wake(); return; }
+      if (t>480 && !spun) { world.nudge(.048); spun=true; }
+      if (t<1610) at(from,to,Math.min(1,Math.max(0,(t-380)/1140)));
+      else {
+        // The mat has moved since the start of the drag.
+        const target=face();
+        if(!target){ wake(); return; }
+        at(to,target,Math.min(1,(t-1610)/743));
+        if(t>=2353 && !pat) {
+          if(world.hit(target.x,target.y,true)!==bear.id) { wake(); return; }
+          hand.classList.add('tap');
+          st.hover(bear.id);
+          pat=true;
+        }
+      }
+      frame=requestAnimationFrame(step);
+    };
+    endDemo=()=>{
+      cancelAnimationFrame(frame);
+      hand.classList.remove('drag');
+      if(pat && world.current===st) st.hover(null);
+    };
+    frame=requestAnimationFrame(step);
     return true;
   }
 
   setInterval(() => {
-    if (document.hidden || demoing) return;
+    if (document.hidden || demoing || fingers.size) return;
     const room = document.body.dataset.room || '';
     const idle = Date.now() - lastInput;
+    if (!showing && idle<IDLE_FIRST) return;
     // something new to touch gets a quick hint; something already shown waits until the player is stuck
     const t = target();
     const key = t ? `${room}:${t.key || ''}` : room;

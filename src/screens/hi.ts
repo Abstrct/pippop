@@ -19,11 +19,17 @@ import type { Ctx, Screen } from './types';
 type Step = 'start' | 'back' | 'name' | 'club' | 'wait' | 'done' | 'key';
 
 export function hi(ctx: Ctx): Screen {
-  const stage = helloStage({ pick: () => { if (step === 'start') void makeNew(); else stage.wiggle(); audio.chime('squeak'); } });
+  const stage = helloStage();
   world.use(stage);
   const top = h('div', { class: 'hello-top' });
   const bottom = h('div', { class: 'hello-bottom' });
-  const el = h('div', { class: 'hello' }, top, h('div'), bottom);
+  const parcel = h('div',{class:'parcel-key',role:'button','aria-label':'Surprise',tabIndex:0,
+    onclick:()=>stage.onPick?.('box'),
+    onkeydown:(e:KeyboardEvent)=>{
+      if (e.key==='Enter'||e.key===' ') { e.preventDefault(); if(!e.repeat) parcel.click(); }
+      else if(/^[123]$/.test(e.key)) stage.onPick?.('key'+(Number(e.key)-1));
+    }});
+  const el = h('div', { class: 'hello' }, top, parcel, bottom);
 
   let step: Step = 'start';
   let name = enlisting.current?.name ?? '', club = enlisting.current?.guildId ?? '', clubs: GuildEntry[] | null = null, spoken = '', pass = '', busy = false, err = '';
@@ -31,7 +37,11 @@ export function hi(ctx: Ctx): Screen {
   function frame() {
     if (!el.isConnected) return;
     const above = top.offsetTop + top.offsetHeight;
-    const below = innerHeight - bottom.getBoundingClientRect().top;
+    const split = getComputedStyle(el).getPropertyValue('--split')==='1';
+    const edge = bottom.getBoundingClientRect();
+    const below = split ? 0 : innerHeight-edge.top;
+    stage.fit(split ? edge.left-6 : innerWidth);
+    world.frame0(split ? Math.round((innerWidth-edge.left)/2) : 0);
     // Leave air between the round bottom of the drum and the buttons.
     world.frameInset(above, below + Math.min(36, innerHeight*.045));
   }
@@ -76,8 +86,10 @@ export function hi(ctx: Ctx): Screen {
   function paint() {
     if (left) return;
     decide();
-    if (el.dataset.step !== step) world.resetZoom();
+    if (el.dataset.step !== step) { stage.tuck(); world.resetZoom(); }
     el.dataset.step = step;
+    parcel.hidden=step!=='start';
+    parcel.tabIndex=world.ok?0:-1;
     clear(top); clear(bottom);
     const say = (w: string) => h('h1', { class: 'hello-word' }, w);
     switch (step) {
@@ -86,7 +98,7 @@ export function hi(ctx: Ctx): Screen {
         bottom.append(
           h('div', { class: 'welcome-actions' },
             h('button', { type: 'button', class: 'pill big sun new-btn', disabled: busy, 'aria-label': 'New', onclick: () => void makeNew() },
-              icon('gift', 38), h('span', null, busy ? '…' : 'New')),
+              icon('kid', 38), h('span', null, busy ? '…' : 'New')),
             h('a', { class: 'pill huge red start-btn', href: '#/play/4' },
               h('span', { class: 'play-mark', 'aria-hidden': 'true' }), 'Play'),
             h('a', { class: 'pill big look-btn', href: '#/sky', 'aria-label': 'Look' }, icon('eye', 38), h('span', null, 'Look'))),
@@ -137,8 +149,30 @@ export function hi(ctx: Ctx): Screen {
         const list = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Club' });
         if (!clubs) list.append(h('span', { class: 'state' }, h('span', { class: 'spin' }, icon('tick', 26)), '...'));
         else if (!clubs.length) list.append(h('button', { type: 'button', class: 'pill sun', onclick: () => loadClubs(true) }, icon('roll', 30), 'Again'));
-        else for (const g of clubs) list.append(h('button', { type: 'button', class: 'flag', role: 'radio', 'aria-checked': String(club === g.id), 'aria-pressed': String(club === g.id), onclick: () => { club = g.id; audio.chime('tap'); paint(); } },
-          h('span', { class: 'sw', style: { background: clubColor(g.id) } }), clubName(g.id, g.meta?.name), g.id === DEFAULT_GUILD ? icon('star', 22) : null));
+        else {
+          const group = clubs;
+          function choose(index:number) {
+            club=group[index].id;
+            audio.chime('tap');
+            for(const [i,flag] of [...list.children].entries()) {
+              flag.setAttribute('aria-checked',String(i===index));
+              (flag as HTMLElement).tabIndex=i===index?0:-1;
+            }
+          }
+          for(const [i,g] of group.entries()) list.append(h('button',{
+            type:'button',class:'flag',role:'radio','aria-checked':String(club===g.id),tabIndex:club===g.id?0:-1,
+            onclick:()=>choose(i),
+            onkeydown:(e:KeyboardEvent)=>{
+              const dir=['ArrowRight','ArrowDown'].includes(e.key)?1:['ArrowLeft','ArrowUp'].includes(e.key)?-1:0;
+              if(!dir)return;
+              e.preventDefault();
+              const j=(i+group.length+dir)%group.length;
+              choose(j);
+              (list.children[j] as HTMLElement).focus();
+            },
+          },h('span',{class:'sw',style:{background:clubColor(g.id)}}),
+          clubName(g.id,g.meta?.name),g.id===DEFAULT_GUILD?icon('star',22):null));
+        }
         const failed = enlisting.current?.status === 'failed';
         bottom.append(h('section', { class: 'card hello-card stack' },
           h('div', { class: 'row' }, icon('club', 56), h('h2', { class: 'big-word' }, 'Club')),
@@ -185,5 +219,5 @@ export function hi(ctx: Ctx): Screen {
   }
   const offs = [wallet.onChange(paint), enlisting.onChange(paint), empire.onChange(paint), txq.onChange(() => { if (step === 'wait') paint(); })];
   paint();
-  return { el, title: 'Hi', leave: () => { left = true; observer.disconnect(); world.frameInset(0, 0); offs.forEach((f) => f()); } };
+  return { el, title: 'Hi', leave: () => { left = true; observer.disconnect(); world.frameInset(0, 0); world.frame0(0); offs.forEach((f) => f()); } };
 }

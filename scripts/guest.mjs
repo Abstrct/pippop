@@ -147,6 +147,29 @@ try {
     await page.clickSel('.toy-room .x');
   }
   console.log('Shelf · puppets and return to card');
+  await page.clickSel('.d-home');
+  await wait('!!document.querySelector(".welcome-actions")');
+  await page.eval(`
+    window.box=world.current.group.children.find(t=>t.userData.pick==='box');
+    window.passenger=box.children.find(t=>t.userData.pick==='guest');
+    window.clasp=()=>world.toScreen(box.localToWorld(box.position.clone().set(0,1,1.4)));
+  `);
+  for(const [w,h] of [[390,844],[568,320],[1280,800]]) {
+    await rotate(w,h);
+    const point = await wait('const p=clasp();return world.hit(p.x,p.y,true)==="box" && p');
+    await tap(point);
+    await wait('passenger.visible');
+    await page.eval('frame()');
+    assert.equal(await page.eval('document.querySelector(".hello").dataset.step'),'start');
+    await page.clickSel('.hello .return-btn');
+    await wait('!passenger.visible && !!document.querySelector("#words-in")');
+    await page.clickSel('.hello-card .pill');
+    await wait('!!document.querySelector(".welcome-actions")');
+  }
+  await page.eval('document.querySelector(".parcel-key").focus()');
+  await page.key('Enter');
+  await wait('passenger.visible');
+  console.log('Home · opening the parcel stays local, closing it for Words, keyboard play');
   assert.equal(page.requests.filter(r=>r.method==='POST').length,0);
   assert.deepEqual(page.errors([/GL Driver Message \(OpenGL, Performance/i]).slice(0,3),[]);
   assert.deepEqual(server.outside,[]);
