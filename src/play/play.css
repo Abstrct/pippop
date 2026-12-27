@@ -99,6 +99,10 @@
   .play-tray { width:calc(100vw - 8px); padding-inline:5px; }
   .play-pages { gap:0; }
 }
+@media (orientation:portrait) and (max-height:410px) {
+  .play-tray {width:min(96vw,296px); padding:8px;}
+  .play-pages .play-round {--size:42px;}
+}
 @media (orientation:landscape) and (max-height:530px) {
   .play-head { display:block; right:auto; }
   .play-exits {flex-direction:column; gap:13px;}
@@ -113,6 +117,26 @@
   .play-round.play-choose[aria-expanded=true]::after,.play-round.play-choose[aria-expanded=true]::before {width:54%;}
   .play-keys {gap:14px;}
   .play-pages {margin-bottom:14px;}
+}
+/* With browser controls showing there's only room for four buttons down
+   the right edge, including Sound. Keep the die under the two exits. */
+@media (orientation:landscape) and (max-height:360px) {
+  .play-dice {position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(17px,env(safe-area-inset-bottom));}
+}
+@media (orientation:landscape) and (max-height:270px) {
+  [data-room=play] .top {padding-top:max(6px,env(safe-area-inset-top));}
+  .play-nav {gap:9px;}
+  .play-tray {padding-block:6px;}
+  .play-drawer {padding-block:4px 20px;}
+}
+@media (orientation:landscape) and (max-width:430px) {
+  [data-room=play] .top {padding-right:4px;}
+  .play-nav {right:4px;}
+  .play-head,.play-dice {left:4px;}
+  .play-nav .play-round {--size:43px;}
+  .play-tray {width:min(312px,calc(100vw - 98px)); padding-inline:clamp(1px,50vw - 179px,12px);}
+  .play-pages {gap:0;}
+  .play-pages .play-round {--size:42px;}
 }
 
 .play-pip { position:absolute; pointer-events:none; width:48px; height:48px; margin:-24px; border:4px solid #fff; border-radius:50%; box-shadow:0 0 0 3px #ffcb2d, inset 0 0 0 3px #ffcb2d; animation:play-pip .42s ease-out forwards; }

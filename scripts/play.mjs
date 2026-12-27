@@ -221,11 +221,13 @@ try {
     console.log(w+'×'+h+' · 48 scenes · '+stats.length+' intervals · median '+stats[stats.length>>1].toFixed(1)+'ms · p95 '+stats[Math.floor(.95*stats.length)].toFixed(1)+'ms');
   }
   await page.emulateMedia({'prefers-reduced-motion':'reduce'});
-  for(const [w,h] of [[320,568],[568,320],[844,390]]) {
+  // Allow for the address bar and tab strip. At these short heights
+  // the top button in the rail used to disappear underneath Sound.
+  for(const [w,h] of [[320,402],[320,568],[360,260],[568,320],[812,245],[844,390]]) {
     await page.setViewport(w,h,{mobile:true});
     await sleep(200); await targets(keys);
     await page.clickSel('.play-choose'); await sleep(360);
-    await targets('.play-key, .play-pages button');
+    await targets('.play-key, .play-pages button, .play-nav button, button[aria-label=Sound]');
     await page.key('Escape');
     assert.ok(await page.eval('document.querySelector(".play-drawer").hidden'));
   }
