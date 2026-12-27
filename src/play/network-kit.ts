@@ -20,6 +20,12 @@ export function orb(p: THREE.Object3D, color: number, x: number, y: number, z: n
   m.castShadow = Math.max(sx, sy, sz) >= .3;
   p.add(m); return m;
 }
+/** For tiny fixed pips, stitches and glints inside a cast assembly. */
+export function bead(p: THREE.Object3D, color: number, x: number, y: number, z: number, r: number, h = r, d = r) {
+  const dot = part(geo.ball(7), plastic(color), x, y, z, r, h, d);
+  p.add(dot);
+  return dot;
+}
 export function box(p: THREE.Object3D, color: number, x: number, y: number, z: number, w: number, h: number, d: number, corner = .055) {
   const m = part(geo.box(w, h, d, corner), plastic(color), x, y, z);
   m.castShadow = w * h * d > .04;
@@ -52,12 +58,20 @@ export function face(p: THREE.Object3D, y: number, z: number, r: number, smile =
 }
 export function button(p: THREE.Object3D, x: number, y: number, z: number, key: string) {
   const mount = at(p, x, y, z, key);
-  disc(mount, P.ink, 0, .08, 0, .64, .18);
-  disc(mount, P.peach, 0, .068, 0, .659, .048);
-  ring(mount, P.cream, 0, .19, 0, .53, .11).rotation.x = pi / 2;
+  detail(mount, 'button-housing', g => {
+    disc(g, P.ink, 0, .08, 0, .64, .18);
+    disc(g, P.peach, 0, .068, 0, .659, .048);
+    ring(g, P.cream, 0, .19, 0, .53, .11).rotation.x = pi / 2;
+    for (let i = 0; i < 16; i++) {
+      const a = i * pi / 8;
+      bead(g, 0xffbc28, .566 * Math.sin(a), .294, .566 * Math.cos(a), .023);
+    }
+  }).castShadow = true;
   const cap = at(mount, 0, .18);
-  disc(cap, P.red, 0, .13, 0, .45, .26);
-  orb(cap, P.red, 0, .26, 0, .45, .15, .45);
-  star(cap, 0, .415, 0, .44, P.cream).rotation.x = -pi / 2;
+  detail(cap, 'button-cap', g => {
+    disc(g, P.red, 0, .13, 0, .45, .26);
+    orb(g, 0xff153d, 0, .247, 0, .45, .17, .45);
+    star(g, 0, .403, 0, .444, P.cream).rotation.x = -pi / 2;
+  }).castShadow = true;
   return cap;
 }
