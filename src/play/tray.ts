@@ -1,6 +1,7 @@
 import { h } from '../core/dom';
 import { audio } from '../core/audio';
 import { icon } from '../ui/icons';
+import { fillPicture } from '../ui/portrait';
 import { reducedMotion } from '../world/kit';
 import { toys, sets } from './catalog';
 
@@ -9,11 +10,10 @@ import { toys, sets } from './catalog';
 export function picture(n: number) {
   const [, main, corner] = toys[n-1];
   const art = h('span',{class:'play-art'});
-  const photo = h('img',{alt:'',draggable:false, onerror:() => {
-    art.replaceChildren(icon(main,64), ...(corner ? [icon(corner,32)] : []));
-  }});
+  const photo = h('img',{alt:''});
+  photo.draggable=false;
   photo.src = import.meta.env.BASE_URL+'play/'+n+'.webp';
-  art.append(photo);
+  fillPicture(art,photo,()=>corner ? [icon(main,64),icon(corner,32)] : [icon(main,64)]);
   return art;
 }
 

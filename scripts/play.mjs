@@ -32,9 +32,15 @@ try {
   await ready(4);
   await page.waitFor('!!document.querySelector(".play-hand")');
   await page.setViewport(390,844,{mobile:true,scale:2});
+  // Delay the entire tray. Each button needs a picture immediately,
+  // even before any of the photos have arrived.
+  await page.send('Fetch.enable',{patterns:[{urlPattern:'*.webp*'}]});
   await page.clickSel('.play-choose');
   await sleep(350);
+  assert.equal(await page.eval('document.querySelectorAll(".play-key:has(.play-art svg)").length'),8);
+  await page.send('Fetch.disable');
   await pictures();
+  await page.waitFor('!document.querySelector(".play-key .play-art svg, .play-key img[hidden]")');
   // Start on a picture. A swipe must turn a page without opening that toy.
   await touch('touchStart',[321,417]);
   for (let x=300;x>=80;x-=20) await touch('touchMove',[x,417]);

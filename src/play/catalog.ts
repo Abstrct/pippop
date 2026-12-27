@@ -3,16 +3,16 @@ import type { PlayContext, Activity } from './types';
 export const toys = [
   ['Hello again','bear','heart'], ['Peekaboo','blanket','bear'], ['Big yawn','nap','moon'], ['Tickles','feather','bear'],
   ['Follow me','eye','bear'], ['Achoo','butterfly'], ['Best friends','truck','duck'], ['Pocket','pocket'],
-  ['Squish','hug','duck'], ['Wind up','key','bear'], ['Finger paint','star','flower'], ['Shake','shake','mat'],
-  ['Cloud strings','cloud','duck'], ['Two hands','hug','heart'], ['Unzip','zip'], ['Bubbles','bubble'],
+  ['Squish','hug','duck'], ['Wind up','windup','bear'], ['Finger paint','paint'], ['Shake','shake','mat'],
+  ['Cloud strings','cloud','duck'], ['Two hands','stretch'], ['Unzip','zip'], ['Bubbles','bubble'],
   ['Red button','button'], ['Little gifts','gift','gift'], ['Underneath','bear','cog'], ['Duck world','duck','duck'],
-  ['Garden friends','bug'], ['Hats','hat'], ['Toy chest','wagon','star'], ['Moon cheese','moon','cheese'],
+  ['Garden friends','bug'], ['Hats','hat'], ['Toy chest','chest'], ['Moon cheese','moon','cheese'],
   ['Band','digger','music'], ['Up and down','rings'], ['Copy me','bear','music'], ['Piano','piano'],
   ['Animal noises','duck','sound'], ['Music box','music','cog'], ['Bath','tub'], ['Snow globe','snow'],
   ['Night night','sun','moon'], ['Jelly','jelly'], ['Train','choo'], ['Parade','club','music'],
   ['Sky mobile','sky','star'], ['Duck trip','boat','duck'], ['Bonk machine','bonk','bear'], ['Chain reaction','pinwheel','star'],
-  ['Blocks','make'], ['Marbles','star','flower'], ['Gears','cog'], ['Ice cream','heart','star'],
-  ['Funny faces','bear','hat'], ['Beads','rings'], ['Grow','flower'], ['Show','bear','star'],
+  ['Blocks','make'], ['Marbles','marbles'], ['Gears','cog'], ['Ice cream','icecream'],
+  ['Funny faces','funny'], ['Beads','beads'], ['Grow','watering','flower'], ['Show','theatre'],
 ];
 const workshop = ['blocks','marbles','gears','treat','face','beads','garden','stage'];
 export const sets = ['bear','bubble','gift','music','choo','make'];

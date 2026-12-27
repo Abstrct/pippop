@@ -6,7 +6,7 @@ import { paintSky } from '../world/clouds';
 import { reducedMotion } from '../world/kit';
 import { world } from '../world/world';
 import { icon } from './icons';
-import { portrait } from './portrait';
+import { fillPicture, portrait } from './portrait';
 import './fallback.css';
 
 const friends = [11, 17, 14, 6, 18, 8, 22, 12, 3, 13, 21, 15, 4, 16, 5, 10, 20, 7, 9, 2];
@@ -119,15 +119,14 @@ export function paperStage(screen: HTMLElement) {
     const detail = room==='toys' && Number.isInteger(toyId) && toyId>=1 && toyId<=22;
     layer.classList.toggle('paper-detail',detail);
     const hero = detail ? toyId : lead[room || ''] || 1;
-    let centre: Element;
+    const centre = figures[1].puppet;
     if ((surface && id) || room==='hi') {
-      const img = h('img',{alt:'',draggable:false,onerror:()=>{
-        img.replaceWith(surface ? icon(screen.dataset.toyIcon || 'bear',144) : seated(portrait(1,144),1));
-      }});
+      const img = h('img',{alt:''});
+      img.draggable=false;
       img.src = import.meta.env.BASE_URL+'play/'+(id || 1)+'.webp';
-      centre = seated(img);
-    } else centre = seated(portrait(hero,144),hero);
-    figures[1].puppet.replaceChildren(centre);
+      seated(img);
+      fillPicture(centre,img,()=>[surface ? icon(screen.dataset.toyIcon || 'bear',144) : seated(portrait(1,144),1)]);
+    } else centre.replaceChildren(seated(portrait(hero,144),hero));
     for (const i of [0,2]) figures[i].puppet.replaceChildren(friend());
   }
   const observer = new MutationObserver(fill);
