@@ -5,8 +5,28 @@ const MUTE = 'pippop.quiet';
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
 let echo: DelayNode | null = null;
+// Route changes and sample priming run before the first gesture. Don't
+// open an audio device or queue sounds that would play all at once later.
+let activated = false;
+const gestures = ['pointerdown', 'keydown', 'click'];
+function activate(event: Event) {
+  if (!event.isTrusted) return;
+  activated = true;
+  for (const type of gestures) document.removeEventListener(type, activate, true);
+  // Open before the toy starts timing a tap. A slow audio device can
+  // otherwise make the very first pat look like a long press.
+  if (event.type === 'pointerdown') {
+    const c = ac();
+    // Some touch browsers only grant playback on release.
+    if (c?.state === 'suspended') document.addEventListener('pointerup', () => {
+      if (c.state === 'suspended' && !quiet()) void c.resume();
+    }, { capture: true, once: true });
+  }
+}
+for (const type of gestures) globalThis.document?.addEventListener(type, activate, true);
+
 function ac(): AudioContext | null {
-  if (quiet()) return null;
+  if (!activated || quiet()) return null;
   if (!ctx) {
     try { ctx = new AudioContext(); } catch { return null; }
     out = ctx.createGain(); out.gain.value = 0.55; out.connect(ctx.destination);
@@ -110,7 +130,10 @@ class Toys {
       window.dispatchEvent(new Event('pippop:mute'));
       ambience.stop(); void ctx?.suspend();
       try { window.speechSynthesis?.cancel(); } catch { /* no speech service */ }
-    } else { void ctx?.resume(); ambience.start(); }
+    } else {
+      if (ctx) void ctx.resume(); else ac();
+      ambience.start();
+    }
     return q;
   }
 }

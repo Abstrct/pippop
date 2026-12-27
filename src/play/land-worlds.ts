@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { cast } from '../world/craft';
+import { world } from '../world/world';
 import { P, felt, geo, glass, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { Scene, TAU, at, bead, clamp, group, handle, mark, plate, rim, star, swipes, studs, shade } from './land-kit';
 import type { Activity, Touch } from './types';
@@ -528,6 +529,16 @@ export function night(s: Scene): Activity {
     audio.chime('tap');
   }
   const light=new T.PointLight(0xffc854,0,6);light.position.set(-2.01,1.74,1.26);root.add(light);
+  // A point light changes the shader for every lit material, even at zero
+  // intensity. Draw the day with the usual lighting and queue the lamp's
+  // shaders together before the child pulls down the sun.
+  light.visible=false;
+  requestAnimationFrame(()=>{
+    if(ctx.gone() || !world.ok || light.visible)return;
+    light.visible=true;
+    try { world.renderer.compile(world.scene,world.camera); }
+    finally { light.visible=false; }
+  });
   let amount=0, target=0, dim=false;
   const tint=new T.Color(), day=new T.Color(0x72dbff), nightColor=new T.Color(0x171656);
   const pats=new Map<number,number>();
@@ -588,6 +599,7 @@ export function night(s: Scene): Activity {
       bear.bear!.crown.visible=k<=.46;
       bear.bear!.right.rotation.z=.6*(1-k);
       light.intensity=((dim?.64:8)+glow*6)*k;
+      light.visible=light.intensity>0;
       for(const [i,m] of stars.entries()) {
         m.visible=k>.01;
         m.scale.setScalar(k*(.23+(i%4)*.116)*(.91+.18*Math.sin(i+t*3)));
