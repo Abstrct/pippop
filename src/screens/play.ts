@@ -2,7 +2,9 @@ import * as T from 'three';
 import { h } from '../core/dom';
 import { audio } from '../core/audio';
 import { retryPage } from '../core/retry';
-import { wallet } from '../wallet/wallet';
+import { loadPlayer, player } from '../session';
+import { loadToy } from '../launch';
+import { readVault } from '../wallet/vault';
 import { world } from '../world/world';
 import { Daylight } from '../world/clouds';
 import { reducedMotion } from '../world/kit';
@@ -10,10 +12,10 @@ import { drumStage } from '../world/drum';
 import { icon } from '../ui/icons';
 import { portrait } from '../ui/portrait';
 import logo from '../ui/wordmark.svg';
-import { soundBox } from '../play/sound';
+import { primeSound, soundBox } from '../play/sound';
 import { showGesture, touchFeedback } from '../play/gesture';
 import { tray, picture } from '../play/tray';
-import { toys, factories, family } from '../play/catalog';
+import { toys, family, choice } from '../play/catalog';
 import type { Activity, Hint, Point, Touch } from '../play/types';
 import type { Ctx, Screen } from './types';
 import '../play/play.css';
@@ -30,7 +32,15 @@ const skies = [
 export function play(ctx: Ctx): Screen {
   const button = (label: string, cls: string, run: () => void, ...parts: Node[]) =>
     h('button',{ type: 'button', class: 'play-round '+cls, 'aria-label':label, onclick: run }, ...parts);
-  const home = () => ctx.go(wallet.active?.playerId ? '#/' : '#/hi');
+  async function home() {
+    if (!player && readVault()) {
+      const ticket = version;
+      try { await loadPlayer(); }
+      catch { return retryPage(link, () => el.isConnected && ticket === version); }
+      if (!el.isConnected || ticket !== version || link !== location.hash) return;
+    }
+    ctx.go(player?.wallet.active?.playerId ? '#/' : '#/hi');
+  }
   const exits = h('div',{class:'play-exits'},button('Home','',home,icon('home',34)));
   // A known room can be reopened directly. A deep link must never
   // send the child back to another website or a setup screen.
@@ -45,7 +55,10 @@ export function play(ctx: Ctx): Screen {
     h('img',{src:logo,alt:'Pip Pop',draggable:false}));
   const surface = h('div',{class:'play-surface live',role:'button',tabIndex:0});
   const grid = h('span',{class:'play-grid'},h('i'),h('i'),h('i'),h('i'));
-  const bunch = h('span',{class:'play-bunch'},portrait(2,36),portrait(11,36),portrait(1,36));
+  // Drawings are ready instantly. On a slow connection let the first
+  // tap's recording finish before fetching the optional photo sheet.
+  const recording = world.renderer ? primeSound(choice(ctx.param).num) : undefined;
+  const bunch = h('span',{class:'play-bunch'}, ...[2,11,1].map(n => portrait(n,36,recording)));
   const choose = button('All toys','play-choose',() => drawer.hidden ? open() : close(),bunch,grid);
   const next = button('Next toy','play-next',() => drawer.hidden ? select(id%toys.length+1) : picker.turn(1), h('i',{class:'play-arrow'}));
   const prev = button('Previous toy','play-prev',() => drawer.hidden ? select(id===1 ? toys.length : id-1) : picker.turn(-1), h('i',{class:'play-arrow'}));
@@ -226,14 +239,15 @@ export function play(ctx: Ctx): Screen {
     // During a temporary outage the renderer still exists and will recover.
     if (!world.renderer) { surface.removeAttribute('aria-busy'); frame(); return; }
     try {
-      const make = await factories[family(num)]();
+      const toy = loadToy(family(num));
+      if (ticket > 1) primeSound(num);
+      const make = await toy;
       if (ticket !== version || link !== location.hash) return;
       if (mounted) clearStage();
       compose(num);
       const sounds = soundBox();
       const day = skies[Math.floor((num-1)/8)] ?? normal;
       world.scene.background = day;
-      sounds.prime(num);
       const group = new T.Group(), root = new T.Group();
       const drum = drumStage();
       group.add(drum,root);
@@ -380,11 +394,10 @@ export function play(ctx: Ctx): Screen {
     e.preventDefault();
   }
   function visibility() { if (document.hidden) cancel(); }
+  function unmute() { if (world.renderer) primeSound(id); }
   function start(param?:string) {
-    const n = Number(param);
-    const show = /^show-([1-9]|1[0-9]|2[0-2])$/.exec(param ?? '');
-    if (show) void select(48,+show[1]);
-    else void select(Number.isInteger(n) && n>=1 && n<=toys.length ? n : 4);
+    const { num, lead } = choice(param);
+    void select(num,lead);
   }
   // If Home also failed to download, finish any interrupted toy switch.
   function resume() {
@@ -392,6 +405,7 @@ export function play(ctx: Ctx): Screen {
   }
   document.addEventListener('visibilitychange',visibility);
   window.addEventListener('hashchange',resume);
+  window.addEventListener('pippop:unmute',unmute);
   window.addEventListener('keydown',key);
   window.addEventListener('blur',cancel);
   window.addEventListener('resize',cancel);
@@ -401,6 +415,7 @@ export function play(ctx: Ctx): Screen {
     version++; cancel(); observer.disconnect();
     document.removeEventListener('visibilitychange',visibility);
     window.removeEventListener('hashchange',resume);
+    window.removeEventListener('pippop:unmute',unmute);
     window.removeEventListener('keydown',key); window.removeEventListener('blur',cancel);
     window.removeEventListener('resize',cancel);
     window.removeEventListener('webglcontextlost',cancel,true);

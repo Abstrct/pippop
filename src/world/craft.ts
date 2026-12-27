@@ -130,25 +130,34 @@ export function cast(id: string, build: (g: T.Group) => void, kind: Finish = 'en
     const rgb = new Float32Array(points.length);
     const uv = kind === 'plush' ? new Float32Array(vertices * 2) : null;
     const faces = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
-    const point = new T.Vector3(), normal = new T.Matrix3();
+    const normal = new T.Matrix3();
     const surfaces: Patch[] = [];
     let begin = 0, next = 0;
     for (const piece of pieces) {
       surface(piece.geometry, begin, surfaces);
+      // These recipes all use tightly packed position and normal triples.
+      // Copy the whole assembly in one pass, with no per-vertex objects.
       const { position, normal: local } = piece.geometry.attributes;
-      normal.getNormalMatrix(piece.matrixWorld);
-      for (let i = 0; i < position.count; i++) {
-        const j = 3 * (begin + i);
-        point.fromBufferAttribute(position, i).applyMatrix4(piece.matrixWorld).toArray(points, j);
-        point.fromBufferAttribute(local, i).applyNormalMatrix(normal).toArray(normals, j);
-        piece.material.color.toArray(rgb, j);
-        if (uv) {
-          uv[2 * (begin + i)] = piece.geometry.attributes.uv.getX(i);
-          uv[2 * (begin + i) + 1] = piece.geometry.attributes.uv.getY(i);
-        }
+      const p = position.array, n = local.array, m = piece.matrixWorld.elements;
+      const a = normal.getNormalMatrix(piece.matrixWorld).elements;
+      const {r,g,b} = piece.material.color;
+      for (let i = 0, j = 3*begin; i < p.length; i+=3, j+=3) {
+        const x = p[i], y = p[i+1], z = p[i+2];
+        points[j]   = m[0]*x + m[4]*y + m[8]*z + m[12];
+        points[j+1] = m[1]*x + m[5]*y + m[9]*z + m[13];
+        points[j+2] = m[2]*x + m[6]*y + m[10]*z + m[14];
+        const nx = n[i], ny = n[i+1], nz = n[i+2];
+        const u = a[0]*nx + a[3]*ny + a[6]*nz;
+        const v = a[1]*nx + a[4]*ny + a[7]*nz;
+        const w = a[2]*nx + a[5]*ny + a[8]*nz;
+        const scale = 1/(Math.sqrt(u*u + v*v + w*w) || 1);
+        normals[j] = u*scale; normals[j+1] = v*scale; normals[j+2] = w*scale;
+        rgb[j] = r; rgb[j+1] = g; rgb[j+2] = b;
       }
-      const index = piece.geometry.index;
-      for (let i = 0; i < (index?.count ?? position.count); i++) faces[next++] = begin + (index?.getX(i) ?? i);
+      if (uv) uv.set(piece.geometry.attributes.uv.array, 2*begin);
+      const index = piece.geometry.index?.array;
+      if (index) for (let i=0; i<index.length; i++) faces[next++] = begin+index[i];
+      else for (let i=0; i<position.count; i++) faces[next++] = begin+i;
       begin += position.count;
     }
     const shape = new T.BufferGeometry();

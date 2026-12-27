@@ -20,7 +20,7 @@ export function fillPicture(slot: HTMLElement, photo: HTMLImageElement, drawings
 
 /** One shared image, cropped in the button. Keep the familiar symbol if
  * pictures are unavailable, including for a toy newer than this client. */
-export function portrait(id:number, size:number) {
+export function portrait(id:number, size:number, after?:Promise<unknown>) {
   const fallback=()=>icon(toy(id).icon,size);
   if(!Number.isInteger(id)||id<1||id>22)return fallback();
   const frame=h('span',{class:'ic toy-portrait','aria-hidden':'true'});
@@ -29,7 +29,9 @@ export function portrait(id:number, size:number) {
     style:{left:-((id-1)%6)*100+'%',top:-Math.floor((id-1)/6)*100+'%'},
   });
   photo.draggable=false;
-  photo.src=import.meta.env.BASE_URL+'toys.webp';
+  const src=import.meta.env.BASE_URL+'toys.webp';
+  if (after) void after.then(() => { if (frame.isConnected) photo.src=src; });
+  else photo.src=src;
   fillPicture(frame,photo,()=>{
     const symbol=fallback();
     symbol.classList.remove('ic');

@@ -26,8 +26,17 @@ function analytics(): Plugin {
     name: 'pippop-analytics',
     apply: 'build',
     transformIndexHtml: () => (GA_ID ? [
-      { tag: 'script', attrs: { async: true, src: `https://www.googletagmanager.com/gtag/js?id=${GA_ID}` }, injectTo: 'head' },
-      { tag: 'script', children: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}',{send_page_view:false});`, injectTo: 'head' },
+      // Queue the initial view as usual. Keep third-party code off the first-frame path.
+      { tag: 'script', children: `
+        window.dataLayer=window.dataLayer||[];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js',new Date());gtag('config','${GA_ID}',{send_page_view:false});
+        window.addEventListener('pippop:ready',()=>{
+          const tag=document.createElement('script');
+          tag.src='https://www.googletagmanager.com/gtag/js?id=${GA_ID}';
+          tag.fetchPriority='low';
+          document.head.append(tag);
+        },{once:true});`, injectTo: 'head' },
     ] : []),
   };
 }
@@ -35,7 +44,7 @@ function analytics(): Plugin {
 /** Points every absolute address at this build's site, dates the sitemap, and writes 404.html
  * (GitHub Pages serves it for any unknown path: it is the app shell, and the game routes itself). */
 function site(): Plugin {
-  let outDir = 'dist';
+  let outDir = 'dist', base = '/';
   const swap = (s: string) => s.split(HOME + '/').join(SITE + '/').split(HOME).join(SITE);
   // The star has its own art and CSS. Let it render during the download
   // while preserving cascade order before any room styles Vite adds later.
@@ -44,8 +53,17 @@ function site(): Plugin {
   }
   return {
     name: 'pippop-site',
-    configResolved(c) { outDir = c.build.outDir; },
-    transformIndexHtml: { order: 'post', handler: (html) => starFirst(swap(html)) },
+    configResolved(c) { outDir = c.build.outDir; base = c.base; },
+    transformIndexHtml: { order: 'post', handler(html, { bundle }) {
+      const shell = starFirst(swap(html));
+      if (!bundle) return shell;
+      // A module script normally waits for all dependencies of the
+      // preceding entry. Let the tiny star and room loader run on arrival.
+      const launch = Object.values(bundle).find(f => f.type === 'chunk' && f.isEntry && f.name === 'launch');
+      if (!launch) throw new Error('Missing launch module');
+      return { html: shell, tags: [{ tag: 'script', injectTo: 'body',
+        attrs: { type: 'module', async: true, crossorigin: true, src: base + launch.fileName } }] };
+    } },
     closeBundle() {
       const dist = resolve(process.cwd(), outDir);   // outDir may be absolute (the smoke test builds into .smoke/)
       for (const f of ['robots.txt', 'sitemap.xml', 'llms.txt']) {
@@ -67,7 +85,23 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
-    rollupOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ }] } } },
+    // The HTML always requests index. A dynamic preload of the same script
+    // costs another request in WebKit when responses aren't cached.
+    modulePreload: {
+      resolveDependencies: (_, files, { hostType }) => hostType === 'js'
+        ? files.filter(file => !/^assets\/index-[\w-]+\.js$/.test(file)) : files,
+    },
+    rollupOptions: {
+      input: { index: resolve('index.html'), launch: resolve('src/launch.ts') },
+      // Avoid spending a connection on each tiny shared helper before
+      // the renderer and the first room's CSS can begin downloading.
+      output: { codeSplitting: { groups: [
+        { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ },
+        { name: 'controls', test: /[\\/]src[\\/](?:core[\\/](?:dom|util)\.ts|lore\.ts|ui[\\/](?:icons\.ts|wordmark\.svg))$/ },
+        { name: 'stage', test: /[\\/]world[\\/](?:craft|drum)\.ts$/ },
+        { name: 'parts', test: /[\\/]play[\\/](?:land-kit|network-kit|network-finish)\.ts$/ },
+      ] } },
+    },
   },
   worker: { format: 'es' },
   server: { port: 5197, host: true, cors: false, headers },

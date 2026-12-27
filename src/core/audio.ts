@@ -5,70 +5,121 @@ const MUTE = 'pippop.quiet';
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
 let echo: DelayNode | null = null;
-// Route changes and sample priming run before the first gesture. Don't
-// open an audio device or queue sounds that would play all at once later.
+// Touch WebKit may grant playback on release, then interrupt it again on a
+// phone call or a trip to the lock screen. Retry in the next real gesture.
 let activated = false;
-const gestures = ['pointerdown', 'keydown', 'click'];
+let pressedAt = Infinity;
 function activate(event: Event) {
-  if (!event.isTrusted) return;
-  // Let the click actually change the switch before opening an output.
-  if (event.type==='pointerdown' && event.target instanceof Element &&
-      event.target.closest('button[aria-label=Sound]')) return;
-  activated = true;
-  for (const type of gestures) document.removeEventListener(type, activate, true);
-  // Open before the toy starts timing a tap. A slow audio device can
-  // otherwise make the very first pat look like a long press.
-  if (event.type === 'pointerdown') {
-    const c = ac();
-    // Some touch browsers only grant playback on release.
-    if (c?.state === 'suspended') document.addEventListener('pointerup', () => {
-      if (c.state === 'suspended' && !quiet()) void c.resume();
-    }, { capture: true, once: true });
+  if (!event.isTrusted || document.hidden || (ctx?.state === 'running' && out)) return;
+  if (event instanceof KeyboardEvent && event.key === 'Tab') return;
+  if (event.target instanceof Element && event.target.closest('button[aria-label=Sound]')) {
+    if (event.type === 'click') activated = true; // toggle() handles unmute
+    return;
   }
+  activated = true;
+  if (event.type === 'pointerdown' && (event as PointerEvent).isPrimary) pressedAt = performance.now();
+  // A child may hold the first key longer than the normal deadline.
+  // A release-only unlock gets one response, even after an interruption.
+  if ((event.type === 'pointerup' || event.type === 'touchend') &&
+      ctx && ctx.state !== 'running' && attack && attack.at >= pressedAt) {
+    attack.at = performance.now();
+  }
+  openOutput(event);
 }
-for (const type of gestures) globalThis.document?.addEventListener(type, activate, true);
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
+  globalThis.document?.addEventListener(type, activate, {capture: true, passive: true});
+}
 
-// In Mac Chrome the first AudioContext can wait synchronously for the
-// output device for seconds. Let a media element warm it asynchronously
-// on the gesture with four silent 8-bit WAV samples, entirely in memory.
-let tried = false, waiting = false;
-let attack: (() => void) | undefined;
+// One short-lived response while a device wakes. Scheduling on a suspended
+// context instead would play *all* the missed sounds together when it runs.
+let attack: { at: number; play: () => void } | undefined;
+let lastToy = -Infinity;
+const maxAge = 120;
+function defer(play: () => void, generic = false) {
+  if (!activated || document.hidden || quiet()) return true;
+  const at = performance.now();
+  lastToy = at;
+  if (ctx?.state === 'running' && out) return false;
+  // A generic tap from navigation mustn't replace a freshly struck key.
+  if (!generic || !attack || at - attack.at > maxAge) attack = { at, play };
+  return true;
+}
+function ready() {
+  if (ctx?.state !== 'running') return;
+  const hit = attack;
+  attack = undefined;
+  if (hit && performance.now() - hit.at <= maxAge && !document.hidden && !quiet()) hit.play();
+}
+
+// Mac Chrome's default AudioContext constructor can block the UI for
+// seconds. A silent sink can be created immediately. Switch that same
+// context to the system default asynchronously, without selecting a named
+// device. Keep the silent context private until actual output is ready.
+type Switchable = AudioContext & {
+  readonly sinkId: string | {type: 'none'};
+  setSinkId(id: string): Promise<void>;
+};
+let triedSink = false, triedMedia = false, triedAfterPaint = false, waiting = false;
+const deviceTimeout = 15000;
+async function connectDefault() {
+  let device: Switchable | undefined;
+  // A stalled device switch must leave subsequent gestures a way to retry.
+  let timer = 0;
+  const timeout = new Promise<never>((_, reject) => { timer = window.setTimeout(reject, deviceTimeout); });
+  try {
+    const options = { latencyHint: 'interactive', sinkId: { type: 'none' } } as const;
+    device = new AudioContext(options) as Switchable;
+    if (typeof device.sinkId === 'object') await Promise.race([device.setSinkId(''), timeout]);
+    if (!document.hidden && !quiet()) await Promise.race([device.resume(), timeout]);
+    if (document.hidden || quiet()) await Promise.race([device.suspend(), timeout]);
+    ctx = device;
+    ctx.onstatechange = ready;
+    out = null;
+  } catch {
+    void device?.close().catch(() => {});
+    attack = undefined;
+  } finally { clearTimeout(timer); waiting = false; }
+  if (ctx) openOutput();
+}
 function warmOutput() {
-  if (tried) return waiting;
-  tried = true;
+  if (triedMedia) return false;
   if (!navigator.platform.startsWith('Mac') || !navigator.userAgent.includes('Chrome/')) return false;
+  if (!triedSink && globalThis.isSecureContext && globalThis.AudioContext &&
+      'setSinkId' in AudioContext.prototype) {
+    triedSink = waiting = true;
+    void connectDefault();
+    return true;
+  }
+  // Older Chromium: let a media element warm the speaker with four silent
+  // WAV samples. Don't force a cold constructor if the probe times out.
+  triedMedia = true;
   const tone = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA');
   waiting = true;
-  const start = performance.now();
-  const finish = () => {
+  let finished = false;
+  const finish = (ok: boolean) => {
+    if (finished) return;
+    finished = true;
     clearTimeout(timer);
     waiting = false;
-    attack = undefined;
-    tone.pause();
-  };
-  const timer = setTimeout(finish,10000);
-  // A blocked or stalled media element falls back to normal Web Audio on
-  // the next input. Avoid replaying old taps when a slow device wakes up.
-  void tone.play().then(() => {
-    if (!waiting) return;
-    waiting = false;
     try {
-      if (!document.hidden && ac() && performance.now()-start < 160) attack?.();
-    } finally { finish(); }
-  },finish);
+      if (ok) openOutput();
+      else attack = undefined;
+    } finally { tone.pause(); }
+  };
+  const timer = setTimeout(() => finish(false), deviceTimeout);
+  void tone.play().then(() => finish(true), () => finish(false));
   return true;
 }
 
-// Keyboard activation may request a note without a preceding pointerdown.
-function pending() {
-  return waiting || (!tried && activated && !quiet() && warmOutput());
-}
-
-function ac(): AudioContext | null {
-  if (!activated || quiet()) return null;
-  if (!ctx) {
-    if (warmOutput()) return null;
-    try { ctx = new AudioContext(); } catch { return null; }
+function openOutput(event?: Event) {
+  if (waiting || !activated || quiet() || document.hidden) return;
+  if (!ctx || ctx.state === 'closed') {
+    if (warmOutput()) return;
+    try { ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
+    ctx.onstatechange = ready;
+    out = null;
+  }
+  if (!out) {
     out = ctx.createGain(); out.gain.value = 0.55; out.connect(ctx.destination);
     // a little room: a soft echo makes the music box shimmer
     echo = ctx.createDelay(1); echo.delayTime.value = 0.23;
@@ -76,8 +127,24 @@ function ac(): AudioContext | null {
     const wet = ctx.createGain(); wet.gain.value = 0.22;
     echo.connect(fb); fb.connect(echo); echo.connect(wet); wet.connect(out);
   }
-  if (ctx.state === 'suspended') void ctx.resume();
-  return ctx;
+  if (ctx.state === 'running') { ready(); return; }
+  // Desktop WebKit can block *inside* resume() while macOS locates a
+  // speaker. Keep the context creation in the gesture, let that mouse
+  // click land and paint, then resume. Never defer a touch or key unlock.
+  if (!triedAfterPaint && ctx.state === 'suspended' && event instanceof PointerEvent && event.pointerType === 'mouse' &&
+      !navigator.maxTouchPoints && navigator.platform.startsWith('Mac') &&
+      /AppleWebKit\//.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent)) {
+    if (event.type === 'pointerdown') return;
+    if (event.type === 'pointerup') {
+      triedAfterPaint = waiting = true;
+      requestAnimationFrame(() => setTimeout(() => { waiting = false; openOutput(); }, 0));
+      return;
+    }
+  }
+  void ctx.resume().then(ready, () => {}); // retry on release, including iOS 'interrupted'
+}
+function ac() {
+  return ctx?.state === 'running' ? ctx : null;
 }
 let mutedHere = false;
 // A full store may still return an old value after a failed write.
@@ -118,7 +185,10 @@ function puff(at = 0, dur = 0.08, gain = 0.3, freq = 1800) {
   const len = Math.floor(c.sampleRate * dur);
   const buf = c.createBuffer(1, len, c.sampleRate);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  for (let i = 0; i < len; i++) {
+    const envelope = 1 - i / len;
+    d[i] = (Math.random() * 2 - 1) * envelope * envelope * envelope;
+  }
   const s = c.createBufferSource(); s.buffer = buf;
   const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.4;
   const g = c.createGain(); g.gain.value = gain;
@@ -131,24 +201,24 @@ const P = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98
 export type Chime = 'tap' | 'yay' | 'uh' | 'boop' | 'pop' | 'bonk' | 'boing' | 'dig' | 'whoosh' | 'make' | 'grab' | 'squeak' | 'shake' | 'open' | 'hug' | 'nap' | 'wake';
 
 class Toys {
+  // The document's first tap bubbles after the toy's own response.
+  // Leave explicit tap sounds (e.g. marching) alone.
+  firstTap() { if (performance.now() - lastToy >= 60) this.chime('tap'); }
+  whenReady(play: () => void) { if (!defer(play)) play(); }
   output() {
     const context = ac();
     return context && out ? { context, out } : null;
   }
   percussion() {
-    if (pending()) { attack = () => this.percussion(); return; }
+    if (defer(() => this.percussion())) return;
     slide(265, 56, 0, .21, .27, 'sine'); puff(0, .05, .19, 750);
   }
   hum(freq: number) {
-    if (pending()) { attack = () => this.hum(freq); return; }
+    if (defer(() => this.hum(freq))) return;
     note(freq, 0, .11, 1.3, 'triangle', false);
   }
   chime(name: Chime) {
-    if (pending()) {
-      // Keep one prompt response. The general tap mustn't replace a piano key.
-      if (!attack || name !== 'tap') attack = () => this.chime(name);
-      return;
-    }
+    if (defer(() => this.chime(name), name === 'tap')) return;
     switch (name) {
       case 'tap': note(P[2 + Math.floor(Math.random() * 4)], 0, 0.16, 0.5); break;
       case 'yay': [0, 2, 4, 7].forEach((k, i) => note(P[k], i * 0.08, 0.2, 0.9)); break;
@@ -171,7 +241,7 @@ class Toys {
   }
   /** Engine compatibility: a struck bell, and the old stingers. */
   bell(freq = 523.25, gain = 0.2, decay = 1.6) {
-    if (pending()) { attack = () => this.bell(freq,gain,decay); return; }
+    if (defer(() => this.bell(freq,gain,decay))) return;
     note(freq, 0, Math.min(0.3, gain * 1.2), Math.min(2.4, decay));
   }
   stinger(name: string, _gain = 0.6) {
@@ -189,10 +259,15 @@ class Toys {
     if (q) {
       attack = undefined;
       window.dispatchEvent(new Event('pippop:mute'));
-      ambience.stop(); void ctx?.suspend();
+      ambience.stop();
+      // A suspended context freezes its queue. Disconnect the old notes and
+      // echoes so that unmuting can't bring the previous toy back to life.
+      out?.disconnect(); echo?.disconnect(); out = echo = null;
+      if (ctx && ctx.state !== 'closed') void ctx.suspend().catch(() => {});
       try { window.speechSynthesis?.cancel(); } catch { /* no speech service */ }
     } else {
-      if (ctx) void ctx.resume(); else ac();
+      openOutput();
+      window.dispatchEvent(new Event('pippop:unmute'));
       ambience.start();
     }
     return q;
@@ -208,7 +283,7 @@ class MusicBox {
   start() {
     if (this.timer || quiet()) return;
     const tick = () => {
-      if (document.hidden || document.body.dataset.room === 'play') return;
+      if (document.hidden || document.body.dataset.room === 'play' || !ac() || quiet()) return;
       const k = this.tune[this.step % this.tune.length];
       if (k >= 0) {
         const jig = Math.random() < 0.12 ? (Math.random() < 0.5 ? 1 : -1) : 0;

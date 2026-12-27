@@ -95,33 +95,55 @@ export function sharedMaterial<M extends THREE.Material>(name: string, make: () 
   return m;
 }
 
-// RoundedBoxGeometry expands a BoxGeometry to one vertex per triangle
-// corner. Restore its grid indices after rounding. Face boundaries stay
-// split for the wood grain, and the original normals survive verbatim.
-const grids = new Map<number, { indices: Uint16Array; sample: Uint16Array }>();
-function roundedBox(w: number, h: number, d: number, radius: number) {
-  const segments = radius < 0.04 ? 2 : radius < 0.08 ? 3 : 4;
-  const box = new RoundedBoxGeometry(w, h, d, segments, radius);
-  if (box.index) return box;
-  let grid = grids.get(segments);
-  if (!grid) {
-    const n = 2 * segments + 1;
-    const template = new THREE.BoxGeometry(1, 1, 1, n, n, n);
-    const indices = new Uint16Array(template.index!.array);
-    const sample = new Uint16Array(template.attributes.position.count);
-    for (let i = 0; i < indices.length; i++) sample[indices[i]] = i;
-    grids.set(segments, grid = { indices, sample });
-  }
-  const { indices, sample } = grid;
-  if (box.attributes.position.count !== indices.length) return box;
-  box.setIndex(new THREE.BufferAttribute(indices.slice(), 1));
-  for (const [key, attribute] of Object.entries(box.attributes)) {
+// The direction of each corner normal depends only on grid resolution.
+// Index one rounded box per resolution and stretch its six flat panels
+// for subsequent sizes. Keep the same arc lengths in each face's UVs.
+class RoundedGrid extends THREE.BufferGeometry {
+  readonly type = 'RoundedBoxGeometry';
+}
+const grids = new Map<number, RoundedGrid>();
+function boxGrid(segments: number) {
+  const grid = grids.get(segments);
+  if (grid) return grid;
+  const n = 2 * segments + 1;
+  const indices = new THREE.BoxGeometry(1, 1, 1, n, n, n).index!;
+  const shape = new RoundedBoxGeometry(2, 2, 2, segments, .5);
+  const sample = new Uint16Array(6 * (n+1)**2);
+  for (let i = 0; i < indices.count; i++) sample[indices.getX(i)] = i;
+  const template = new RoundedGrid().setIndex(indices);
+  for (const [key, attribute] of Object.entries(shape.attributes)) {
     const n = attribute.itemSize;
     const packed = new Float32Array(sample.length * n);
     for (let i = 0; i < sample.length; i++) {
       for (let j = 0; j < n; j++) packed[i*n+j] = attribute.array[sample[i]*n+j];
     }
-    box.setAttribute(key, new THREE.BufferAttribute(packed, n));
+    template.setAttribute(key, new THREE.BufferAttribute(packed, n));
+  }
+  grids.set(segments, template);
+  return template;
+}
+
+function roundedBox(w: number, h: number, d: number, radius: number) {
+  const box = boxGrid(radius < .04 ? 2 : radius < .08 ? 3 : 4).clone();
+  const {position,normal,uv} = box.attributes;
+  const p = position.array, v = normal.array, t = uv.array;
+  const x = w/2-radius, y = h/2-radius, z = d/2-radius;
+  for (let i = 0; i < p.length; i += 3) {
+    p[i] = Math.sign(p[i])*x + v[i]*radius;
+    p[i+1] = Math.sign(p[i+1])*y + v[i+1]*radius;
+    p[i+2] = Math.sign(p[i+2])*z + v[i+2]*radius;
+  }
+  // The template has one unit of straight edge and two 1/8-circle arcs.
+  const ratio = (side: number) => radius*(2 + Math.PI/2)/(side-2*radius+Math.PI/2*radius);
+  const fit = (u: number, k: number) => u < .5 ? u*k : 1-(1-u)*k;
+  const rw=ratio(w), rh=ratio(h), rd=ratio(d);
+  for (let face = 0; face < 6; face++) {
+    const a = face < 2 ? rd : rw, b = face===2 || face===3 ? rd : rh;
+    const end = (face+1)*t.length/6;
+    for (let i = face*t.length/6; i < end; i += 2) {
+      t[i] = fit(t[i],a);
+      t[i+1] = fit(t[i+1],b);
+    }
   }
   return box;
 }

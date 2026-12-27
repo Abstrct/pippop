@@ -1,6 +1,7 @@
 /* Build the site and serve it the way GitHub Pages does: files under the base path, 404.html for
  * unknown paths, and nothing outside the base (every request that tries is remembered). Shared by
  * the smoke test and the browser bench. */
+import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -28,7 +29,7 @@ export function build({ SITE, BASE, OUT }, { reuse = false } = {}) {
 const TYPES = { '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain', '.xml': 'application/xml', '.wasm': 'application/wasm' };
 
 /** Serve OUT under BASE on a free local port; resolves to { origin, outside, close }. */
-export async function serve({ BASE, OUT }) {
+export async function serve({ BASE, OUT }, { compress = false } = {}) {
   const outside = [];
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -42,8 +43,11 @@ export async function serve({ BASE, OUT }) {
     let file = abs.startsWith(OUT + sep) && existsSync(abs) && (await stat(abs)).isFile() ? abs : null;
     const code = file ? 200 : 404;
     if (!file) file = join(OUT, '404.html');
-    res.writeHead(code, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
-    res.end(await readFile(file));
+    const type = TYPES[extname(file)] || 'application/octet-stream';
+    const gzip = compress && /text|json|xml|javascript/.test(type) && req.headers['accept-encoding']?.includes('gzip');
+    const data = await readFile(file);
+    res.writeHead(code, { 'content-type': type, ...(gzip ? { 'content-encoding':'gzip' } : {}) });
+    res.end(gzip ? gzipSync(data) : data);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return { origin: `http://127.0.0.1:${server.address().port}`, outside, close: () => server.close() };

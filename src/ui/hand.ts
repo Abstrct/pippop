@@ -5,8 +5,7 @@
  * only ever points at things that are really there to press. */
 import { world } from '../world/world';
 import type { MatStage } from '../world/mat';
-import { empire } from '../game/empire';
-import { owned } from '../realm';
+import { player } from '../session';
 
 const IDLE_FIRST = 2600;   // a room never seen before: help comes quickly
 const IDLE = 7000;         // after that: only when someone is really stuck
@@ -77,7 +76,7 @@ export function mountGuide() {
     // Only local play, previews and navigation belong here. Never infer a
     // safe action from a button's size, colour or position in a group.
     if (document.querySelector('.veil,#boot') || document.activeElement?.matches('input,textarea,select')) return null;
-    const p = empire.commander;
+    const p = player?.empire.commander;
     if (room==='book' && !document.querySelector('.book-page .flow.explored')) {
       const story=first('.book-page .flow');
       if (story) return story;
@@ -92,13 +91,13 @@ export function mountGuide() {
         return first('.welcome-actions .start-btn .play-mark');
       case 'mat': {
         if (document.querySelector('.mat-room .toy-card:not([hidden])')) return null;
-        if (p && (!owned(p,14) || !owned(p,15))) return first('.mat-room a.fab[href="#/toys"]');
+        if (p && (!player?.owned(p,14) || !player?.owned(p,15))) return first('.mat-room a.fab[href="#/toys"]');
         return first('.mat-room .toybox button[data-key]');
       }
       case 'toys': {
         if (document.querySelector('.toy-room .toy-card:not([hidden])'))
           return first('.toy-room .toy-card a[href^="#/play/show-"]');
-        if (p) for (const id of [14, 15, 20]) if (!owned(p, id)) { const b = first(`[data-key="toy:${id}"]:not(.off)`); if (b) return b; }
+        if (p) for (const id of [14, 15, 20]) if (!player?.owned(p, id)) { const b = first(`[data-key="toy:${id}"]:not(.off)`); if (b) return b; }
         return first('.toy-room .toy-strip button[data-key]:not(.off)');
       }
       case 'sky': {
@@ -118,7 +117,7 @@ export function mountGuide() {
   function matDemo(): boolean {
     if (!world.ok || matchMedia('(prefers-reduced-motion: reduce)').matches || store.get(DEMO) || document.body.dataset.room !== 'mat' ||
       document.querySelector('.veil,#boot,.mat-room .toy-card:not([hidden])') || location.hash.startsWith('#/mat/')) return false;
-    const p = empire.commander;
+    const p = player?.empire.commander;
     const bear = p ? [...p.structs.values()].find((s) => s.typeId === 1 && !s.destroyed && s.built) : undefined;
     const st=world.current as MatStage | null;
     if (!bear || !st?.anchor) return false;

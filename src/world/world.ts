@@ -42,6 +42,7 @@ class World {
   camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   private stage: Stage | null = null;
   private frozen = false;
+  private firstScene = true;
   private idleAt = 0;
   private drawnAt = 0;
   private wake = () => { this.idleAt = performance.now() + 10_000; };
@@ -455,6 +456,12 @@ class World {
     if (idle && time - this.drawnAt < (reduced ? 200 : 1000 / 30) - 1) return;
     this.drawnAt = time;
     if (!paused) this.govern(idle);
+    // Submit the first stage's material programs together. In particular,
+    // WebKit can link them in parallel before the first uniform lookup.
+    if (this.firstScene && st) {
+      this.firstScene = false;
+      this.renderer.compile(this.scene, this.camera);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 

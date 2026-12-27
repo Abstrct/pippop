@@ -70,6 +70,8 @@ On the Book’s first page, tap a picture row to open a pop-up story. Press the 
 
 | Command | What to look for |
 |---|---|
+| `pnpm smoke:startup` | Cold guest visits, first visible 3D frame, touch response, slow downloads and delayed setup. Set `STARTUP_CPU=1,4` for both local and throttled runs |
+| `pnpm smoke:audio` | First tap, touch release, interruptions, mute and late downloads using real sample decoding and simulated audio output |
 | `pnpm smoke:sky` | Hanging pets, swiping, both distances, cards, Find and Dice on an offline roster |
 | `pnpm smoke:guest` | Late replies, hatchlings, Bonk animals, 22 carousel pictures, all three stories and the trip back from Show |
 | `pnpm smoke:player` | A busy Mat, toy cards, timers and the Fridge with a local player fixture and signing disabled |

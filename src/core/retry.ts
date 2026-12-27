@@ -1,14 +1,6 @@
 import { confirmBox } from './dom';
 import { audio } from './audio';
-
-// WebKit can keep a failed module preload even across a page reload.
-// Remember only the site's own missing scripts, never every asset.
-const missed = new Set<string>();
-window.addEventListener('error', e => {
-  const link = e.target;
-  if (link instanceof HTMLLinkElement && link.rel === 'modulepreload' &&
-      link.href.startsWith(location.origin + import.meta.env.BASE_URL + 'assets/')) missed.add(link.href);
-}, true);
+import { missed } from './missed';
 
 // A toy that's still playable always gets a way to stay where it is.
 export async function retryPage(hash: string, current: () => boolean, ask = true) {

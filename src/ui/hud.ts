@@ -1,6 +1,6 @@
 /* The parts of the toy that never leave: the wordmark, your kid chip, the counters (stars, rocks,
  * juice, wind), the round dock buttons, the tray of shakes and rites in flight, and the big shout. */
-import { h, clear, morph } from '../core/dom';
+import { h, morph } from '../core/dom';
 import { icon } from './icons';
 import { empire } from '../game/empire';
 import { available } from '../game/funds';
@@ -13,6 +13,7 @@ import { fmtStars, fmtJuice, juice, kidName, short, toy, verbOf, clubColor, oops
 import { typeOf } from '../data/catalogue';
 import { openMe } from './me';
 import logo from './wordmark.svg';
+import type { Hud } from '../session';
 import './hud.css';
 
 const DOCK = [
@@ -20,15 +21,13 @@ const DOCK = [
   ['#/bonk', 'Bonk', 'd-bonk'], ['#/fridge', 'Fridge', 'd-fridge'], ['#/book', 'Book', 'd-book'],
 ];
 
-export function mountHud(root: HTMLElement) {
+export function mountHud({ root, top, row }: Hud) {
   /* top */
   const kid = h('button', { type: 'button', class: 'kid-chip', 'aria-label': 'Me', onclick: () => openMe() });
   const meters = h('div', { class: 'meters', role: 'group', 'aria-label': 'Stuff' });
-  const sound = h('button', { type: 'button', class: 'meter', 'aria-label': 'Sound', onclick: () => { audio.toggle(); paintSound(); } });
-  const top = h('header', { class: 'top' },
-    h('div', { class: 'top-l' }, h('a', { class: 'brand', href: '#/', 'aria-label': 'Pip Pop' }, h('img', { src: logo, alt: '', draggable: false })), kid),
-    h('div', { class: 'row', style: { gap: '8px', alignItems: 'flex-start', flexWrap: 'nowrap' } }, meters,
-      h('a', { class: 'pill red play-launch', 'aria-label': 'Play', href: '#/play/4' }, h('span', { class: 'play-mark' })), sound));
+  top.prepend(h('div', { class: 'top-l' }, h('a', { class: 'brand', href: '#/', 'aria-label': 'Pip Pop' }, h('img', { src: logo, alt: '', draggable: false })), kid));
+  row.prepend(meters,
+    h('a', { class: 'pill red play-launch', 'aria-label': 'Play', href: '#/play/4' }, h('span', { class: 'play-mark' })));
   /* dock */
   const dock = h('nav', { class: 'dock', 'aria-label': 'Rooms' });
   const links = DOCK.map(([href, word, cls], i) => h('a', { href, class: cls, 'aria-label': word, style: { '--room': (i * 100 / 6) + '%' } },
@@ -38,10 +37,7 @@ export function mountHud(root: HTMLElement) {
   const busy = h('div', { class: 'busy-list', 'aria-label': 'Busy', role: 'status' });
   const tray = h('div', { class: 'busy' }, busy);
   top.append(tray);
-  root.append(top, dock);
-
-  function paintSound() { sound.setAttribute('aria-pressed', String(!audio.quiet)); clear(sound); sound.append(icon(audio.quiet ? 'mute' : 'sound', 30)); }
-  paintSound();
+  root.append(dock);
 
   // built fresh and morphed in, so a counter that didn't change keeps its node (and a red throb keeps its beat)
   function paintTop() {

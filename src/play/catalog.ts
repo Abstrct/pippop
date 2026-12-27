@@ -39,3 +39,11 @@ export function family(id: number) {
   if (id >= 31 || [10,12,16,20].includes(id)) return 'land';
   return id >= 25 ? 'band' : 'surprise';
 }
+
+/** Shared by the first download and the playroom, including a shelf guest. */
+export function choice(param?: string) {
+  const show = /^show-([1-9]|1[0-9]|2[0-2])$/.exec(param ?? '');
+  if (show) return { num: 48, lead: +show[1] };
+  const n = Number(param);
+  return { num: Number.isInteger(n) && n >= 1 && n <= toys.length ? n : 4 };
+}

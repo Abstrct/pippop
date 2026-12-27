@@ -14,6 +14,8 @@
     "smoke:sky": "node scripts/sky.mjs",
     "smoke:guest": "node scripts/guest.mjs",
     "smoke:player": "node scripts/player.mjs",
+    "smoke:audio": "node scripts/audio.mjs",
+    "smoke:startup": "node scripts/startup.mjs",
     "smoke:graphics": "node scripts/graphics.mjs",
     "smoke:idle": "node scripts/idle.mjs",
     "smoke:play": "node scripts/play.mjs",

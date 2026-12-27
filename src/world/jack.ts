@@ -76,7 +76,6 @@ export function jack(box: T.Group, hinge: T.Group, reframe: (open: boolean)=>voi
       confetti(box,new T.Vector3(0,2.7,.57),{n:10,stars:true,power:1.712});
     } else if (act==='closed') {
       phase('open'); reframe(true);
-      load();
       audio.chime('open');
     } else if (act==='stay') {
       phase('down'); queued=true;
@@ -99,6 +98,9 @@ export function jack(box: T.Group, hinge: T.Group, reframe: (open: boolean)=>voi
     const still=reducedMotion();
     elapsed+=dt;
     pat=Math.max(0,pat-dt*2.417);
+    // Let the chime and the lid respond before building what's inside.
+    // The spring stays hidden during the first part of the lift.
+    if (act==='open' && !guest && (still || elapsed>=.09)) load();
     if(act==='open' && (still || elapsed>=.381)) {
       phase('up');
     } else if(act==='up' && (still || elapsed>=.699)) {
