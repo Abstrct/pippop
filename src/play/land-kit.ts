@@ -94,6 +94,7 @@ export class Scene {
     const toy = makeToy(type, { poseable: type === 1 });
     toy.root.position.set(x, y, z); toy.root.scale.setScalar(size);
     toy.root.userData.pick = 'toy' + this.toys.length;
+    toy.root.userData.playType = type;
     parent.add(toy.root); this.toys.push(toy); return toy;
   }
   batch(n: number, geometry: T.BufferGeometry, material: T.Material, parent: T.Object3D = this.root) {

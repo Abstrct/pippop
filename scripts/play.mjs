@@ -19,7 +19,7 @@ try {
   const ready = id => page.waitFor('document.querySelector(".play-room")?.dataset.toy === "'+id+
     '" && !!document.querySelector(".play-surface:not([aria-busy])")', { every: 45, timeout: 9000 });
   const touch = (type, ...points) => page.send('Input.dispatchTouchEvent', { type, touchPoints:points.map(([x,y],id)=>({x,y,id})) });
-  const pictures = () => page.waitFor(`document.querySelectorAll('.play-key img').length===8 &&
+  const pictures = (count=8) => page.waitFor(`document.querySelectorAll('.play-key img').length===${count} &&
     [...document.querySelectorAll('.play-key img')].every(i=>i.complete && i.naturalWidth===224)`);
   const targets = async selector => assert.deepEqual(await page.eval(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(el=>{
     const r = el.getBoundingClientRect();
@@ -72,9 +72,9 @@ try {
   await page.waitFor(`document.querySelector('${make}').getAttribute('aria-pressed') === 'true'`);
   for (let n=0;n<6;n++) {
     await page.clickSel('.play-pages button',{index:n});
-    await pictures();
+    await pictures(n===3?9:8);
     const ids = await page.eval('[...document.querySelectorAll(".play-key")].map(b=>Number(b.dataset.toy))');
-    assert.deepEqual(ids,Array.from({length:8},(_,i)=>8*n+i+1));
+    assert.deepEqual(ids,n===3?[25,26,27,28,29,30,31,49,32]:Array.from({length:8},(_,i)=>8*n+i+1));
     await targets('.play-key, .play-pages button');
   }
   await page.clickSel('.play-key[data-toy="41"]');
@@ -129,13 +129,15 @@ try {
   assert.ok(await page.eval(actor+'<-1.8'));
   await touch('touchStart',[195,470]); await touch('touchEnd');
   await page.waitFor(actor+'>0',{every:24,timeout:4000,what:'the puppet to replay the sweep'});
+  await page.clickSel('.play-next');
+  await ready(49);
   const keys = '.play-nav button,.play-head button,button[aria-label=Sound]';
   for (const [w,h,mobile] of [[1280,800,false],[390,844,true]]) {
     await page.setViewport(w,h,{mobile,scale:mobile?2:1});
     await sleep(170);
     await targets(keys);
     const stats=[];
-    for (let id=1;id<=48;id++) {
+    for (let id=1;id<=49;id++) {
       await page.clickSel('.play-next');
       await ready(id);
       await sleep(130);
@@ -221,15 +223,17 @@ try {
       assert.deepEqual(errors.slice(0,3),[], 'toy '+id+' '+JSON.stringify(errors.slice(0,3)));
     }
     stats.sort((a,b)=>a-b);
-    console.log(w+'×'+h+' · 48 scenes · '+stats.length+' intervals · median '+stats[stats.length>>1].toFixed(1)+'ms · p95 '+stats[Math.floor(.95*stats.length)].toFixed(1)+'ms');
+    console.log(w+'×'+h+' · 49 scenes · '+stats.length+' intervals · median '+stats[stats.length>>1].toFixed(1)+'ms · p95 '+stats[Math.floor(.95*stats.length)].toFixed(1)+'ms');
   }
   await page.emulateMedia({'prefers-reduced-motion':'reduce'});
   // Allow for the address bar and tab strip. At these short heights
   // the top button in the rail used to disappear underneath Sound.
-  for(const [w,h] of [[320,402],[320,568],[360,260],[568,320],[812,245],[844,390]]) {
+  for(const [w,h] of [[320,402],[320,568],[320,245],[360,260],[568,320],[812,245],[844,390]]) {
     await page.setViewport(w,h,{mobile:true});
     await sleep(200); await targets(keys);
     await page.clickSel('.play-choose'); await sleep(360);
+    await pictures(9);
+    if (process.env.PLAY_PREVIEW) await page.screenshot('.smoke/'+process.env.PLAY_PREVIEW+'-tray'+w+'-'+h+'.png');
     await targets('.play-key, .play-pages button, .play-nav button, button[aria-label=Sound]');
     await page.key('Escape');
     assert.ok(await page.eval('document.querySelector(".play-drawer").hidden'));
@@ -239,7 +243,7 @@ try {
   // Cold-starts and quick switches matter as much as settled frames. Run each
   // room with the motion preference set before mounting and change again rapidly.
   const saved = await page.eval('localStorage.getItem("pippop.music.pegs")');
-  await page.eval(`for (let id=1;id<=48;id++) {
+  await page.eval(`for (let id=1;id<=49;id++) {
     document.querySelector('.play-next').click();
     while (document.querySelector('.play-surface[aria-busy]')) await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
@@ -247,21 +251,21 @@ try {
     if (id!==30) document.querySelector('.play-surface').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   } return true;`,{timeout:30000});
   assert.equal(await page.eval('localStorage.getItem("pippop.music.pegs")'),saved);
-  await page.eval('for (let n=0;n<48;n++) document.querySelector(".play-next").click(); return true;');
-  await ready(48);
+  await page.eval('for (let n=0;n<49;n++) document.querySelector(".play-next").click(); return true;');
+  await ready(49);
   assert.ok(await page.eval('!document.body.classList.contains("land-ducks") && !document.querySelector(".play-drawer:not([hidden])")'));
   assert.deepEqual(page.errors(allowed).slice(0,3),[]);
   await page.key('ArrowRight'); await ready(1);
-  await page.key('ArrowLeft'); await ready(48);
+  await page.key('ArrowLeft'); await ready(49);
   // After the complete pass above the die starts a new round. Rapid
-  // rolls must still visit each of the 47 other toys exactly once.
+  // rolls must still visit each of the 48 other toys exactly once.
   const rolls=await page.eval(`const picks=[];
-    for(let i=0;i<47;i++){
+    for(let i=0;i<48;i++){
       document.querySelector('.play-dice').click();
       picks.push(Number(document.querySelector('.play-room').dataset.toy));
     }
     return picks;`);
-  assert.deepEqual([...rolls].sort((a,b)=>a-b),Array.from({length:47},(_,i)=>i+1));
+  assert.deepEqual([...rolls].sort((a,b)=>a-b),Array.from({length:48},(_,i)=>i+1));
   await ready(rolls.at(-1));
   await page.clickSel('.play-dice');
   const again=await page.eval('Number(document.querySelector(".play-room").dataset.toy)');

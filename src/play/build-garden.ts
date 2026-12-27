@@ -240,6 +240,11 @@ export function make(ctx: PlayContext): Activity {
     if (action==='pour') pour(i);
   }
   return {
+    receive:kind=>{
+      const i=dry()===-1?1:dry();
+      return {action:'drop',size:.76,to(out){out.set((i-1)*2.71,1.31,.27);},
+        onLand(){pour(i);if(kind==='flower')ctx.sound('giggle');}};
+    },
     down: grab,
     move(p) {
       if (!hand || hand.id!==p.id || (!hand.moved && Math.hypot(p.dx,p.dy)<.24)) return;

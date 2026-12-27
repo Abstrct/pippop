@@ -480,6 +480,14 @@ export function make(ctx:PlayContext):Activity{
     if(!cancelled)save();
   }
   return s.finish({
+    receive:kind=>({
+      action:'drop',size:.683,
+      to(out){cart.localToWorld(out.set(0,.19,.22));},
+      onLand() {
+        drop(cart.position.x);
+        if (kind==='marble'||kind==='bead'){drop(-2.43);drop(2.43);}
+      },
+    }),
     targets:()=>targets,down,move,up,
     hint(){
       if(!seq||seq%3===2){

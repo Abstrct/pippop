@@ -5,6 +5,7 @@ import { Scene, clamp, TAU, shade } from './land-kit';
 import { at, orb, box, disc, star, ring } from './network-kit';
 import { maple, detail, printMap, screw, turned } from './network-finish';
 import { putAway, unroll } from './paper';
+import { doodles, Stroke } from './doodles';
 import { dyes, favouriteColour, remember } from './memory';
 import type { Activity, Touch } from './types';
 
@@ -118,6 +119,7 @@ function easel(s: Scene) {
 
 export function paint(s: Scene):Activity {
   const {wells,sponge,duck,map,wood}=easel(s);
+  const pets=doodles(s);
   const ink=map.image.getContext('2d')! as CanvasRenderingContext2D;
   const blank=document.createElement('canvas');
   blank.width=ink.canvas.width; blank.height=ink.canvas.height;
@@ -168,7 +170,7 @@ export function paint(s: Scene):Activity {
   if(!painted && !undo) {
     for (const [x,y] of [[2.66,1.13],[5.17,.54],[1.08,2.67],[6.81,3.06],[5.38,4.08]]) print(x,y);
   }
-  type Brush={color:number; x:number; y:number; painting:boolean; distance:number};
+  type Brush={color:number; x:number; y:number; painting:boolean; distance:number; stroke?:Stroke};
   const brushes=new Map<number,Brush>();
   let scrubber:number|undefined;
   function draw(p:Touch) {
@@ -189,8 +191,10 @@ export function paint(s: Scene):Activity {
     }
     if(b.color<0) {
       sponge.position.set(x-width/2,floor+height-y-.17,.687);
-      if(!b.painting)audio.material('brush',.67);
+      if(!b.painting) {pets.clear(); audio.material('brush',.67);}
     } else {
+      (b.stroke??=new Stroke()).add(x-width/2,floor+height-y);
+      pets.watch(p);
       painted=true; undo=undefined; rainbow.visible=false;
       if(!b.painting) {
         for(const [u,v,r] of [[.253,.104,.063],[-.169,-.22,.039],[.157,.236,.028]]) {
@@ -216,6 +220,7 @@ export function paint(s: Scene):Activity {
       if(washed>=0)wash(1);
       const dip=p.key.startsWith('paint');
       const wipe=p.key==='toy0'||p.key==='wash';
+      if(!dip && !wipe && pets.grab(p))return;
       if(dip) {
         chosen=+p.key.slice(-1); dipped=true;
         remember('colour',dyes[chosen]);
@@ -232,13 +237,16 @@ export function paint(s: Scene):Activity {
       if(!dipped && !wipe)chosen=(chosen+1)%dyes.length;
     },
     move:draw,
+    hover:p=>pets.watch(p),
     up(p,cancelled) {
       const b=brushes.get(p.id);
-      if(!b)return;
+      if(!b){pets.release(p,cancelled);return;}
       if(!cancelled && hypot(p.dx,p.dy)>.16)draw(p);
       brushes.delete(p.id);
+      if(!cancelled && b.stroke && scrubber==null)pets.hatch(b.stroke,dyes[b.color]);
       if(scrubber===p.id)scrubber=undefined;
       if(!cancelled && b.color<0 && !b.painting && !brushes.size && hypot(p.dx,p.dy)<.37) {
+        pets.clear();
         for(const m of marks)m.trio[m.active].visible=false;
         if(undo) {
           ink.drawImage(undo,0,0); map.needsUpdate=true;
@@ -258,6 +266,7 @@ export function paint(s: Scene):Activity {
     tick(t,dt) {
       const still=reducedMotion();
       elapsed+=dt;
+      pets.tick(t,dt,still);
       if(washed>=0) {
         const prev=washed;
         wash(still?1:min(1,washed+dt*1.29));
@@ -290,7 +299,7 @@ export function paint(s: Scene):Activity {
         if(!still)toy.position.y=m.y+m.age*(m.active===2?1.43:.33);
       });
     },
-    hint:()=>[{x:-2.93,y:4.24},{x:2.87,y:2.61}],
+    hint:()=>pets.hint(elapsed),
     dispose(){
       // Release the erase pattern and its pristine backing sheet.
       ink.strokeStyle=ink.fillStyle='#000';

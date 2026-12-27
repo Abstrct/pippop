@@ -135,6 +135,11 @@ function orchestra(s:Scene):Activity {
     if (m.on) play(i); else audio.material('wood',.48);
   }
   return {
+    receive: kind=>({
+      action:'bounce',size:.671,beats:kind==='marble'||kind==='bead'?4:2,
+      to(out,i){const member=members[i];member.skin.localToWorld(out.set(-.59*member.d,.49,.784));},
+      onLand:play,
+    }),
     down:press,
     targets:hits.targets,
     tick(_,dt) {
@@ -292,6 +297,11 @@ function tower(s:Scene):Activity {
     return best;
   }
   return {
+    receive: kind=>({
+      action:'bounce',size:.668,beats:kind==='marble'?5:3,
+      to(out,i){ const row=rows[7-i];g.localToWorld(out.set(0,row.y+.19,row.r+.209));},
+      onLand(i){rows[7-i].life=1;answer=1;speed=.84;audio.material('glass',.87-i*.13);},
+    }),
     ...glissando(rows.length,rowAt,(i,p)=>{
       const row=rows[i];
       if (row.life<.91) audio.bell(bars[i+1],.135,.92);
@@ -454,6 +464,11 @@ function piano(s:Scene):Activity {
   }
   const switchTap=(p:Touch)=>p.key==='switch'||p.key.startsWith('toy')||(!p.key&&p.y-p.dy>2.4);
   return {
+    receive: kind=>({
+      action:'bounce',size:.679,beats:kind==='marble'?5:3,
+      to(out,i) { keys[1+i].key.localToWorld(out.set(0,.591,2.13)); },
+      onLand:i=>strike(1+i),
+    }),
     ...keysDown,
     targets:hits.targets,
     down(p) {
@@ -639,6 +654,11 @@ function animals(s:Scene):Activity {
     else s.ctx.sound((['duck','giggle','train'] as const)[i]);
   }
   return {
+    receive:kind=>({
+      action:'bounce',size:.794,beats:kind==='duck'?3:2,
+      to(out,i){pals[i].root.localToWorld(out.set(0,pals[i].height,.11));},
+      onLand:sing,
+    }),
     targets:hits.targets,
     down(p) {
       if (p.key==='switch'||(!p.key&&p.y<.7)) {
@@ -833,6 +853,11 @@ function musicBox(s:Scene):Activity {
   }
   const pose=new T.Matrix4(),size=new T.Vector3();
   return {
+    receive:kind=>({
+      action:'bounce',size:.642,beats:kind==='marble'?5:3,
+      to(out,i){keys[i].bell.localToWorld(out.set(0,.59,0));},
+      onLand:strike,
+    }),
     down:press,
     targets:hits.targets,
     tick(_,dt) {

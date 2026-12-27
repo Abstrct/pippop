@@ -43,14 +43,14 @@ Omit `--card-only` to regenerate the app icons too. To render the icons alone fr
 
 ## Playroom
 
-The red triangle opens the playroom at `#/play/4`. The pictures in the middle open six trays of eight toys. Arrows cycle through every toy. The die finds an unvisited one until you've seen all 48. Home returns a guest to the welcome screen and a player to their mat. A second picture returns to the room you came from. Each toy has a direct link at `#/play/1` through `#/play/48`. Changing toys replaces the link so a single Back returns to the previous room.
+The red triangle opens the playroom at `#/play/4`. The pictures in the middle open six trays of toys. Arrows cycle through every toy. The die finds an unvisited one until you've seen all 49. Home returns a guest to the welcome screen and a player to their mat. A second picture returns to the room you came from. Each toy has a direct link at `#/play/1` through `#/play/49`. Changing toys replaces the link so a single Back returns to the previous room.
 
-| Tray | Left to right, top row then bottom row |
+| Tray | Left to right, starting at the top |
 |---|---|
 | Bear · 1–8 | Pats and spins, blanket peekaboo, contagious yawns, feather tickles, follow my finger, butterfly sneeze, best friends, pocket surprises |
-| Bubble · 9–16 | Squishy toys, wind-up key, finger painting, shaking mat, cloud pulls, stretchy band, giant zipper, bubble wand |
+| Bubble · 9–16 | Squishy toys, wind-up key, finger painting, shaking mat, cloud pulls, Two Hands, giant zipper, bubble wand |
 | Gift · 17–24 | Red button, nesting gifts, hidden workshop, duck world, garden visitors, hat stack, bottomless chest, cheese moon |
-| Music · 25–32 | Toy orchestra, singing rings, copy my rhythm, walking piano, mixed-up voices, peg music box, bath plug, snow globe |
+| Music · 25–32 and 49 | Toy orchestra, singing rings, copy my rhythm, walking piano, mixed-up voices, peg music box, bath plug, Glorious Mess, snow globe |
 | Train · 33–40 | Bedtime, jelly mat, train, parade, mobile, travelling Duck, Bonk machine, chain reaction |
 | Make · 41–48 | Village blocks, marble run, gears, ice cream cart, funny faces, threading beads, watering can, puppet theatre |
 
@@ -60,7 +60,11 @@ Playroom gestures never spend, sign or send a move. Toys 37–40 listen to publi
 
 - **Welcome** has a spring-loaded parcel. Rub it back and forth or tap to bring out a toy. Drag a balloon and let it swing, or tap to pop it. Pat Duck before entering Play to invite a bubble visit. Catch a visitor and let go, then change toys to see who comes along.
 - **Tickles** lets you pull either of Bear's cheeks or stretch both together. Watch Bear catch the feather, make him laugh, then pat him awake after a nap. In Pocket, shake your finger from side to side to spill stars.
-- **Paint** with several fingers. Visit Show and your picture rolls down behind the puppets for the opening cast. A pat on Duck washes it away, including the scenery. A second pat brings it back until you draw again. The paper survives trips to other rooms in this tab. Reloading clears it.
+- **Paint** with several fingers. A dot sprouts wings, a loop grows feet and a squiggle wriggles away. Lift a little friend and pat it to hear a sneeze. Visit Show and your picture rolls down behind the puppets for the opening cast. A pat on Duck washes it away, including the scenery. A second pat brings it back until you draw again. The paper survives trips to other rooms in this tab. Reloading clears it.
+- **Two Hands** puts Bear and Duck on a stretchy rainbow. Pull one end and a paw takes the other. Bring the ends together for a hug, catch a falling star or pull the clouds apart. In some other rooms two fingers make a thin rainbow between them.
+- **Glorious Mess** sits beside Bath at `#/play/49`. Smear jam, flour, paint and ice cream across the glass. Rub the sponge, rinse, pop bubbles or run the squeegee across a splat. A tap also works for each tool. Clean up and watch Bear shake himself dry.
+- **The blue pocket** carries one miniature at a time. Tap to collect one, or drag a toy to the stitching. Take it to another room and tap or drag it out. Try ice cream on the train, a flower for Duck, a marble on the piano or a trumpet for Bear. The pocket stays tucked away during drawing, bedtime, Two Hands, Show and Glorious Mess.
+- **Catch Duck** tiptoeing away with a little star. Look for a wiggling tail behind the tiny house, Bear's missing crown or a block that walks. The star always comes back. Duck leaves the child's creations alone.
 - **Grow** a vegetable, pick it and visit the ice cream cart for a new topping. The colours of a completed bead string turn up on a butterfly in other rooms. Pick a paint pot and look for its colour on the welcome drum.
 - **Build** with the blocks. Tap the faces on the village, then drag a piece to move it. A stray pat leaves the tower standing. Pick colours for the caterpillar, string six beads and follow the butterfly with a finger.
 - **Show** lets you drag one or more puppets. The red triangle plays back their latest movements. Tap the curtains or the gold star to change casts. The movements last until you leave. Play on a shelf card puts that toy centre stage at `#/play/show-1` through `#/play/show-22`. Back returns to its card.
@@ -81,6 +85,11 @@ On the Book’s first page, tap a picture row to open a pop-up story. Press the 
 | `pnpm smoke:graphics` | A missed first download, interrupted paint, rotation, graphics recovery and the paper box with photos blocked and storage full |
 | `pnpm smoke:idle` | Ten quiet seconds on the guest welcome screen, Book and shelf, then input, rotation and graphics recovery |
 | `pnpm smoke:friends` | Balloon drags, shaking the parcel, Duck following a flick, two-hand gestures and reduced motion |
+| `pnpm smoke:doodles` | Drawing and catching the three creatures, undo, scenery and multi-touch |
+| `pnpm smoke:magic` | Two fingers, the helper paw, a hug, a cloud surprise and catching stars |
+| `pnpm smoke:mess` | Paint, jam, flour, ice cream, washing, bubbles, interruption and reduced motion |
+| `pnpm smoke:mischief` | Catching Duck in three disguises and releasing the two-finger rainbow |
+| `pnpm smoke:pocket` | Carrying a keepsake across reloads and between toys, dragging, cancelling and tapping |
 | `pnpm smoke:bear` | Touching and stretching the cheeks, sleep, wake, Pocket and returning to a prize |
 | `pnpm smoke:keepsakes` | Restoring Make toys, carrying colours and harvests between rooms, malformed or unavailable storage |
 | `pnpm smoke:return` | A late download, a deployment with an old tab open, replaced photos, then an offline restart with the HTTP cache cleared |
@@ -89,7 +98,7 @@ With WebGL unavailable, the three spring keys form a simpler picture toy. The fu
 
 On secure production sites, a service worker saves public game files as they load. Returning guests can reopen previously loaded toys if the connection drops and the browser has kept those files. New content and live features still need a connection. Player data, requests to services and responses from other sites stay out of this cache.
 
-Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 48 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
+Run `pnpm smoke:play` for the Chrome playroom checks. They exercise all 49 scenes with mouse and touch, check phone rotations, rapid switching and reduced motion, and report frame intervals. For a longer sample on a Mac, use `LAB_GPU=1 PLAY_FRAMES=60 pnpm smoke:play`. Emulated phone layouts still use the host computer's GPU.
 
 `pnpm soak:play` loops through the toys in a single guest session, measuring GPU resources, event listeners and frame times. Set `PLAY_ROUNDS` for the number of circuits and `PLAY_DWELL` for milliseconds per toy.
 
@@ -99,7 +108,7 @@ The tray pictures are rendered from the game models. Run `LAB_GPU=1 pnpm play:ic
 
 | Symbol | Room | What it does on the chain |
 |---|---|---|
-| play triangle | **Play** `#/play/<number>` | 48 toys with no setup or signed actions |
+| play triangle | **Play** `#/play/<number>` | 49 toys with no setup or signed actions |
 | gift | **Hi** `#/hi` | makes a key in this browser, rolls a name, joins a club and finds a mat (`MsgPlanetExplore`) |
 | mat | **Mat** `#/` · `#/mat/<pet>` | your planet: tap a toy for Wake / Nap / Hide / Peek / Hug / Free / Feed / Toss, the Bear's Hop, Find a new mat |
 | blocks | **Toys** `#/toys/<type>` | spin and inspect every toy, then Make (`MsgStructBuildInitiate`) |

@@ -98,6 +98,9 @@ class Browser {
     try { await this.send('Browser.close'); } catch { /* already gone */ }
     try { this.ws.close(); } catch { /* ignore */ }
     try { this.proc?.kill('SIGKILL'); } catch { /* ignore */ }
+    // A Chrome helper can inherit the stderr pipe and keep Node alive
+    // after the browser exits. Startup diagnostics are finished by now.
+    this.proc?.stderr?.destroy();
     await sleep(200);
     rmSync(this.profile, { recursive: true, force: true });
   }

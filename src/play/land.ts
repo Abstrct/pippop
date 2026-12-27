@@ -7,7 +7,6 @@ import { bubbles } from './land-soap';
 import { jelly } from './land-jelly';
 import { parade, train } from './land-train';
 import type { Activity, PlayContext, Touch } from './types';
-import './land.css';
 
 const lands: Record<number, (s: Scene) => Activity> = {
   10: wind, 12: shake, 16: bubbles, 20: ducks, 31: bath, 32: snow, 33: night, 34: jelly, 35: train, 36: parade,
@@ -257,6 +256,20 @@ function ducks(s: Scene): Activity {
     }
   }
   return {
+    receive(kind) {
+      const flower=kind==='flower'||kind==='feather'||kind==='trumpet';
+      return {
+        action:'ride',size:flower?1.16:.88,
+        to(out) {
+          cast[1].body.localToWorld(flower?out.set(.208,.569,.649):out.set(0,1.052,.099));
+        },
+        onLand() {
+          echo=0;start=1;
+          cast[1].squash(.69);ctx.sound('duck');
+          if(kind==='duck'||kind==='heart'){boost=2.19;timer=35;s.style('land-ducks');ctx.sky(0x89dfff);}
+        },
+      };
+    },
     hint:()=>timer?[mark(changed[0].root,0,.6),mark(changed[1].root,0,.6)]:[mark(cast[1].root,0,.39,.441)],
     ...swipes(1.45,quack,quack),
     tick(t,dt) {

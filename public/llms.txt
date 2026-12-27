@@ -1,6 +1,6 @@
 # Pip Pop
 
-> Pip Pop is a free browser toy box. Play opens 48 toys without setting up a pet. The optional shared game connects real players through their pets.
+> Pip Pop is a free browser toy box. Play opens 49 toys without setting up a pet. The optional shared game connects real players through their pets.
 
 ## Play before setup
 - Tap the gift for a surprise or press the red triangle to [play with Bear](https://pippop.pet/#/play/4).

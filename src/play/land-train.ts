@@ -231,6 +231,15 @@ export function train(s: Scene): Activity {
     if(steam.instanceColor)steam.instanceColor.needsUpdate=true;
   }
   return {
+    receive: kind=>({
+      action:'ride', size:1.17,
+      to(out) { loco.localToWorld(out.set(0,1.174,-.237)); },
+      onLand() {
+        toot();
+        if (kind==='cone' || kind==='trumpet' || kind==='star') ring();
+        else cars.forEach(({rider})=>rider.squash(.67));
+      },
+    }),
     hint:()=>paused?[mark(lamp)]:board<aboard||rainbow?[mark(whistle)]:[mark(loop),mark(loop,0,-.96)],
     down(p) {
       if(p.key==='bell'){

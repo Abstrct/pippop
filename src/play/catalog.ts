@@ -13,11 +13,14 @@ export const toys = [
   ['Sky mobile','sky','star'], ['Duck trip','boat','duck'], ['Bonk machine','bonk','bear'], ['Chain reaction','pinwheel','star'],
   ['Blocks','make'], ['Marbles','marbles'], ['Gears','cog'], ['Ice cream','icecream'],
   ['Funny faces','funny'], ['Beads','beads'], ['Grow','watering','flower'], ['Show','theatre'],
+  ['Glorious mess','tub','paint'],
 ];
 const workshop = ['blocks','marbles','gears','treat','face','beads','garden','stage'];
 export const sets = ['bear','bubble','gift','music','choo','make'];
 type Maker = (ctx: PlayContext) => Activity;
 export const factories: Record<string, () => Promise<Maker>> = {
+  mess: () => import('./mess').then(m => m.make),
+  magic: () => import('./magic').then(m => m.make),
   bear: () => import('./bear').then(m => m.bear),
   land: () => import('./land').then(m => m.land),
   surprise: () => import('./surprise').then(m => m.surprise),
@@ -34,6 +37,8 @@ export const factories: Record<string, () => Promise<Maker>> = {
 };
 export function family(id: number) {
   if (id <= 8 || id === 22 || id === 27) return 'bear';
+  if (id === 14) return 'magic';
+  if (id === 49) return 'mess';
   if (id >= 41) return workshop[id-41];
   if (id >= 37) return 'network';
   if (id >= 31 || [10,12,16,20].includes(id)) return 'land';

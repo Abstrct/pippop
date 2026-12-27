@@ -264,6 +264,12 @@ export function make(ctx:PlayContext):Activity {
     save();
   }
   return {
+    receive(){
+      const i=nearest(2);
+      return {action:'ride',size:.92,
+        to(out){out.set(x(i),y(piles[i].length)-.081,back);},
+        onLand(){const roof=piles[i].at(-1);if(roof)roof.jolt=1;audio.material('wood');}};
+    },
     down,move,up,
     targets:()=>[...wells.map(w=>w.hit),...piles.flat().filter(b=>b.grip==='free').map(b=>b.hit)],
     hint:()=>{

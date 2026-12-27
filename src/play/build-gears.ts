@@ -246,6 +246,11 @@ export function make(ctx:PlayContext):Activity {
   }
   pose(.016);
   return s.finish({
+    receive:kind=>({
+      action:'ride',size:.84,
+      to(out){riders[1].basket.localToWorld(out.set(.17,.74,.33));},
+      onLand(){if(!grips.size)speed=kind==='gear'?3.4:1.63;sunrise();},
+    }),
     targets:()=>targets,
     hint(){
       const crank=wheels[1].hub;

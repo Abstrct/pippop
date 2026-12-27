@@ -11,29 +11,37 @@ function at(p: Point) {
   return { left:p.x+'px', top:p.y+'px' };
 }
 
-export function showGesture(layer: HTMLElement, a: Point, b?: Point) {
+export function showGesture(layer: HTMLElement, a: Point, b?: Point, path?: Point[]) {
   const original = document.querySelector('body > .hand');
   if (!original) return;
   const hand = original.cloneNode(true) as HTMLElement;
-  const moving = b && Math.hypot(a.x-b.x,a.y-b.y)>28;
+  const moving = b && (path || Math.hypot(a.x-b.x,a.y-b.y)>28);
   hand.className = 'hand on play-hand'+(moving?' sliding':' tap');
   const demo = h('div',{class:'play-demo','aria-hidden':'true'});
-  const from = 'translate('+(a.x-31)+'px,'+(a.y-11)+'px)';
+  const tip = (p:Point) => 'translate('+(p.x-31)+'px,'+(p.y-11)+'px)';
+  const from = tip(a);
   hand.style.transform=from;
   if (moving) {
-    const dx = b.x-a.x, dy = b.y-a.y;
-    const count = Math.min(16, Math.floor(Math.hypot(dx,dy)/20));
+    const end = path?.at(-1) ?? b, lead = path?.at(-2) ?? a;
+    const dx = end.x-lead.x, dy = end.y-lead.y;
+    const count = path ? path.length-1 : Math.min(16, Math.floor(Math.hypot(dx,dy)/20));
     for(let i=1;i<count;i++) {
-      const atPoint = {x:a.x+dx*i/count, y:a.y+dy*i/count};
+      const atPoint = path?.[i] ?? {x:a.x+dx*i/count, y:a.y+dy*i/count};
       demo.append(h('i',{class:'play-drop',style:{...at(atPoint), background:drops[(i-1)%drops.length]}}));
     }
-    const stop = h('i',{class:'play-stop',style:{...at(b),rotate:Math.atan2(dy,dx)+'rad'}});
+    const stop = h('i',{class:'play-stop',style:{...at(end),rotate:Math.atan2(dy,dx)+'rad'}});
     demo.append(stop);
     if (!reducedMotion()) {
-      const to = 'translate('+(b.x-31)+'px,'+(b.y-11)+'px)';
+      const to = tip(end);
+      // A loop travels through the coloured dots. A straight pull still
+      // has one smooth acceleration between its two endpoints.
+      const via = path?.slice(1,-1).map((p,i)=>({
+        transform:tip(p),opacity:1,offset:.25+.51*(i+1)/count,
+      })) ?? [];
       hand.animate([
         {transform:from,opacity:0},{transform:from,opacity:1,offset:.14},
-        {transform:from,opacity:1,offset:.25,easing:'ease-in-out'},
+        {transform:from,opacity:1,offset:.25,easing:path?'linear':'ease-in-out'},
+        ...via,
         {transform:to,opacity:1,offset:.76},{transform:to,opacity:1,offset:.88},{transform:to,opacity:0},
       ], {duration:1500,iterations:2,fill:'both'});
     }

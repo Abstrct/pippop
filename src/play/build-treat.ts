@@ -300,6 +300,11 @@ export function make(ctx:PlayContext):Activity {
   }
   let span=tower.length>1?.681:1;
   return s.finish({
+    receive:kind=>({
+      action:'bite',size:.81,
+      to(out){rig.head.localToWorld(out.set(0,-.144,.535));},
+      onLand() {lick=0;bear.squash(.72);ctx.sound(kind==='cone'?'giggle':'sneeze');},
+    }),
     targets:()=>picks,
     down(p){
       if(p.key==='sprinkle'){shake();return;}

@@ -10,7 +10,7 @@ const server = await createServer({
 });
 const portraits = process.argv.includes('--shelf');
 const requested = process.argv.slice(2).filter(s=>/^\d+$/.test(s)).map(Number);
-const ids = requested.length ? requested : Array.from({length:48}, (_,i)=>i+1);
+const ids = requested.length ? requested : Array.from({length:49}, (_,i)=>i+1);
 const height = portraits ? 576 : Math.ceil(ids.length/8) * 171;
 const b = await launchChrome();
 try {

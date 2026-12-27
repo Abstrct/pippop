@@ -109,6 +109,7 @@ class Theatre {
   }
   toy(type: number, key: string, size: number, x = 0, y = 0, z = 0, parent: THREE.Object3D = this.root) {
     const toy = makeToy(type, { poseable: key === 'bear' });
+    toy.root.userData.playType = type;
     toy.root.userData.pick = key; toy.root.scale.setScalar(size); toy.root.position.set(x, y, z);
     parent.add(toy.root); this.toys.push(toy); return toy;
   }
@@ -178,8 +179,73 @@ export function bear(ctx: PlayContext): Activity {
     7: pals, 8: pocket, 22: hats, 27: echo,
   }[ctx.id] ?? pats)(a);
   const hands = a.hands = ctx.id === 1 || ctx.id === 4 ? cheeks(a.rig, play) : undefined;
+  let chew=10, hiccup=false, snack=false;
+  let hiccups: THREE.Object3D[] | undefined;
+  function taste(dt:number) {
+    if (chew>2.21) return;
+    const before=chew;chew+=dt;
+    const still=reducedMotion();
+    const gulp=pulse(chew/.5);
+    const hic=pulse((chew-.46)/.41)+.76*pulse((chew-.97)/.36)+.51*pulse((chew-1.44)/.34);
+    if (hiccup) {
+      if (!hiccups) hiccups=[pink,blue,yellow].map((color,i)=>{
+        const m=detail(a.root,'hiccup-'+i,g=>{
+          g.add(dot(color,-.132,0,0,.241,.164,.092).rotateZ(.335),
+            part(geo.cyl(.059,.059,.703,10),plastic(color),.044,.356),
+            dot(color,.162,.633,0,.217,.109,.092).rotateZ(-.52),
+            dot(P.white,-.202,.064,.066,.061,.025,.015));
+        });
+        m.name='musical-hiccup';
+        return m;
+      });
+      for(let i=0;i<3;i++){
+        const when=[.51,1.01,1.486][i];
+        if (before<when && chew>=when) audio.material('rubber',1-i*.14);
+        const n=hiccups[i], u=clamp((chew-when)/.691);
+        n.visible=u>0 && u<1;
+        if(!n.visible)continue;
+        const side=i===1?-1:1;
+        const origin=a.pointOn(a.rig.head,0,-.117,.493);
+        n.position.set(origin.x+side*(still?1.3:2.1*u),origin.y+(still?.86:1.36*u+.35*sin(u*PI)),origin.z+.18);
+        n.scale.setScalar(still?.81:Math.pow(sin(PI*u),.45));
+        n.rotation.z=side*(still?.29:.49*sin(PI*2*u));
+      }
+    }
+    if(chew<.5 || hiccup) {
+      const amount=max(gulp,hiccup?hic:0);
+      if (amount>.072) a.mouth(amount);
+      else if (a.lips.visible) a.mouth(0);
+      if (!still) {
+        a.rig.head.rotation.x-=.27*amount;
+        a.bear.body.scale.y*=1+.088*amount;
+        a.paws(.7+.94*amount);
+        a.rig.tie.rotation.z+=.28*amount;
+      }
+    }
+    if (before<.5 && chew>=.5 && !hiccup) {
+      a.mouth(0); a.ctx.sound(snack?'giggle':'sneeze');
+    }
+  }
   return {
     ...play,
+    lendCrown(borrowed) {
+      if (ctx.id!==1) return;
+      a.rig.crown.visible = !borrowed;
+      return a.rig.crown;
+    },
+    receive:kind=>({
+      action:'bite',size:.894,
+      to(out){a.rig.head.localToWorld(out.set(0,-.134,.533));},
+      onLand() {
+        hiccups?.forEach(n=>n.visible=false);
+        hiccup=kind==='trumpet';
+        snack=kind==='apple'||kind==='cone'||kind==='heart';
+        chew=0;
+        audio.material(snack?'water':'plush',.83);
+        a.bear.squash(.57);
+        if (snack) a.burst(0,3.66,1.23);
+      },
+    }),
     down(p) { a.aim(p); if (!hands?.down(p)) play.down?.(p); },
     move(p) { a.aim(p); if (!hands?.move(p)) play.move?.(p); },
     up(p,cancelled) {
@@ -194,7 +260,7 @@ export function bear(ctx: PlayContext): Activity {
       if (!a.resting && abs(pose.z)<.2 && cos(pose.y)>.84) return hands.hint();
     } : undefined,
     tick(t, dt) {
-      a.tick(t, dt); play.tick(t, dt);
+      a.tick(t, dt); play.tick(t, dt); taste(dt);
       const pull = hands?.step(dt);
       if (pull) {
         a.paws(.67 + 1.12*pull);

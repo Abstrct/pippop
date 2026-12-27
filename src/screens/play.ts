@@ -20,6 +20,9 @@ import { toys, family, choice } from '../play/catalog';
 import type { Activity, Hint, Point, Touch } from '../play/types';
 import type { Ctx, Screen } from './types';
 import '../play/play.css';
+// Rail decorations belong to the shared controls. Loading this sheet
+// mid-switch can make WebKit report zero-size controls for a frame.
+import '../play/land.css';
 
 const skies = [
   null,
@@ -28,6 +31,7 @@ const skies = [
   new Daylight(0x7861ed, 0xc7aaff),
   new Daylight(0x2997fe, 0x77e2ff),
   new Daylight(0xf9a337, 0xffe28b),
+  new Daylight(0x179af4, 0x91fae7),
 ];
 
 export function play(ctx: Ctx): Screen {
@@ -75,6 +79,9 @@ export function play(ctx: Ctx): Screen {
   let retry: HTMLButtonElement | undefined;
   const visitors = travellingFriends();
   let visitor: ReturnType<typeof visitors>;
+  type Antics = ReturnType<typeof import('../play/antics').antics>;
+  let extras: Antics | undefined;
+  let tuckShown = false, takeShown = false, duckShown = false, pointingAtDuck = false;
   // Some touch browsers send a click to whatever has moved under the
   // finger. Only accept the button that was there when the press began.
   const control = (e: MouseEvent) => e.target instanceof Element ? e.target.closest('button') : null;
@@ -92,11 +99,11 @@ export function play(ctx: Ctx): Screen {
   const feedback = touchFeedback(surface);
   // Pointer ids are non-negative. Several toys reserve -1 for "no finger".
   const keyId = 0x7fffffff;
-  let keyboard: { point:Touch; start:Point; end:Point } | undefined;
+  let keyboard: { point:Touch; path:Point[] } | undefined;
   const fingers = new Map<number,{start:Point; point:Touch; time:number; moved:boolean; guest:boolean}>();
   let last = 0, delay = 2.5, time = 0, hints = 0, played = false;
   let released = 0, showedStretch = false;
-  function wake() { last = time; delay = 5; demo?.remove(); demo = undefined; }
+  function wake() { pointingAtDuck = false; last = time; delay = 5; demo?.remove(); demo = undefined; }
   const view = {
     pos: new T.Vector3(0,4.4,10), look: new T.Vector3(0,2.02,0),
     fitWidth: 10.42, fitHeight: 9.98,
@@ -111,9 +118,10 @@ export function play(ctx: Ctx): Screen {
        9.3, 7.9, 8.1,10.4, 9.3,10.4, 9.8, 7.9,
        8.9,10.4,10.4,10.4,10.4, 9.1,10.4,10.4,
        9.8, 9.8, 9.8, 9.8, 9.8, 9.8, 9.8, 9.8,
+       9.8,
     ][id-1] ?? 10.42;
     // Lift shorter scenes away from the controls, keeping the lens angle.
-    const lift = [1,4,5,6,7,8,9,12,14,16,17,18,19,20,23,27,29,31,33,35,36,38,39,41,47].includes(id) ? .77 : .27;
+    const lift = [1,4,5,6,7,8,9,12,16,17,18,19,20,23,27,29,31,33,35,36,38,39,41,47].includes(id) ? .77 : .27;
     view.look.y = 2.02-lift;
     view.pos.y = 4.4-lift;
   }
@@ -150,11 +158,12 @@ export function play(ctx: Ctx): Screen {
     stopKey();
     feedback.clear();
     for (const {point,guest} of fingers.values()) if (!guest) active?.up?.(point,true);
-    visitor?.cancel();
+    visitor?.cancel(); extras?.cancel();
     fingers.clear(); wake();
   }
   function trayMode(visible: boolean) {
     exits.inert = visible;
+    if (extras?.patch) extras.patch.button.disabled=visible;
     surface.inert = visible || !!retry;
     choose.setAttribute('aria-expanded',String(visible));
     choose.setAttribute('aria-label',visible ? 'Close tray' : 'All toys');
@@ -177,7 +186,7 @@ export function play(ctx: Ctx): Screen {
   }
   const project = (p: Hint) => world.toScreen(new T.Vector3(p.x,p.y,p.z ?? 0));
   function guide() {
-    if (fingers.size || keyboard || !drawer.hidden || time-last < delay || !world.ok || visitor?.arriving()) return;
+    if (fingers.size || keyboard || !drawer.hidden || time-last < delay || !world.ok || visitor?.arriving() || extras?.patch?.busy || extras?.duck?.active) return;
     wake();
     const cheeks = !showedStretch && time > 7 && active?.cheekHint?.();
     if (cheeks) {
@@ -192,6 +201,22 @@ export function play(ctx: Ctx): Screen {
         return;
       }
     }
+    // Model a real tuck. The next room can then show how to take it out.
+    const patch = extras?.patch;
+    if (patch && (patch.full ? !takeShown : !tuckShown && played && time-released>4)) {
+      const lip = patch.hint();
+      const toy = lip && active?.hint()?.[0];
+      if (lip && toy) {
+        if (patch.full) {
+          takeShown = true;
+          demo = showGesture(el,lip,project(toy));
+        } else {
+          tuckShown = true;
+          demo = showGesture(el,project(toy),lip);
+        }
+        return;
+      }
+    }
     const path = active?.hint();
     if (!path?.length) return;
     // Give the toy the first two turns after each interaction. Let Bear
@@ -200,8 +225,8 @@ export function play(ctx: Ctx): Screen {
     const target = explore && hints%3===0 ? (hints%2 ? next : choose) : undefined;
     if (explore) hints++;
     const rect = target?.getBoundingClientRect();
-    const [a,b] = rect ? [{x:rect.left+rect.width/2,y:rect.top+rect.height/2}] : path.map(project);
-    demo = showGesture(el,a,b);
+    const points = rect ? [{x:rect.left+rect.width/2,y:rect.top+rect.height/2}] : path.map(project);
+    demo = showGesture(el,points[0],points[1],points.length>2 ? points : undefined);
     if (reducedMotion()) delay = 7;
   }
   // The die explores the whole box. Count toys opened with the arrows
@@ -235,7 +260,7 @@ export function play(ctx: Ctx): Screen {
     surface.setAttribute('aria-label',toys[num-1][0]);
   }
   function clearStage() {
-    visitor = undefined;
+    extras = undefined; visitor = undefined;
     active = undefined; mounted = undefined; voice = undefined;
     world.use(null,{instant:true});
     world.scene.background = normal;
@@ -251,6 +276,7 @@ export function play(ctx: Ctx): Screen {
     // Keep the current toy paused until the module arrives. A failed
     // download should still leave a child with their drawing or tower.
     active = undefined; voice?.stop();
+    if (extras?.patch) extras.patch.button.disabled=true;
     if (!mounted) clearStage();
     surface.setAttribute('aria-busy','true');
     // A browser without WebGL can play with the picture box immediately.
@@ -271,29 +297,48 @@ export function play(ctx: Ctx): Screen {
       group.add(drum,root);
       const friend = visitor = visitors(num,group,world.camera);
       time = last = released = hints = 0; played = false; delay = 2.5;
-      let activity: Activity | undefined;
+      let activity: Activity | undefined, playmates: Antics | undefined;
       world.use({
         group, view,
         paused: () => !active || !drawer.hidden,
         tick(_,dt) {
           if (!activity) return;
           time += dt; stepKey(dt); activity.tick(time,dt);
-          friend?.tick(dt,!!demo);
+          friend?.tick(dt,!!demo || !!playmates?.patch?.busy || !!playmates?.duck?.active);
+          playmates?.tick(dt,!demo && !keyboard && !fingers.size && !friend?.position() && time-released>1,fingers);
+          if (pointingAtDuck && !playmates?.duck?.invitation()) wake();
           if (demo && time-last > 3) { demo.remove(); demo = undefined; }
+          if (!duckShown && !demo && !keyboard && !fingers.size && time-released>1) {
+            const aim = playmates?.duck?.invitation();
+            if (aim) {
+              wake();
+              demo = showGesture(el,project(aim));
+              pointingAtDuck = duckShown = true;
+            }
+          }
           guide();
         },
         pickables:() => activity?.targets?.() ?? [root,drum],
-        dispose() { activity?.dispose?.(); friend?.dispose(); sounds.dispose(); },
+        dispose() { activity?.dispose?.(); playmates?.dispose(); friend?.dispose(); sounds.dispose(); },
       },{instant:true});
       activity = active = make({
         root,drum,id:num,lead,gone:()=>world.current?.group!==group,
         paused:()=>!active || !world.ok || document.hidden || !drawer.hidden,
-        visitor:friend?.position,
+        visitor:() => playmates?.duck?.point() ?? friend?.position(),
         sky: color => { if (world.current?.group===group) world.scene.background = color == null ? day : tint.setHex(color); },
         sound: sounds.sound,
       });
       voice = sounds;
       mounted = { num,lead,activity };
+      // Never hold the first toy or a room switch for optional play.
+      requestAnimationFrame(() => {
+        if (world.current?.group!==group || [3,11,14,33,48,49].includes(num)) return;
+        void import('../play/antics').then(({antics})=>{
+          if (world.current?.group!==group || !activity) return;
+          extras=playmates=antics(num,root,group,head,world.camera,activity,wake);
+          if (extras.patch) extras.patch.button.disabled=!drawer.hidden || !active;
+        }).catch(()=>{ /* The base toy still works on a partial download. */ });
+      });
       failed = '';
     } catch (e) {
       if (ticket !== version || link !== location.hash) return;
@@ -338,7 +383,7 @@ export function play(ctx: Ctx): Screen {
     feedback.begin(e.pointerId,e.clientX,e.clientY);
     const start = point(e);
     const p = {...start,id:e.pointerId,key:world.hit(e.clientX,e.clientY,e.pointerType==='touch'),dx:0,dy:0,age:0,count:fingers.size+1};
-    const guest = !!visitor?.down(p);
+    const guest = !!(extras?.down(p) || visitor?.down(p));
     fingers.set(e.pointerId,{start,point:p,time:performance.now(),moved:false,guest});
     if (guest) wake();
     else down(p);
@@ -354,12 +399,18 @@ export function play(ctx: Ctx): Screen {
     if (!end) {
       // The painter already leaves a bright mark at the fingertip.
       if (id!==11) feedback.drag(e.pointerId,e.clientX,e.clientY);
+      if (!f.guest && p.count===1 && f.moved) extras?.patch?.tracking(e.clientX,e.clientY);
       visitor?.move(p);
       if (!f.guest) active?.move?.(p);
       return;
     }
     feedback.end(e.pointerId);
     fingers.delete(e.pointerId); released = time; wake();
+    if (cancelled || fingers.size) extras?.patch?.button.classList.remove('hungry');
+    if (!cancelled && !f.guest && !fingers.size && f.moved && extras?.patch) {
+      const src=project(f.start);
+      if (extras.patch.tuck(p,e.clientX,e.clientY,src.x,src.y)) cancelled=true;
+    }
     visitor?.up(p,cancelled);
     if (f.guest) return;
     active?.up?.(p,cancelled);
@@ -373,15 +424,19 @@ export function play(ctx: Ctx): Screen {
   // drags. Snapshot moving hints so a lever can't chase itself as it moves.
   function pressHint() {
     if (!active || !drawer.hidden || !world.ok || fingers.size || keyboard) return;
-    const [a,b] = active.hint() ?? [];
-    const start = a ? projectHint(a) : {x:0,y:2.55};
-    const end = b && projectHint(b);
+    const aim = pointingAtDuck && extras?.duck?.invitation();
+    if (aim && extras?.duck?.catch({x:aim.x,y:aim.y,id:keyId,key:'',count:1,dx:0,dy:0,age:0})) {
+      wake();
+      return;
+    }
+    const path = active.hint()?.map(projectHint) ?? [];
+    const start = path[0] ?? {x:0,y:2.55};
     const v = project(start);
     const p = {...start,id:keyId,key:world.hit(v.x,v.y,true),count:1,dx:0,dy:0,age:0};
     feedback.begin(keyId,v.x,v.y);
     down(p);
-    if (end && active.move) {
-      keyboard = {start,point:p,end};
+    if (path.length>1 && active.move) {
+      keyboard = {point:p,path};
     } else {
       feedback.end(keyId);
       active.up?.(p,false); active.tap?.(p);
@@ -389,12 +444,13 @@ export function play(ctx: Ctx): Screen {
   }
   function stepKey(dt: number) {
     if (!keyboard || !active) return;
-    const {point:p,start,end} = keyboard;
+    const {point:p,path} = keyboard;
     p.age+=dt;
     const t=Math.min(1,p.age/.65);
-    const k=t*t*(3-2*t);
-    p.dx=(end.x-start.x)*k; p.dy=(end.y-start.y)*k;
-    p.x=start.x+p.dx; p.y=start.y+p.dy;
+    const k=t*t*(3-2*t)*(path.length-1);
+    const i=Math.min(path.length-2,Math.floor(k)), a=path[i], b=path[i+1];
+    p.x=a.x+(b.x-a.x)*(k-i); p.y=a.y+(b.y-a.y)*(k-i);
+    p.dx=p.x-path[0].x; p.dy=p.y-path[0].y;
     if (id!==11) {
       const v=project(p);
       feedback.drag(keyId,v.x,v.y);

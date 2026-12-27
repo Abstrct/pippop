@@ -4,7 +4,7 @@ import type * as THREE from 'three';
 // a flat top at y=0 and radius 4.65 is supplied. Keep the main action within
 // x = -4.3 to 4.3, y = 0 to 6, z = -2.2 to 2.2 (nearer = larger).
 export interface PlayContext {
-  id: number; // 1..48
+  id: number; // 1..49
   lead?: number; // A visitor from the shelf takes centre stage in Show.
   root: THREE.Group; // attach all your content here, auto disposed on exit
   drum: THREE.Group; // optional .visible = false if replacing entirely
@@ -35,13 +35,24 @@ export interface Touch extends Point {
 // Tick time in seconds from arrival (dt <= .05). Implement own reduced motion
 // via reducedMotion() from kit, which also shortens tweens and disables confetti.
 export interface Activity {
+  /** Borrow Bear's crown for Duck's brief visit. */
+  lendCrown?(borrowed: boolean): THREE.Object3D | undefined;
+  /** A visiting keepsake can hitch a ride or wake a real part of this toy.
+   * The pocket asks for world coordinates on each frame of the catch. */
+  receive?(kind: string): {
+    to(out: THREE.Vector3, step: number): void;
+    onLand?(step: number): void;
+    action: 'ride' | 'bite' | 'bounce' | 'drop';
+    beats?: number;
+    size?: number;
+  };
   tick(t: number, dt: number): void;
   tap?(p: Touch): void;
   down?(p: Touch): void;
   move?(p: Touch): void;
   up?(p: Touch, cancelled: boolean): void;
   hover?(p: Point): void;
-  // Called every few seconds of inactivity. One point for tap or two for drag.
+  // One point for a tap, two for a drag, or a short sampled curve for tracing.
   hint(): Hint[] | null;
   /** An optional second demonstration for two hands on Bear. */
   cheekHint?(): [Hint, Hint] | undefined;

@@ -57,7 +57,7 @@ function clean(p) {
 
 try {
   const rates = (process.env.STARTUP_CPU || '4').split(',').map(Number);
-  for (const rate of rates) for (const hash of ['', '#/play/4', '#/play/11', '#/play/show-8']) {
+  for (const rate of rates) for (const hash of ['', '#/play/4', '#/play/11', '#/play/14', '#/play/49', '#/play/show-8']) {
     const p = await page();
     await p.send('Emulation.setCPUThrottlingRate',{rate});
     if (rate > 1) await p.send('Network.emulateNetworkConditions',{
@@ -80,6 +80,7 @@ try {
     `);
     const { files, ...timing } = stats;
     assert.equal(new Set(files).size,files.length,'duplicate startup request');
+    if (!hash) assert.ok(!files.some(f=>/^(antics|magic|mess)-/.test(f)),'optional play delayed the parcel');
     if (!hash) {
       // Give the parcel a moment on screen, then measure the actual
       // Play tap including any preparation still unfinished at that time.
@@ -162,17 +163,20 @@ try {
   clean(jump);
   await jump.close();
 
-  // A missing stylesheet in an early download must still go through
-  // normal retry UI. Never mount an unstyled toy on the second import.
-  const broken = await page();
-  await broken.send('Network.setBlockedURLs',{urls:['https://*','wss://*','*/assets/land-*.css']});
-  await broken.goto(base+'#/play/10');
-  await broken.waitFor('!!document.querySelector(".play-retry")');
-  await broken.send('Network.setBlockedURLs',{urls:['https://*','wss://*']});
-  await broken.reload();
-  await broken.waitFor('first.visible');
-  assert.ok(await broken.eval('!document.querySelector(".play-retry")'));
-  clean(broken);
+  // Rail styles load with the room. A missing stylesheet should offer
+  // the room retry, a missing toy should leave the drawer available.
+  for (const [file,retry] of [['play-*.css','.room-retry'],['land-*.js','.play-retry']]) {
+    const broken = await page();
+    await broken.send('Network.setBlockedURLs',{urls:['https://*','wss://*','*/assets/'+file]});
+    await broken.goto(base+'#/play/10');
+    await broken.waitFor(`!!document.querySelector('${retry}')`);
+    await broken.send('Network.setBlockedURLs',{urls:['https://*','wss://*']});
+    await broken.reload();
+    await broken.waitFor('first.visible');
+    assert.ok(await broken.eval('!document.querySelector(".room-retry,.play-retry")'));
+    clean(broken);
+    await broken.close();
+  }
   assert.deepEqual(server.outside,[]);
   console.log('Passed cold launch, early input and delayed setup checks');
 } finally {

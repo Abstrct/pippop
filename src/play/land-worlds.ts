@@ -142,6 +142,11 @@ export function bath(s: Scene): Activity {
   }
   const choose=(p: Touch)=>pats.set(p.id,p.key==='tap' || (p.key!=='plug' && !full));
   return {
+    receive:kind=>({
+      action:'ride',size:.89,
+      to(out) { duck.body.localToWorld(out.set(.17,.68,.605)); },
+      onLand(){ if (!full) change(true); bounce(1); if (kind==='duck') bounce(0); },
+    }),
     hint:()=>full?[mark(plug,0,.64),mark(plug,0,1.92)]:[mark(knob,0,0,.369)],
     down(p) {
       if(!full){choose(p);audio.material('metal',.46);return;}
