@@ -10,12 +10,22 @@ export const clamp = T.MathUtils.clamp;
 export const mix = T.MathUtils.lerp;
 export const colors = [0xff3852, 0xffac19, 0x34cf8e, 0x24afff, 0x995bea, 0xff7297];
 export const at = (x: number, y: number, z = 0) => new T.Vector3(x, y, z);
+/** A gesture follows its target through nested joints, tilts and scales. */
+export const mark = (object:T.Object3D,x=0,y=0,z=0)=>object.localToWorld(at(x,y,z));
 export function group(parent: T.Object3D, x = 0, y = 0, z = 0, key = '') {
   const g = new T.Group();
   g.position.set(x, y, z);
   if (key) g.userData.pick = key;
   parent.add(g);
   return g;
+}
+/** A solid pick volume for an open loop or narrow handle. Material visibility
+ * keeps it out of the render passes without hiding it from the raycaster. */
+export function handle(parent:T.Object3D, x:number, y:number, z:number, w:number, h:number, d:number) {
+  const volume = new T.Mesh(geo.ball(8),new T.MeshBasicMaterial({visible:false}));
+  volume.position.set(x,y,z);
+  volume.scale.set(w,h,d);
+  parent.add(volume);
 }
 export const bead = (color: number, x: number, y: number, z: number, r: number, h = r, d = r) =>
   part(geo.ball(r > .55 ? 28 : 16), plastic(color), x, y, z, r, h, d);

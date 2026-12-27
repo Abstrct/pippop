@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { audio } from '../core/audio';
+import { cord } from '../world/craft';
 import { P, blob, ease, felt, geo, heartGeo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { makeToy, type ToyCtl } from '../world/toys';
 import { plume } from './visitors';
@@ -114,6 +115,9 @@ class Theatre {
     this.lips.scale.set(.9 + size * .18, max(.01, size), 1);
   }
   paws(l: number, r = l) { this.rig.left.rotation.z = -l; this.rig.right.rotation.z = r; }
+  pointOn(node: THREE.Object3D, x = 0, y = 0, z = 0) {
+    return this.root.worldToLocal(node.localToWorld(v(x, y, z)));
+  }
   aim(p: Point) {
     this.idleTime = 0;
     this.target.set(clamp((p.x - this.bear.root.position.x) / 3, -1, 1), clamp((p.y - 2.6) / 2.5, -1, 1));
@@ -172,9 +176,41 @@ export function bear(ctx: PlayContext): Activity {
   };
 }
 
+// A laugh has raised cheeks and a wide, curved mouth. Keep the round mouth for yawns.
+function giggle(a: Theatre) {
+  const lids = detail(a.rig.head, 'bear-lids', g => {
+    for (const s of [-1, 1]) {
+      const ink = 0x301936;
+      g.add(cord(ink, .012, [[s * .1, .047, .363], [s * .132, .079, .358],
+        [s * .164, .086, .35], [s * .194, .076, .34], [s * .22, .048, .331]], 12),
+        dot(ink, s * .1, .047, .363, .012), dot(ink, s * .22, .048, .331, .012));
+    }
+  }, 'rubber');
+  const grin = detail(a.rig.head, 'bear-grin', g => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-.089, .029);
+    shape.quadraticCurveTo(0, .009, .089, .029);
+    shape.bezierCurveTo(.074, -.071, -.074, -.071, -.089, .029);
+    const face = new THREE.ExtrudeGeometry(shape, {
+      depth: .009, bevelSize: .005, bevelThickness: .005, bevelSegments: 2, curveSegments: 12,
+    });
+    g.add(part(face, plastic(0x56162e)), dot(0xff7490, 0, -.026, .014, .052, .018, .005));
+  }, 'rubber');
+  grin.position.set(0, -.135, .417);
+  grin.visible = lids.visible = false;
+  return (amount: number) => {
+    lids.visible = amount > .28;
+    for (const eye of a.rig.eyes) eye.visible = !lids.visible;
+    grin.visible = amount > .1;
+    a.rig.smile.visible = !grin.visible;
+    grin.scale.set(.9 + .27 * amount, .51 + .62 * amount, 1);
+  };
+}
+
 // The only remembered state is two toy preferences on this device.
 function pats(a: Theatre): Activity {
   const key = 'pippop.pats';
+  const grin = giggle(a);
   let pats = 0, turns = 0;
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? '[]');
@@ -227,16 +263,24 @@ function pats(a: Theatre): Activity {
     a.bear.squash(.41); a.burst(0, 3.28, 1.3);
     if (pats % 3 === 0) a.ctx.sound('giggle'); else audio.chime('hug');
   }
-  let rubbing = false;
+  let hand: { id: number; spun: boolean; rubbed: boolean } | null = null;
   return {
-    down() { rubbing = false; },
+    down(p) { hand ??= { id: p.id, spun: false, rubbed: false }; },
     move(p) {
+      if (!hand || hand.id !== p.id || hand.spun) return;
       if (abs(p.dx) > .68 && abs(p.dx) > abs(p.dy)) {
-        if (!rubbing) turn(Math.sign(p.dx));
-        rubbing = true;
-      } else if (!rubbing && a.time - patAt > .34 && abs(p.dy) > .14) pat();
+        turn(Math.sign(p.dx)); hand.spun = true;
+      } else if (a.time - patAt > .34 && abs(p.dy) > .22) {
+        pat(); hand.rubbed = true;
+      }
     },
-    tap(p) { if (p.key === 'turn' || p.x > 2) turn(1); else pat(); },
+    up(p, cancelled) {
+      if (!hand || hand.id !== p.id) return;
+      if (!cancelled && !hand.spun && !hand.rubbed) {
+        if (p.key === 'turn' || p.x > 2) turn(1); else pat();
+      }
+      hand = null;
+    },
     tick(t, dt) {
       const love = pulse((t - patAt) / .86), greet = welcome ? pulse(t / 2.3) : 0;
       const u = reducedMotion() ? 0 : pulse((t - turnAt) / .83);
@@ -245,14 +289,15 @@ function pats(a: Theatre): Activity {
       a.bear.root.position.y = .44 * u;
       a.rig.head.rotation.x += (.44 * greet + .24 * love);
       goggles.visible = turns >= 3;
-      if (love > .15) { a.eyes(.08); a.paws(1.1 + love); }
+      grin(pats % 3 === 0 ? love : 0);
+      if (love > .15) { a.eyes(.12); a.paws(1.1 + love); }
       buttons[0].scale.setScalar(1 - love * .21); buttons[1].rotation.z = spin;
       hearts.forEach((m, i) => {
         m.visible = pats > 0 && (pats - 1) % 3 >= i;
         m.rotation.z = .13 * sin((reducedMotion() ? 0 : t) * 3 + i);
       });
     },
-    hint: () => pats > 1 && turns < 3 ? [{ x: 2.89, y: .82 }] : [{ x: 0, y: 3.68 }],
+    hint: () => pats > 1 && turns < 3 ? [a.pointOn(buttons[1], 0, 0, .58)] : [a.pointOn(a.rig.head, 0, .17, .32)],
   };
 }
 
@@ -289,49 +334,80 @@ function peekaboo(a: Theatre): Activity {
   const tab = group(hem, '', 0, -.47, .454);
   tab.add(dot(P.white, 0, 0, 0, .61, .61, .17), dot(pink, 0, 0, .08, .51, .51, .19));
   for (const s of [-1, 1]) tab.add(part(geo.capsule(.057, .282), plastic(P.white), s * .125, 0, .29).rotateZ(s * -.85));
+  const paws = [-1, 1].map(s => {
+    const paw = detail(hem, 'peek-grip', g => {
+      g.add(dot(0xc9793b, 0, .059, -.145, .359, .332, .316),
+        dot(0xc9793b, 0, .002, .021, .336, .322, .247),
+        dot(0xffdfa8, 0, .06, .227, .137, .115, .043));
+      for (const i of [-1, 0, 1]) {
+        g.add(dot(0xffdfa8, i * .113, -.122 + i * i * .017, .225, .042, .055, .03));
+      }
+    }, 'plush');
+    paw.position.x = 1.52 * s; paw.rotation.z = s * .18;
+    return paw;
+  });
+  const grin = giggle(a);
   const guest = a.toy(1, 'pal', 2.43, 1.36, 0, -.42); guest.root.visible = false;
   const secondShadow = shade(a.root, 1.36, 1.2, -.42);
-  let cover = 1, target = 1, reveals = 0, until = 0, together = false, drag = false, from = 0;
+  let cover = 1, target = 1, reveals = 0, until = 0, together = false;
+  let opened = -10, hidden = 0, peek = 0;
+  let pull: { id: number; from: number; moved: boolean } | null = null;
   function reveal() {
-    target = 0; together = ++reveals % 3 === 2; until = a.time + (together ? 2.45 : 3.1);
-    a.ctx.sound('giggle'); a.bear.squash(.68); a.burst(0, 3, .5);
+    target = 0; reveals++; opened = a.time; until = a.time + (together ? 2.45 : 3.1);
+    a.ctx.sound('giggle'); a.bear.squash(.38); a.burst(0, 4.14, .5);
   }
-  function hide() { target = 1; audio.chime('whoosh'); }
+  function hide() { target = 1; hidden = a.time; audio.chime('whoosh'); }
   return {
-    down() { from = cover; drag = false; },
+    down(p) { pull ??= { id: p.id, from: cover, moved: false }; },
     move(p) {
-      if (!drag && abs(p.dy) < .37) return;
-      drag = true; target = cover = clamp(from + p.dy / 3.2);
+      if (!pull || p.id !== pull.id || (!pull.moved && abs(p.dy) < .36)) return;
+      pull.moved = true; cover = clamp(pull.from + p.dy / 3);
     },
     up(p, cancelled) {
-      if (!drag) return;
-      drag = false;
-      if (!cancelled && (p.dy < -.3 || cover < .4)) reveal(); else hide();
+      if (!pull || p.id !== pull.id) return;
+      const moved = pull.moved;
+      pull = null;
+      if (cancelled) return;
+      if (moved && abs(p.dy) < .3) return;
+      if (moved ? p.dy < 0 : target > .5) reveal(); else hide();
     },
-    tap() { if (target > .5) reveal(); else hide(); },
     tick(t, dt) {
-      if (!drag && target === 0 && t > until) hide();
-      const wiggle = reducedMotion() ? 0 : max(0, sin(t * 3)) ** 6 * sin(t * 21);
-      cover += (target - cover) * smooth(10, dt);
-      if (cover > .99 && target === 1) together = false;
-      guest.root.visible = secondShadow.visible = together;
-      a.bear.root.position.set(together ? -1.29 : 0, 0, -.45);
+      const still = reducedMotion();
+      if (!pull && target === 0 && t > until) hide();
+      if (!pull?.moved) cover += (target - cover) * smooth(10, dt);
+      if (cover > .986 && target === 1) together = reveals % 3 === 1;
+      // The paws hook over the hem. A brief peek invites the child to pull it down.
+      const grip = clamp((cover - .73) / .23);
+      const invite = still || pull ? 0 : pulse(((t - hidden) % 5.4 - .87) / 1.38) ** 2;
+      peek += (invite * grip - peek) * smooth(13, dt);
+      const wiggle = still ? 0 : sin(t * 12) * .014 * grip;
+      const h = 1.04 + 3.38 * cover - .61 * peek;
+      for (const paw of paws) {
+        paw.visible = grip > .01;
+        paw.scale.setScalar(max(.001, grip));
+        paw.position.set(paw.position.x, .057, .33 - .55 * (1 - grip));
+      }
+      const jump = still ? 0 : pulse((t - opened - .09) / .63);
+      grin(target === 0 ? pulse((t - opened - .08) / .9) : 0);
+      guest.root.visible = secondShadow.visible = together && cover < .975;
+      const split = together ? ease.inOut(clamp((1 - cover) * 2.5)) : 0;
+      a.bear.root.position.set(-1.29 * split, .49 * grip + .59 * peek + .32 * jump, -.45);
       a.base.position.x = a.bear.root.position.x;
-      const h = 1.04 + 3.38 * cover + .12 * wiggle * cover;
       // Fold the appliqué behind the hem as the quilt bunches at Bear's feet.
       embroidery.scale.setScalar(clamp((cover-.22)*2.4,.001,1));
       for(const badge of badges) badge.visible=cover>.28;
       blanket.scale.y = h / 4; hem.position.y = h; tab.rotation.z = (1 - cover) * PI;
-      blanket.rotation.z = hem.rotation.z = .025 * wiggle * cover;
+      blanket.rotation.z = hem.rotation.z = wiggle;
       hem.position.x=-sin(hem.rotation.z)*h;
       if (together) {
-        const turn = pulse((until - t) / 2.45);
-        guest.root.rotation.y = -.88 * turn;
-        a.bear.root.rotation.y = .88 * turn;
-        guest.root.position.y = .33 * turn; a.paws(1.9);
-      } else { a.bear.root.rotation.y = 0; a.paws(1.53 + cover * .8); }
+        const turn = still ? 0 : pulse((t - opened) / 2.45);
+        guest.root.rotation.y = -.71 * turn;
+        a.bear.root.rotation.y = .71 * turn;
+        guest.root.position.y = still ? 0 : .41 * pulse((t - opened - .34) / .63);
+        a.paws(1.76 + .45 * jump);
+      } else { a.bear.root.rotation.y = 0; a.paws(1.53 + cover * .8 + .66 * jump); }
     },
-    hint: () => [{ x: 0, y: 3.92 }, { x: 0, y: .94 }],
+    hint: () => target ? [a.pointOn(tab), { x: 0, y: .73, z: 1.94 }] : [a.pointOn(tab)],
   };
 }
 
@@ -341,6 +417,16 @@ function bedtime(a: Theatre): Activity {
   const sun = a.toy(22, 'sun', 1.54, 2.63, 2.78, -1.33);
   a.bear.root.scale.setScalar(2.25); a.bear.root.position.y = .48;
   const friends = [a.bear, duck, pig, sun];
+  const lids = friends.map(c => c.eyes.map(eye => {
+    const { x, y, z } = eye.position, r = eye.scale.x;
+    const lid = part(geo.smile(), plastic(0x341832), x, y + .24 * r, z + .26 * r, r, .62 * r, r)
+      .rotateY(Math.sign(x) * .36).rotateZ(PI);
+    lid.visible = lid.castShadow = false; eye.parent!.add(lid); return lid;
+  }));
+  function sleepy(i: number, closed: boolean) {
+    friends[i].look({ sleep: closed });
+    lids[i].forEach((lid, j) => { lid.visible = closed; friends[i].eyes[j].visible = !closed; });
+  }
   const moon=crescent(a.root,-2.76,4.38,-.78,1.075);
   moon.userData.pick='moon';
   const stars = Array.from({ length: 11 }, (_, i) => {
@@ -376,7 +462,7 @@ function bedtime(a: Theatre): Activity {
   }
   let order: number[] = [], start = 0, index = 0, night = false, bearAsleep = false;
   function wake() {
-    for (const c of friends) { c.look({}); c.squash(.48); }
+    friends.forEach((c, i) => { sleepy(i, false); c.squash(.48); });
     a.ctx.sky(); order = []; index = 0; night = bearAsleep = false;
     audio.chime('wake'); a.burst(1, 3, .5);
   }
@@ -399,7 +485,7 @@ function bedtime(a: Theatre): Activity {
         for (const e of c.eyes) e.scale.y *= 1 - .89 * k;
         if (c === a.bear) { a.mouth(k); a.paws(.52 + 1.58 * k); a.rig.head.rotation.x -= .21 * k; }
         if (t - start >= .98) {
-          c.look({ sleep: true }); c.body.rotation.z = .22;
+          sleepy(i, true); c.body.rotation.z = .22;
           if (c === a.bear) { a.mouth(0); a.paws(.55); bearAsleep = true; }
           index++; start = t;
           if (index === order.length) {
@@ -414,73 +500,139 @@ function bedtime(a: Theatre): Activity {
         m.scale.setScalar(reducedMotion() ? .32 : .28 + .092 * sin(t * 2.9 + j));
       });
     },
-    hint: () => night ? [{ x: 2.6, y: 4.1 }] : [{ x: 0, y: 2.3 }],
+    hint: () => night ? [a.pointOn(sun.body, 0, .95)] : [a.pointOn(a.rig.nose)],
     dispose() { a.ctx.sky(); },
   };
 }
 
 function tickle(a: Theatre): Activity {
-  const feather = group(a.root, 'feather', 2.63, 1.67, 1.28);
-  plume(feather);
-  feather.add(part(geo.capsule(.127,.386),plastic(0xffac14),-.019,-.955,.076),
-    part(geo.ring(.123,.037,20),plastic(P.cream),-.019,-.854,.075).rotateX(PI/2));
+  const grin = giggle(a);
+  // Swing the handle around the tip so it stays on the ticklish spot.
+  const feather = group(a.root, 'feather', 1.8, 3, 1.45);
+  const quill = group(feather, '', 0, -1.525);
+  plume(quill);
+  quill.add(part(geo.capsule(.127, .386), plastic(0xffac14), -.019, -.955, .076),
+    part(geo.ring(.123, .037, 20), plastic(P.cream), -.019, -.854, .075).rotateX(PI / 2));
   const tears = [-1, 1].map(s => {
-    const bead = dot(0x57dffe, .223 * s, .025, .325, .032, .053, .031);
-    a.rig.head.add(bead); return bead;
+    const m = dot(0x42d6ff, .238 * s, .024, .33, .032, .05, .031);
+    m.add(dot(P.white, -.23, .32, .86, .246, .19, .22));
+    a.rig.head.add(m); return m;
   });
-  const meter=group(a.root,'',-2.87,0,.151);
-  meter.add(part(geo.box(.924,3.335,.307,.139),plastic(0xffad45),0,1.925),
-    part(geo.box(.856,3.241,.178,.088),plastic(0xff83ae),0,1.925,.107),
-    part(geo.cyl(.533,.653,.27,30),plastic(yellow),0,.157));
-  const giggles = Array.from({ length: 4 }, (_, i) => {
-    const m = badge('heart', P.cream, -2.87, .78 + i * .77, .38, .55);
-    a.root.add(m,badge('heart',0xb82861,-2.87,.78+i*.77,.354,.634)); return m;
+
+  const meter = group(a.root, '', -3.03, 0, .12);
+  const count = 5;
+  const level = (i: number) => .8 + i * .709;
+  detail(meter, 'tickle-gauge', g => {
+    g.add(turned(0xffb229, [[0, .031], [.604, .031], [.66, .095], [.66, .16], [.552, .324], [.49, .35], [0, .35]]),
+      part(geo.ring(.616, .033, 30), plastic(P.cream), 0, .191).rotateX(PI / 2),
+      part(geo.box(1.047, 3.917, .38, .18), plastic(0xffae2d), 0, 2.163),
+      part(geo.box(.925, 3.756, .228, .11), plastic(0xff9cbb), 0, 2.17, .14));
+    for (let i = 0; i < count; i++) g.add(badge('heart', 0xb82d61, 0, level(i), .267, .628));
+  }).castShadow = true;
+  const on = plastic(0xff1550, { glow: .14 }), off = plastic(P.cream, { glow: .12 });
+  const hearts = Array.from({ length: count }, (_, i) => {
+    const m = badge('heart', P.cream, 0, level(i), .314, .55);
+    meter.add(m); return m;
   });
-  let laughs = 0, last = -10, fell = -10, drag = false;
+  let laughs = 0, last = -10, since = -10, voice = -10;
+  const spot = new THREE.Vector2();
+  let brush: { id: number; moved: boolean; over: boolean; next: number; tickled: boolean } | null = null;
+  function aim(x: number, y: number) {
+    // When the tip reaches an ear, let the handle hang to that side of the grin.
+    if (y > 2.25 && abs(x) < .88) x = x < -.26 ? -.88 : .88;
+    spot.set(clamp(x, -3.17, 2.5), clamp(y, .9, 4.96));
+  }
   function laugh() {
-    if (a.time - last < .1 || a.time - fell < 1.95) return;
-    last = a.time; laughs++;
-    if (laughs === 5) { fell = a.time; a.burst(-.5, 2.34, .87); }
-    else a.bear.squash(.41);
-    a.ctx.sound('giggle');
+    if (!brush || laughs === count) return;
+    if (a.time - last > .51) since = a.time;
+    brush.tickled = true;
+    laughs++; last = a.time;
+    brush.next = laughs === count ? Infinity : last + .36;
+    if (laughs === count) a.burst(0, 4.58, .7);
+    // The giggle is a full second long. Keep a fluttering finger from stacking voices.
+    if (last - voice >= (laughs === count ? .62 : 1.21)) {
+      a.ctx.sound('giggle'); voice = last;
+    } else audio.chime('pop');
   }
   return {
-    tap: laugh,
+    down(p) {
+      if (brush || laughs === count) return;
+      brush = { id: p.id, moved: false, over: true, next: a.time + .09, tickled: false };
+      // A tap or a still hand anywhere works, including on the feather itself.
+      if (abs(p.x) > 1.58 || p.y < -.2 || p.y > 4.3) spot.set(.08, 1.17);
+      else aim(p.x * .79, min(p.y + .32, 3.52));
+    },
     move(p) {
-      drag = true; feather.position.set(clamp(p.x + .61, -3, 3), clamp(p.y - .55, .95, 4.2), 1.46);
-      if (abs(p.x) < 2 && p.y < 4.4 && a.time - last >= .26) laugh();
+      if (!brush || p.id !== brush.id || (!brush.moved && Math.hypot(p.dx, p.dy) < .36)) return;
+      brush.moved = true;
+      brush.over = abs(p.x) < 1.94 && p.y > -.4 && p.y < 4.42;
+      aim(p.x, p.y + .32);
+      if (brush.over && a.time - last > .235) laugh();
     },
-    up() { drag = false; },
+    up(p, cancelled) {
+      if (!brush || p.id !== brush.id) return;
+      if (!cancelled && !brush.moved && !brush.tickled) laugh();
+      brush = null;
+    },
     tick(t, dt) {
-      const elapsed = t - fell, recovering = elapsed < 1.95;
-      if (laughs && !recovering && t - last > 2.6) { laughs--; last = t - 2.02; }
-      if (laughs === 5 && !recovering) { laughs = 0; audio.chime('boing'); }
-      const fall = recovering ? ease.out(clamp(elapsed / .5)) * (1 - ease.inOut(clamp((elapsed - 1.13) / .8))) : 0;
-      const surprise = pulse((t - last) / .77);
-      const shake = reducedMotion() ? 0 : sin(t * 23) * (.4 * surprise + laughs * .15);
-      a.bear.root.rotation.z = fall * (reducedMotion() ? .36 : 1.47) + .083 * shake;
-      a.bear.root.position.set(1.56 * fall, 1.16 * fall + abs(shake) * .17, 0);
+      const still = reducedMotion();
+      if (brush?.over && t >= brush.next) laugh();
+      const age = t - last;
+      if (laughs === count && age >= 1.3 && age - dt < 1.3) audio.chime('boing');
+      if (laughs === count && age >= 1.93) laughs = 0;
+      const full = laughs === count;
+      const chuckle = ease.out(clamp((t - since) / .14)) *
+        (1 - ease.inOut(clamp(full ? (age - 1.42) / .49 : (age - .29) / .35)));
+      const phase = (t - since) * 17.45;
+      const shake = still ? 0 : chuckle * sin(phase) * (.49 + .11 * laughs);
+
+      // Gather, roll onto the left paw, bounce once, then rock back up.
+      const fall = full && !still ? ease.inOut(clamp((age - .1) / .51)) *
+        (1 - ease.back(clamp((age - 1.3) / .61))) : 0;
+      const bounce = full && !still ? .15 * pulse((age - .61) / .26) : 0;
+      const roll = 1.48 * fall + .048 * shake;
+      a.bear.root.rotation.z = roll;
+      a.bear.root.position.set(1.99 * sin(roll), 1.13 * abs(sin(roll)) + bounce + .093 * abs(shake), 0);
+      a.bear.body.scale.y *= 1 - .055 * shake * (1 - fall);
+      a.bear.body.scale.x *= 1 + .032 * shake;
+      a.base.scale.x = 3.32 + 2 * fall;
       a.rig.head.rotation.z += .12 * shake;
-      a.paws(.68 + laughs * .24 + .35 * shake);
-      a.mouth(max(fall, surprise * 1.13, laughs * .118));
-      if (surprise > .34 || recovering) a.eyes(.11);
-      tears.forEach((m, i) => { m.visible = laughs >= 3; m.position.y = -.031 - .031 * sin(t * 6 + i); });
-      giggles.forEach((m, i) => {
-        m.material = plastic(i < laughs ? pink : P.cream, { glow: .15 });
-        m.scale.setScalar(.55 + (i + 1 === laughs ? .21 * surprise : 0));
+      a.rig.head.rotation.x -= still ? 0 : .145 * chuckle;
+      a.rig.crown.rotation.z -= .19 * shake;
+      a.rig.tie.rotation.z += .28 * shake;
+      a.paws(.68 + .83 * chuckle - 1.77 * fall + .24 * shake, .68 + 1.14 * chuckle + .31 * shake);
+      a.rig.left.rotation.x = -.99 * fall;
+      grin(chuckle * (still ? 1 : .96 + .17 * shake));
+      tears.forEach((m, i) => {
+        m.visible = laughs >= 3 && chuckle > .32;
+        m.position.y = .017 - (still ? 0 : .046 * abs(sin(phase * .44 + i)));
+        m.rotation.z = i ? .41 : -.41;
       });
-      if (!drag) {
-        const k = smooth(10, dt);
-        feather.position.x += (2.63 - surprise * 1.33 - feather.position.x) * k;
-        feather.position.y += (1.67 - feather.position.y) * k;
-      }
-      feather.rotation.z = .61 + .22 * shake;
+      hearts.forEach((m, i) => {
+        const pop = still ? 0 : i === laughs - 1 ? pulse(age / .33) : 0;
+        m.material = i < laughs ? on : off;
+        m.scale.setScalar(.55 + .114 * pop);
+        m.position.z = .314 + .12 * pop;
+      });
+
+      const press = !full && (brush ? brush.next !== Infinity : age < .38);
+      const follow = smooth(press ? 22 : 10, dt);
+      const bob = still ? 0 : sin(t * 2.61);
+      const x = press ? spot.x + .14 * shake : 1.8 + .29 * fall;
+      const y = press ? spot.y + .21 * shake : 3 + .094 * bob;
+      const angle = y > 2.14 && x < -.65 ? -.14 : clamp(1.53 - y * .276, .37, 1.36);
+      const tilt = press ? min(angle + .15 * shake, (4.1 - x) * .45) : .59 + .054 * bob;
+      feather.rotation.z += (tilt - feather.rotation.z) * follow;
+      feather.scale.setScalar(feather.scale.x + ((press ? .86 : 1) - feather.scale.x) * follow);
+      feather.position.x += (x - feather.position.x) * follow;
+      feather.position.y += (max(y, 2.75 * cos(tilt) * feather.scale.x) - feather.position.y) * follow;
     },
-    hint: () => [{ x: 2.6, y: 1.83 }, { x: 0, y: 1.32 }],
+    hint: () => [a.pointOn(quill, -.019, -.78, .076), a.pointOn(a.bear.body, 0, .331, .355)],
   };
 }
 
 function follow(a: Theatre): Activity {
+  const grin = giggle(a);
   const duck = a.toy(11, 'duck', 2.23, -2.66, 0, -.34);
   const pig = a.toy(18, 'pig', 2.13, 2.66, 0, -.34);
   a.bear.root.scale.setScalar(2.44);
@@ -495,42 +647,75 @@ function follow(a: Theatre): Activity {
     const dot = badge('star', c, 0, 4.39, 1.29, .26 - .028 * i);
     a.root.add(dot); return dot;
   });
-  let time = -10, near = -1;
+  let time = -10, near = -1, all = -10, owner: number | null = null;
+  const wave = [-10, -10, -10];
+  const tops = [3.26, 4.68, 2.96];
+  const greeted = new Set<number>();
   const target = new THREE.Vector2(0, 4.39);
+  function closest(x: number) { return x < -1.33 ? 0 : x > 1.33 ? 2 : 1; }
   function track(p: Point) {
-    time = a.time; target.set(clamp(p.x, -3.68, 3.68), clamp(p.y + .31, .53, 5));
+    time = a.time;
+    target.set(clamp(p.x, -3.68, 3.68), clamp(p.y + .51, .53, 5));
+    const i = closest(target.x);
+    if (owner == null || near === i) return;
+    near = i;
+    if (time - wave[i] < .35) return;
+    wave[i] = time;
+    friends[i].squash(.46);
+    greeted.add(i);
+    if (greeted.size === friends.length) {
+      all = time; greeted.clear();
+      a.burst(0, 4.32, .7); a.ctx.sound('giggle');
+    } else if (!i) a.ctx.sound('duck');
+    else audio.chime(i === 1 ? 'boop' : 'squeak');
   }
   return {
-    hover: track, down: track, move: track,
-    tap(p) {
-      track(p); a.burst(p.x, p.y, 1.32);
-      friends[p.x < -1.48 ? 0 : p.x > 1.48 ? 2 : 1].squash(.68); audio.chime('squeak');
+    hover(p) { if (owner == null) track(p); },
+    down(p) { if (owner == null) { owner = p.id; near = -1; track(p); } },
+    move(p) { if (p.id === owner) track(p); },
+    up(p, cancel) {
+      if (p.id !== owner) return;
+      owner = null; time = a.time;
+      if (cancel) near = -1;
     },
     tick(t, dt) {
-      if (t - time > 2.72 && !reducedMotion()) target.set(3.25 * sin(t * 1.39), 3.12 + 1.55 * cos(t * 1.56));
+      const still = reducedMotion();
+      if (owner == null && t - time > 2.72 && !still) {
+        target.set(3.25 * sin(t * 1.39), 3.12 + 1.55 * cos(t * 1.56)); near = -1;
+      }
+      // Let the star perch above a friend's face when the hand comes to rest.
+      const i = closest(target.x);
+      const perch = near === i && target.y > (i === 1 ? 1.85 : .83) ?
+        (still ? 1 : ease.out(clamp((t - wave[i]) / .27))) : 0;
+      const lift = max(tops[i] - target.y, 0) * perch;
+      const hop = still ? 0 : pulse((t - all - .33) / .51);
       const k = smooth(14, dt);
-      star.position.x += (target.x - star.position.x) * k; star.position.y += (target.y - star.position.y) * k;
-      star.rotation.z = reducedMotion() ? 0 : .17 * sin(t * 3.9);
+      star.position.x += (target.x - star.position.x) * k;
+      star.position.y += (target.y + lift + .51 * hop - star.position.y) * k;
+      star.rotation.z = still ? 0 : .17 * sin(t * 3.9) + .29 * pulse((t - wave[i]) / .41);
       let prev: THREE.Object3D = star;
       for (const m of path) {
-        m.visible = !reducedMotion();
+        m.visible = !still;
         m.position.lerp(prev.position, smooth(18, dt)); prev = m;
       }
       const { x, y } = star.position;
-      const closest = x < -1.33 ? 0 : x > 1.33 ? 2 : 1;
-      if (near !== closest && t - time < .42) { near = closest; audio.chime('boop'); }
+      grin(pulse((t - all) / .94));
       friends.forEach((c, i) => {
         const dx = x - c.root.position.x, turn = clamp(dx / 2, -1, 1), dy = clamp((y - (i === 1 ? 2.52 : 1.51)) / 2, -1, 1);
-        c.root.rotation.z = -.15 * turn;
-        if (i === 1) a.rig.head.rotation.set(-.24 * dy, .44 * turn, -.06 * turn);
-        else c.root.rotation.set(-dy * .18, turn * .51, -.23 * turn);
+        const greet = still ? 0 : pulse((t - wave[i] - .09) / .48);
+        c.root.position.y = .31 * greet + .51 * hop;
+        if (i === 1) {
+          c.root.rotation.z = -.15 * turn;
+          a.rig.head.rotation.set(-.24 * dy, .44 * turn, -.06 * turn);
+          a.paws(.6 + 1.44 * max(hop, greet), .6 + 1.54 * max(hop, greet));
+        } else c.root.rotation.set(-dy * .18, turn * .51, -.23 * turn + greet * (i ? -.18 : .18));
         c.eyes.forEach((e, j) => {
           const home = pairs[i][j], d = i === 1 ? .024 : .014;
           e.position.set(home.x + turn * d, home.y + dy * d, home.z + (j ? -turn : turn) * d * .41);
         });
       });
     },
-    hint: () => [{ x: -3.17, y: 3.78 }, { x: 3.14, y: 3.2 }],
+    hint: () => [a.pointOn(duck.root, 0, 1.17), a.pointOn(pig.root, 0, 1.15)],
   };
 }
 
@@ -556,25 +741,31 @@ function sneeze(a: Theatre): Activity {
     return wing;
   });
   const nose = v(), launch = v(), perch = v(-2.82, 3.74, .6);
-  let started = -6, drag = false, count = 0, flying = false, auto = 2.7;
+  let started = -6, owner: number | null = null, count = 0, flying = false, auto = 2.7;
   function land() {
     if (a.time - started < 3.6) return;
     started = a.time; count = 0; flying = false; launch.copy(bug.position);
     audio.chime('tap');
   }
   return {
-    tap: land,
+    down(p) { if (owner == null && a.time - started >= 3.6) owner = p.id; },
     move(p) {
-      if (a.time - started < 3.6) return;
-      drag = true; bug.position.set(clamp(p.x, -3.43, 3.43), clamp(p.y, .8, 4.86), 1.71);
+      if (owner !== p.id) return;
+      bug.position.set(clamp(p.x, -3.39, 3.39), clamp(p.y + .34, .8, 4.86), 1.71);
     },
-    up(_p, cancelled) { if (drag && !cancelled) land(); drag = false; },
+    up(p, cancelled) {
+      if (owner !== p.id) return;
+      owner = null;
+      if (cancelled) auto = a.time + 2.7;
+      else land();
+    },
     tick(t) {
       const still = reducedMotion();
-      if (!drag && t > auto) land();
-      if (drag) return;
+      if (owner == null && t > auto && !still) land();
       const age = t - started;
       const inhale = age > .49 && age < 2.59;
+      wings.forEach((w, i) => { w.rotation.y = (i ? 1 : -1) * (.34 + (still ? 0 : .54 * sin(t * (inhale ? 6 : 19)))); });
+      if (owner != null) { a.aim(bug.position); return; }
       if (inhale) {
         const n = (age - .49) / .7;
         const breath = pulse(n % 1) * (.62 + .18 * n);
@@ -586,7 +777,7 @@ function sneeze(a: Theatre): Activity {
       if (age >= 2.59 && age < 4.45) {
         if (!flying) {
           flying = true; auto = t + 6.5;
-          a.ctx.sound('sneeze'); a.burst(0, 3.25, 1.16);
+          a.ctx.sound('sneeze'); a.burst(0, 3.81, .42);
           launch.copy(bug.position); perch.x *= -1;
         }
         const k = clamp((age - 2.59) / 1.55);
@@ -607,10 +798,9 @@ function sneeze(a: Theatre): Activity {
         a.aim(bug.position);
       }
       const approaching=clamp(age/.49)*(1-clamp((age-2.59)/.254));
-      bug.scale.setScalar(1.15-.61*approaching);
-      wings.forEach((w, i) => { w.rotation.y = (i ? 1 : -1) * (.34 + (still ? 0 : .54 * sin(t * (inhale ? 6 : 19)))); });
+      bug.scale.setScalar(1.15 - .69 * approaching);
     },
-    hint: () => [{ x: bug.position.x, y: bug.position.y }, { x: 0, y: 2.78 }],
+    hint: () => [a.pointOn(bug), a.pointOn(a.rig.nose)],
   };
 }
 
@@ -642,34 +832,53 @@ function pals(a: Theatre): Activity {
     dig.add(m); return m;
   });
   const cast = [[truck, duck], [kite], [digger, piggy]];
-  let scene = 0, since = 0, reacted = false;
+  let scene = 0, since = 0, entered = 0, reacted = false;
+  let hand: { id: number; moved: boolean; x: number; y: number; sign: number } | null = null;
   function change(next: number) {
-    scene = next; since = a.time; reacted = false;
+    scene = next; entered = since = a.time; reacted = false;
     sets.forEach((set, i) => {
       set.visible = scene === i; for (const c of cast[i]) c.root.visible = set.visible;
     });
   }
   change(0);
   return {
-    tap() {
+    down(p) { hand ??= { id: p.id, moved: false, x: p.x, y: p.y, sign: 1 }; },
+    move(p) {
+      if (!hand || p.id !== hand.id || (!hand.moved && Math.hypot(p.dx, p.dy) < .37)) return;
+      if (abs(p.x - hand.x) > .04) hand.sign = Math.sign(p.x - hand.x);
+      hand.moved = true; hand.x = p.x; hand.y = p.y;
+    },
+    up(p, cancelled) {
+      if (!hand || p.id !== hand.id) return;
+      const moved = hand.moved; hand = null;
+      if (cancelled || moved) return;
       if (a.time - since < 1.52) since = a.time - 1.52;
       else change((scene + 1) % sets.length);
       a.bear.squash(.55); audio.chime('squeak');
     },
-    tick(t) {
+    tick(t, dt) {
       const still = reducedMotion();
-      if (!still && t - since > 6.7) change((scene + 1) % 3);
+      if (hand?.moved) {
+        // Drive the truck along the same road, so it rolls on from the release point.
+        if (scene === 0) {
+          const u = Math.acos(clamp(-hand.x / 2.74, -1, 1)) / (2 * PI);
+          since = t - 6.7 * (hand.sign > 0 ? u : 1 - u);
+        } else if (scene === 1) since = min(since + dt, t - 1.98);
+        else since = t - .25 - 4.85 * clamp((hand.x + 2.37) / 4.76);
+      }
+      if (!hand && !still && t - since > 6.7) change((scene + 1) % 3);
       const age = t - since;
-      const k = still ? clamp(age / 2.2) : age / 6.7;
-      const intro = still ? 1 : ease.back(clamp(age / .5));
+      const k = age / 6.7;
+      const intro = still ? 1 : ease.back(clamp((t - entered) / .5));
       sets[scene].scale.setScalar(max(.001, intro));
       a.bear.root.position.x = scene === 1 ? -1.11 : 0;
       a.base.position.x = a.bear.root.position.x;
       a.bear.root.scale.setScalar(scene === 1 ? 2.57 : 2.4);
       if (scene === 0) {
-        const x = still ? 0 : -2.66 * cos(k * PI * 2);
-        const turn = still ? 1.08 : 1.16 * Math.tanh(sin(k * PI * 2) * 6);
-        const jump = still ? 0 : pulse((age - 1.5) / .84);
+        const x = still && !hand?.moved ? 0 : -2.66 * cos(k * PI * 2);
+        const facing = hand?.moved ? 1.16 * hand.sign : still ? 1.08 : 1.16 * Math.tanh(sin(k * PI * 2) * 6);
+        const turn = truck.root.rotation.y + (facing - truck.root.rotation.y) * smooth(16, dt);
+        const jump = still || hand?.moved ? 0 : pulse((age - 1.5) / .84);
         truck.root.position.set(x, jump * .61, 1.19);
         truck.root.rotation.set(0, turn, -.15 * jump);
         duck.root.position.set(x - sin(turn) * .56, 1.12 + jump * 1.3, 1.19 - cos(turn) * .56);
@@ -677,11 +886,13 @@ function pals(a: Theatre): Activity {
         underTruck.position.x = x;
         a.rig.head.rotation.y = x * .18;
       } else if (scene === 1) {
-        const catchIt = ease.inOut(clamp(age / 1.98));
+        const catchIt = hand?.moved ? 1 : ease.inOut(clamp(age / 1.98));
         a.paws(.73, 1.58 + .59 * catchIt);
         a.rig.right.localToWorld(paw.set(0, -.21, .1)); a.root.worldToLocal(paw);
         spool.position.copy(paw);spool.position.z+=.16;
-        kite.root.position.set(3.33 - 2.1 * catchIt + (still ? 0 : .39 * sin(t * 3)), 3.3 - .36 * catchIt + (still ? 0 : .41 * sin(t * 2.24)), -.4);
+        const x = hand?.moved ? clamp(hand.x, .01, 3.52) : 3.33 - 2.1 * catchIt + (still ? 0 : .39 * sin(t * 3));
+        const y = hand?.moved ? clamp(hand.y - .72, 1.35, 3.79) : 3.3 - .36 * catchIt + (still ? 0 : .41 * sin(t * 2.24));
+        kite.root.position.lerp(end.set(x, y, -.4), smooth(16, dt));
         end.copy(kite.root.position); end.y += .51;
         delta.subVectors(end, paw);
         string.position.lerpVectors(end, paw, .5);
@@ -708,12 +919,16 @@ function pals(a: Theatre): Activity {
         if (scene === 0) a.ctx.sound('duck'); else audio.chime(scene === 1 ? 'hug' : 'dig');
       }
     },
-    hint: () => [{ x: 0, y: 2 }],
+    hint: () => a.time - since >= 1.52 ? [a.pointOn(a.rig.nose)] :
+      scene === 0 ? [a.pointOn(truck.root, 0, .37), { x: 2.46, y: .72, z: 1.19 }] :
+      scene === 1 ? [a.pointOn(kite.root, 0, .86), { x: 3, y: 4.4 }] :
+      [{ x: -1.68, y: 1, z: 1.29 }, { x: 2.33, y: 1.6, z: 1.43 }],
   };
 }
 
 function pocket(a: Theatre): Activity {
   a.bear.root.scale.setScalar(2.88); a.bear.root.position.z = -.64;
+  const grin = giggle(a);
   const pouch = group(a.root, 'pocket', 0, .85, .61);
   const cut = new THREE.Shape();
   cut.moveTo(-.874,.515);cut.lineTo(.874,.515);cut.lineTo(.787,-.335);
@@ -745,55 +960,107 @@ function pocket(a: Theatre): Activity {
   spoon.add(part(geo.capsule(.108,.79),plastic(jade),0,-.234),
     part(geo.ring(.109,.035,20),plastic(yellow),0,-.011).rotateX(PI/2),bowl);
   smile(spoon,0,.494,-.013,.42);
-  a.toy(1, 'prize', .99, 0, -.67, 0, bear);
-  a.toy(11, 'prize', 1.42, 0, -.58, 0, duck);
+  const cub = a.toy(1, 'prize', .99, 0, -.67, 0, bear);
+  const duckling = a.toy(11, 'prize', 1.42, 0, -.58, 0, duck);
   fruit.add(dot(0xff294c, 0, -.014, 0, .51, .55, .47),
     dot(P.leaf, .17, .552, 0, .294, .128, .12).rotateZ(.52),
     part(geo.capsule(.047, .236), plastic(P.brown), -.02, .53).rotateZ(.21));
   smile(fruit, 0, .02, .484, .57);
   star.add(badge('star', P.sun, 0, 0, 0, 1.38)); smile(star, 0, .067, .191, .73);
   presents.forEach(m => { m.visible = false; });
-  let prize = -1, pulled = -20, announced = false, direction = 1;
+  // See every surprise before a repeat, even with a long run of taps.
+  const bag: number[] = [];
+  const pos = v(), aim = v();
+  let prize = -1, pulled = -20, announced = false, direction = 1, pop = -10, until = -10, tucked = false;
+  let hand: { id: number; gift: boolean; moved: boolean } | null = null;
   function draw() {
-    if (a.time - pulled < .59) return;
+    if (a.time - pulled < .6) return false;
     if (prize >= 0) presents[prize].visible = false;
-    prize = (prize + 1 + Math.floor(Math.random() * (presents.length - 1))) % presents.length;
-    presents[prize].visible = true; direction = -direction; announced = false;
-    pulled = a.time; audio.chime('shake');
+    if (!bag.length) presents.forEach((_, i) => bag.push(i));
+    let i = Math.floor(Math.random() * bag.length);
+    if (bag[i] === prize) i = (i + 1) % bag.length;
+    prize = bag.splice(i, 1)[0];
+    direction *= -1; announced = tucked = false; pop = -10;
+    pulled = a.time; until = pulled + 3.45;
+    pos.set(0, 1.24, .38);
+    audio.chime('shake'); return true;
+  }
+  function bounce() {
+    if (a.time - pop < .26) return;
+    pop = a.time; until = pop + 2.8;
+    if (prize === 2) { cub.squash(.74); a.ctx.sound('giggle'); }
+    else if (prize === 3) { duckling.squash(.85); a.ctx.sound('duck'); }
+    else audio.chime(prize === 1 ? 'tap' : prize === 5 ? 'hug' : 'boing');
   }
   return {
-    tap: draw,
-    move(p) { if (p.dy > .61 && a.time - pulled > 1.4) draw(); },
-    tick(t) {
-      const age = t - pulled, digging = pulse(age / .72);
-      const hold = ease.out(clamp((age - .26) / .52)) * (1 - ease.inOut(clamp((age - 3.2) / .65)));
-      const b = reducedMotion() ? 0 : .064 * sin(t * 28) * digging;
-      pouch.rotation.z = b;
-      a.bear.root.rotation.z = -.12 * digging + b;
-      a.paws(.55 + hold * (direction < 0 ? 1 : 0), .55 + hold * (direction > 0 ? 1 : 0));
+    down(p) {
+      if (hand) return;
+      const gift = p.key === 'prize' && a.time < until && a.time - pulled > .48;
+      hand = { id: p.id, gift, moved: false };
+    },
+    move(p) {
+      if (!hand || p.id !== hand.id || (!hand.moved && Math.hypot(p.dx, p.dy) < .4)) return;
+      if (!hand.gift && !hand.moved) hand.gift = draw();
+      hand.moved = true;
+      aim.set(clamp(p.x, -3.23, 3.23), clamp(p.y + .46, .93, 4.74), 1.57);
+      if (abs(aim.x) > .54) direction = Math.sign(aim.x);
+    },
+    up(p, cancelled) {
+      if (!hand || p.id !== hand.id) return;
+      const { gift, moved } = hand; hand = null;
+      if (cancelled) return;
+      if (!moved) { if (gift) bounce(); else draw(); }
+      else if (gift && abs(p.x) < .96 && p.y < 1.31) {
+        // Give it back by tucking it into the pocket.
+        until = a.time; announced = tucked = true; audio.chime('boop');
+      }
+    },
+    tick(t, dt) {
+      const still = reducedMotion(), carrying = hand?.gift && hand.moved;
+      if (hand?.gift) until = t + 2.8;
+      const age = t - pulled, digging = still ? 0 : pulse(age / .72);
+      const appear = still ? 1 : ease.out(clamp((age - .26) / .52));
+      const hold = appear * (1 - ease.inOut(clamp((t - until) / (still ? .11 : .65))));
+      const jump = pulse((t - pop) / .69);
+      const rummage = .064 * sin(t * 28) * digging;
+      const invite = still || t < until ? 0 : pulse((t % 4.6) / .91) ** 2;
+      pouch.rotation.z = rummage;
+      pouch.scale.y = 1 + .086 * invite - .085 * digging;
+      a.bear.root.rotation.z = -.09 * digging + rummage;
+      const offer = tucked ? 0 : hold * (1 + .48 * jump);
+      a.paws(.55 + (direction < 0 ? offer : 0), .55 + (direction > 0 ? offer : 0));
       a.rig.right.position.z = .085 + .15 * digging;
       a.rig.right.rotation.x = -digging * .61;
       a.rig.right.rotation.z -= 1.17 * digging;
-      a.rig.head.rotation.x += .43 * digging;
-      a.rig.head.rotation.y += direction * hold * .4;
-      if (prize >= 0) {
-        const item = presents[prize];
-        item.visible = age < 3.92;
-        item.position.set(direction * hold * 2.42, 1.2 + hold * .94 + (reducedMotion() ? 0 : 1.19 * pulse(hold)), .39 + hold * .53);
-        item.scale.setScalar(max(.001, hold * 1.26));
-        item.rotation.z = direction * (.2 * hold + b);
-        if (!announced && age > .68) {
-          announced = true; a.burst(item.position.x, item.position.y, 1);
-          a.ctx.sound(prize === 3 ? 'duck' : 'pop');
-        }
+      a.rig.head.rotation.x += .29 * digging + .28 * invite;
+      a.rig.head.rotation.y += direction * hold * (carrying ? .08 : .36);
+      grin(jump);
+      if (prize < 0) return;
+      const item = presents[prize];
+      item.visible = t < until + (still ? .11 : .65);
+      if (!item.visible) return;
+      const flight = still ? 0 : .97 * pulse(appear) + .73 * jump;
+      if (carrying && t < until) pos.lerp(aim, smooth(21, dt));
+      else {
+        if (tucked) aim.set(0, 1.24, .38);
+        else aim.set(direction * 2.31 * hold, 1.24 + .94 * hold + flight, .38 + hold * .64);
+        pos.lerp(aim, smooth(24, dt));
+      }
+      item.position.copy(pos);
+      item.scale.setScalar(max(.001, hold * 1.26));
+      item.rotation.z = direction * (.2 * hold + rummage + (still ? 0 : .51 * jump));
+      if (!announced && age > .68) {
+        announced = true; a.burst(pos.x, pos.y, 1);
+        a.ctx.sound(prize === 3 ? 'duck' : 'pop');
       }
     },
-    hint: () => [{ x: 0, y: .96 }],
+    hint: () => [a.pointOn(pouch, 0, 0, .31), { x: 1.6, y: 2.65, z: 1.57 }],
   };
 }
 
 function hats(a: Theatre): Activity {
   a.bear.root.scale.setScalar(1.93); a.rig.crown.visible = false;
+  const grin = giggle(a);
   // Turned uprights make the shelves read as a pair of toy stands.
   detail(a.root, 'hat-stand', g=>{
     for(const d of [-1,1]) {
@@ -805,8 +1072,10 @@ function hats(a: Theatre): Activity {
   const slots = Array.from({ length: 6 }, (_, i) => {
     const x = i < 3 ? -2.85 : 2.85, y = .42 + (i % 3) * 1.57;
     const peg = group(a.root, 'slot' + i, x, y, 0);
-    peg.add(turned([pink,blue,jade,yellow,P.plum,P.peach][i],[[0,-.224],[.763,-.224],[.863,-.191],[.894,-.144],[.894,-.069],[.857,-.031],[0,-.031]],28));
-    peg.add(part(geo.cyl(.833,.849,.089,28),plastic(P.cream)));
+    detail(peg, 'hat-shelf-' + i, g => {
+      g.add(turned([pink,blue,jade,yellow,P.plum,P.peach][i],[[0,-.224],[.763,-.224],[.863,-.191],[.894,-.144],[.894,-.069],[.857,-.031],[0,-.031]],28));
+      g.add(part(geo.cyl(.833,.849,.089,28),plastic(P.cream)));
+    }).castShadow = true;
     return peg.position;
   });
   const rack = [2, 15, 8, 11, 22, 18, 12, 20, 6, 5, 3, 9, 1, 4, 10, 13, 7, 19, 14, 16, 17, 21];
@@ -817,16 +1086,17 @@ function hats(a: Theatre): Activity {
   });
   const choices = [0, 1, 2, 3, 4, 5];
   let cursor = 6;
-  const stack: number[] = [];
+  const stack: { id: number; at: number; from: THREE.Vector3; size: number; seated: boolean }[] = [];
+  const refill = slots.map(() => -10), balance = v();
   const button = group(a.root, 'shuffle', 0, .33, 1.79);
   button.add(part(geo.box(1.977,.61,.61,.23),plastic(0xffae28)),
     part(geo.box(1.816,.497,.279,.129),plastic(P.cream),0,.024,.212));
   for (let i = -1; i <= 1; i++) button.add(dot([pink,blue,jade][i+1],i*.475,.05,.359,.151,.151,.068));
   let drag: { pointer: number; id: number; moved: boolean } | null = null;
-  let falling = -10, dropAt = -10, dropped = -1;
+  let falling = -10, dropAt = -10, shuffle = -10;
   const debris: { pos: THREE.Vector3; vel: THREE.Vector3 }[] = [];
   const next = () => {
-    while (stack.includes(cursor) || choices.includes(cursor)) cursor = (cursor + 1) % rack.length;
+    while (stack.some(hat => hat.id === cursor) || choices.includes(cursor)) cursor = (cursor + 1) % rack.length;
     const id = cursor; cursor = (cursor + 1) % rack.length;
     toys[id].root.visible = true;
     return id;
@@ -840,17 +1110,20 @@ function hats(a: Theatre): Activity {
   function collapse() {
     falling = a.time;
     debris.length = 0;
-    stack.forEach((id, i) => {
-      debris.push({ pos: toys[id].root.position.clone(), vel: v((i % 2 ? 1 : -1) * (1.32 + i * .28), 1.23, .7 + i * .13) });
+    stack.forEach(({ id }, i) => {
+      // Launch from each toy's centre. Clear Bear's ears before tumbling forward.
+      const { root, height } = toys[id];
+      const pos = root.position.clone(); pos.y += height * root.scale.y * .46;
+      debris.push({ pos, vel: v((i % 2 ? 1 : -1) * (3.61 + i * .17), 1.37, 1.49 + .23 * i) });
     });
     a.ctx.sound('boing'); a.burst(0, 3.66);
   }
   function place(i: number) {
     if (i < 0 || i >= choices.length || stack.length >= 5 || a.time - falling < 1.52) return;
-    const id = choices[i];
-    stack.push(id); dropAt = a.time; dropped = id;
-    choices[i] = next(); a.bear.squash(.26); audio.chime('boop');
-    a.burst(0, 2.6 + .54 * stack.length);
+    const id = choices[i], { root } = toys[id];
+    stack.push({ id, at: a.time, from: root.position.clone(), size: root.scale.x, seated: false });
+    refill[i] = dropAt = a.time;
+    choices[i] = next(); audio.chime('boop');
   }
   return {
     down(p) {
@@ -870,7 +1143,11 @@ function hats(a: Theatre): Activity {
     tap(p) {
       if (a.time - falling < 1.52 || drag) return;
       if (p.key === 'shuffle') {
-        for (let i = 0; i < 6; i++) { toys[choices[i]].root.visible = false; choices[i] = next(); }
+        shuffle = a.time;
+        for (let i = 0; i < 6; i++) {
+          toys[choices[i]].root.visible = false; choices[i] = next();
+          refill[i] = shuffle + i * .035;
+        }
         audio.chime('whoosh'); return;
       }
       const i = slot(p);
@@ -878,37 +1155,61 @@ function hats(a: Theatre): Activity {
     },
     tick(t, dt) {
       const still = reducedMotion(), age = t - falling;
-      const rock = still ? 0 : .08 * sin(t * 3.3) * stack.length;
+      const rock = still || debris.length ? 0 : .079 * sin(t * 3.3) * stack.length;
+      button.scale.z = still ? 1 : 1 - .37 * pulse((t - shuffle) / .33);
       choices.forEach((id, i) => {
         const toy = toys[id]; toy.root.visible = true;
-        if (drag?.id !== id || !drag.moved) toy.root.position.copy(slots[i]);
-        toy.root.rotation.set(0, i < 3 ? .21 : -.21, 0);
-        toy.root.scale.setScalar(min(1.29, 1.23 / toy.height));
+        const held = drag?.id === id && drag.moved;
+        if (!held) toy.root.position.copy(slots[i]);
+        toy.root.rotation.set(0, i < 3 ? .21 : -.21, held && !still ? .09 * sin(t * 8) : 0);
+        const grow = still || held ? 1 : max(.001, ease.back(clamp((t - refill[i] - .11) / .36)));
+        toy.root.scale.setScalar(min(1.29, 1.23 / toy.height) * grow);
       });
       if (debris.length && age >= 1.5) {
-        for (const id of stack) toys[id].root.visible = false;
+        for (const { id } of stack) toys[id].root.visible = false;
         debris.length = stack.length = 0;
       }
-      let h = 2.51;
-      stack.forEach((id, i) => {
+      const stretch = still ? 0 : pulse((t - dropAt) / .65);
+      const raise = .62 + .134 * stack.length + .67 * stretch + .9 * pulse(age / .81);
+      a.paws(raise + rock, raise - rock);
+      a.rig.head.rotation.z -= rock * .24;
+      a.rig.head.rotation.x -= .28 * stretch;
+      grin(pulse(age / 1.24));
+      // Seat the stack on the actual nodding head, including its scale and squash.
+      a.rig.head.localToWorld(balance.set(0, .353, 0)); a.root.worldToLocal(balance);
+      let h = balance.y;
+      stack.forEach((hat, i) => {
+        const { id, at, from, size } = hat;
         const { root, height } = toys[id], scale = min(1.12, .786 / height);
         if (debris.length) {
           const { pos, vel } = debris[i];
-          vel.y -= 15 * dt; pos.addScaledVector(vel, dt);
-          if (pos.y < .16) { pos.y = .16; vel.y = abs(vel.y) * .43; }
-          if (!still) { root.position.copy(pos); root.rotation.z += (i % 2 ? 1 : -1) * dt * 5.5; }
+          if (!still) {
+            const r = height * scale * .46;
+            vel.y -= 15 * dt; pos.addScaledVector(vel, dt);
+            if (pos.y < r) { pos.y = r; vel.y = abs(vel.y) * .43; }
+            const edge = 1.79 + i * .29;
+            if (abs(pos.x) > edge) { pos.x = Math.sign(pos.x) * edge; vel.x *= -.17; }
+            root.rotation.z += (i % 2 ? -1 : 1) * dt * 5.5;
+            root.position.set(pos.x + r * sin(root.rotation.z), pos.y - r * cos(root.rotation.z), pos.z);
+          }
           root.scale.setScalar(scale * max(.001, clamp((1.5 - age) / .39)));
         } else {
-          const fall = id === dropped && !still ? 1 - ease.out(clamp((t - dropAt) / .41)) : 0;
-          root.position.set(rock * (i + 1) * .27, h + .69 * fall, 0);
-          root.rotation.set(0, i % 2 ? -.27 : .32, -rock * .28);
-          root.scale.setScalar(scale);
+          const travel = t - at, u = still ? 1 : clamp(travel / .46), arc = pulse(u);
+          const x = balance.x + rock * i * .27;
+          root.position.set(x, h, 0).lerp(from, (1 - u) ** 2);
+          root.position.y += min(1.18, 5.86 - h, .55 + abs(from.x) * .24) * arc;
+          root.position.z += .67 * arc;
+          root.rotation.set(0, i % 2 ? -.27 : .32, -rock * .25 - from.x * arc * .13);
+          root.scale.setScalar(size + (scale - size) * ease.out(u));
+          if (!hat.seated && u === 1) {
+            hat.seated = true; a.bear.squash(.23); a.burst(x, min(4.85, h + .59));
+          }
           h += height * scale * .86;
         }
       });
       if (!debris.length && stack.length === 5 && t - dropAt > 1.19) collapse();
     },
-    hint: () => [{ x: -2.85, y: .92 }, { x: 0, y: 2.72 }],
+    hint: () => [{ x: -2.85, y: .92 }, { x: balance.x, y: balance.y + .16, z: balance.z }],
   };
 }
 
@@ -990,12 +1291,16 @@ function echo(a: Theatre): Activity {
       a.rig.right.position.set(.305 - rightHit * .08, .536, .085 + rightHit * .215);
       a.rig.left.rotation.set(-.83 * leftHit, 0, -.55 + leftHit * 1.45, 'ZXY');
       a.rig.right.rotation.set(-.83 * rightHit, 0, .55 - rightHit * 1.45, 'ZXY');
-      a.rig.head.rotation.x += .33 * shy; a.rig.head.rotation.z += .29 * shy;
+      a.rig.head.rotation.x += .33 * shy + .17 * reach; a.rig.head.rotation.z += .29 * shy;
       a.rig.crown.rotation.z += .34 * shy;
       if (shy > .26) a.eyes(.16);
       drum.scale.setScalar(1 + change * .14);
-      pads.forEach((d, i) => { d.scale.y = 1 - (i === Number(right) ? change * .25 : 0); });
+      pads.forEach((d, i) => {
+        const strike = i === Number(right) ? change : 0;
+        d.scale.y = 1 - strike * .25;
+        d.position.y = .58 - strike * .125;
+      });
     },
-    hint: () => [{ x: 0, y: 1.05 }],
+    hint: () => [a.pointOn(pads[round % 2], 0, .46)],
   };
 }

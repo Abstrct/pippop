@@ -109,7 +109,9 @@ export function garden(s: Scene): Activity {
   // A vertical miniature lawn keeps the drawn trail under the fingertip in portrait and landscape.
   const lawn = at(s.root, 0, 2.85, -.72);
   const wood=maple();
-  lawn.add(part(geo.box(8.79,5.74,.764,.347),wood));
+  const backing=part(geo.box(8.79,5.74,.764,.347),wood);
+  backing.castShadow=false;
+  lawn.add(backing);
   box(lawn,0x199f66,0,0,.365,8.37,5.34,.193,.095);
   box(lawn,0x9be968,0,0,.382,8.24,5.21,.328,.163);
   detail(lawn, 'garden-frame', g=>{
@@ -161,7 +163,7 @@ export function garden(s: Scene): Activity {
   face(daisy,.041,.402,.44);
   const bugs = [0,1,2].map(i => visitor(s.root,i));
   const dots = s.batch(144,geo.ball(8),plastic(P.white));
-  for(let i=0;i<144;i++) dots.setColorAt(i,new T.Color([0xff4482,0x9b59ff,0x0c89fb][i%3]));
+  const ink=[0xff3281,0x8b39ec,0x087be9].map(c=>new T.Color(c));
   const goals = bugs.map((b,i) => star(s.root,b.bug.position.x,0,.023,.51,[cherry,violet,pool][i]));
   const bump = [5,5];
   const holds = new Map<number,{obstacle: number; selected: number; drawing:boolean; start: Point}>();
@@ -196,7 +198,15 @@ export function garden(s: Scene): Activity {
     targets:()=>[...obstacles,...bugs.map(b=>b.bug)],
     down(p) {
       const obstacle=p.key.startsWith('bump')? +p.key.slice(4):-1;
-      const selected=p.key.startsWith('bug')? +p.key.slice(3):next;
+      let selected=p.key.startsWith('bug')? +p.key.slice(3):next;
+      // One route per friend. Reserve a different one for each child or finger
+      // before either has travelled far enough to start drawing.
+      const reserved=[...holds.values()];
+      if(obstacle>=0 && reserved.some(a=>a.obstacle===obstacle))return;
+      for(let j=0;j<3 && reserved.some(a=>a.selected===selected);j++)selected=(selected+1)%3;
+      if(reserved.length>=3)return;
+      if(obstacle>=0)bump[obstacle]=0;
+      else bugs[selected].hop=0;
       holds.set(p.id,{obstacle,selected,drawing:false,start:{x:p.x,y:p.y}});
     },
     move,
@@ -226,7 +236,7 @@ export function garden(s: Scene): Activity {
       let count=0;
       obstacles.forEach((o,j)=>{
         bump[j]+=dt;
-        const k=pulse(bump[j]/.43);
+        const k=still?0:pulse(bump[j]/.43);
         o.rotation.z=(j===1?.12*sin(t*1.88):0)+k*.37;
         o.scale.set(1+k*.21,1-k*.14,1);
       });
@@ -245,7 +255,7 @@ export function garden(s: Scene): Activity {
       bugs.forEach((b,i)=>{
         const p=b.bug.position;
         const moving=b.index<b.route.length;
-        let step=dt*[3.84,2.65,3.17][i], dx=0;
+        let step=still?Infinity:dt*[3.84,2.65,3.17][i], dx=0;
         while(step>0 && b.index<b.route.length) {
           const goal=b.route[b.index], dy=goal.y-p.y;
           dx=goal.x-p.x;
@@ -261,7 +271,7 @@ export function garden(s: Scene): Activity {
         b.contact=contact;
         // Each visitor can go over the same movable flower, even if the trail ends there.
         b.hop+=dt;
-        const k=pulse(b.hop/.79);
+        const k=still?0:pulse(b.hop/.79);
         p.z=.29+(contact>=0?.39:0)+(still?0:k*.61);
         const v=moving && !still?1:0;
         b.walk+=dt*v*9;
@@ -280,16 +290,21 @@ export function garden(s: Scene): Activity {
           const end=b.route[b.route.length-1];goal.position.set(end.x,end.y,.025);
           goal.rotation.z=t*1.8;
           let x=p.x,y=p.y;
-          for(let j=b.index;j<b.route.length && count<144;j++) {
+          const limit=min(144,count+48);
+          for(let j=b.index;j<b.route.length && count<limit;j++) {
             const to=b.route[j],dist=hypot(to.x-x,to.y-y);
             if(dist<.278)continue;
             const n=max(1,Math.round(dist/.3));
-            for(let m=1;m<=n && count<144;m++)dots.setMatrixAt(count++,matrix.makeScale(.092,.092,.073).setPosition(x+(to.x-x)*m/n,y+(to.y-y)*m/n,-.064));
+            for(let m=1;m<=n && count<limit;m++){
+              dots.setColorAt(count,ink[i]);
+              dots.setMatrixAt(count++,matrix.makeScale(.092,.092,.073).setPosition(x+(to.x-x)*m/n,y+(to.y-y)*m/n,-.064));
+            }
             x=to.x;y=to.y;
           }
         }
       });
-      dots.count=count; dots.instanceMatrix.needsUpdate=true;
+      dots.count=count;
+      if(count)dots.instanceColor!.needsUpdate=dots.instanceMatrix.needsUpdate=true;
     },
     hint:()=>[bugs[next].bug.position,obstacles[Number(bugs[next].bug.position.x<0)].position],
   };
@@ -448,6 +463,7 @@ export function treasure(s: Scene): Activity {
     const a=f.item,dt=clamp(p.age-f.age,.013,.089);
     if(!f.moved)audio.chime('grab');
     f.moved=true;
+    a.rest=false;
     a.g.visible=a.shadow.visible=true;
     a.g.position.set(clamp(p.x,-3.54,3.54),clamp(p.y+.31,a.r,5.31),1.44);
     a.vx=clamp((p.x-f.x)/dt,-10,10)*.68+a.vx*.32;
@@ -470,11 +486,15 @@ export function treasure(s: Scene): Activity {
     a.vx-=nx*impulse*f; a.vy-=ny*impulse*f;
     b.vx+=nx*impulse*(1-f);b.vy+=ny*impulse*(1-f);
     a.rest=b.rest=false;
+    if(speed>1.8) {
+      if(!a.held)a.squashV=max(a.squashV,min(4.91,impulse*f*.521));
+      if(!b.held)b.squashV=max(b.squashV,min(4.91,impulse*(1-f)*.521));
+    }
     if(b.i===4 && b.slip<=0) {
       b.slip=.64;
       const sign=dx<0?-1:1;
-      a.vx=-sign*7.6; b.vx=sign*7.6;
-      a.spin=sign*9;a.vy=5.9;
+      if(!a.held){a.vx=-sign*7.6; a.spin=sign*9;a.vy=5.9;}
+      if(!b.held)b.vx=sign*7.6;
     }
     knock(b.i===4?4:a.i,speed);
   }
@@ -531,6 +551,9 @@ export function treasure(s: Scene): Activity {
     tick(t,dt) {
       time+=dt;open+=dt;
       const still=reducedMotion();
+      for(const f of fingers.values()){
+        if(f.chest&&!f.moved)open=min(open,.39);
+      }
       const k=min(1,open*9)*clamp((1-open)*3,0,1);
       lid.rotation.x=-(still?.54:1.29)*k;
       latch.scale.setScalar(1+.107*sin(t*4)+k*.15);

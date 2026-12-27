@@ -147,33 +147,52 @@ export function inside(s: Scene): Activity {
   const lamp = star(back,0,2.008,.413,.66);
   let flip=0, open=false, work=0, angle=0, speed=0, play=0;
   let finger: number | undefined, pulled=0;
+  const wheels=new Map<number,{i:number;radians:number;age:number}>();
+  const axle=new T.Vector3();
+  function around(i:number,p:Touch){
+    crew[i].hub.getWorldPosition(axle);
+    return Math.atan2(p.y-axle.y+.099,p.x-axle.x);
+  }
   function start() {
     open=!open;
     if (open) { work=3.5; speed=1.7; play=0; }
     audio.chime(open?'boing':'whoosh');
   }
-  function run(p: Touch) {
-    const i = p.key.startsWith('work') ? Number(p.key.slice(-1)) : p.x<-.9?0:p.x>.9?2:1;
+  function run(i:number) {
     crew[i].bounce=1;
-    work=3.4; speed=min(8,speed+3.1); play++;
+    work=3.4; speed=min(8,abs(speed)+3.1); play++;
+    if(reducedMotion())angle+=.43;
     audio.chime(['squeak','bonk','boop'][i] as 'squeak'|'bonk'|'boop');
   }
   return {
-    down(p) { if (finger==null) { finger=p.id; pulled=0; } },
+    down(p) {
+      if(finger!=null)return;
+      const inside=abs(p.x)<2.32 && p.y>1.04 && p.y<4.72;
+      if(open && (inside || p.key.startsWith('work'))) {
+        const i=p.key.startsWith('work') ? +p.key.slice(-1) : p.x<-.9?0:p.x>.9?2:1;
+        wheels.set(p.id,{i,radians:around(i,p),age:0}); run(i);
+      } else if(!wheels.size) { finger=p.id; pulled=0; }
+    },
     move(p) {
       if (finger===p.id) pulled=max(pulled,Math.hypot(p.dx,p.dy));
+      const w=wheels.get(p.id);
+      if(!w)return;
+      const next=around(w.i,p),diff=next-w.radians;
+      // Nine teeth on the small wheel drive twelve on the centre one.
+      const delta=clamp(Math.atan2(sin(diff),cos(diff)),-.6,.6)*(w.i===1?1:-.75);
+      angle+=delta;
+      speed=clamp(delta/max(.012,p.age-w.age),-8,8);
+      w.radians=next; w.age=p.age; work=3.4;
     },
     up(p,cancelled) {
+      if(wheels.delete(p.id)) {if(cancelled)speed=0;return;}
       if (finger!==p.id) return;
       finger=undefined;
-      if (!cancelled) {
-        const edge = abs(p.x)>2.32 || p.y<1.04 || p.y>4.72;
-        if (!open || edge || max(pulled,Math.hypot(p.dx,p.dy))>.365) start();
-        else run(p);
-      }
+      if (!cancelled)start();
       pulled=0;
     },
-    hint:()=>open && !play ? [{x:0,y:2.13}] : [{x:2.87,y:2.98},{x:2.58,y:4.7}],
+    hint:()=>open && !play ? [crew[1].hub.getWorldPosition(new T.Vector3()).add(new T.Vector3(-.63,.19)),{x:.58,y:2.72}]
+      : [loops[1].getWorldPosition(new T.Vector3()),{x:2.58,y:4.7}],
     tick(t,dt) {
       const still=reducedMotion();
       const target = open?1:0;
@@ -187,10 +206,12 @@ export function inside(s: Scene): Activity {
       heart.scale.setScalar(.84+.11*sin(t*4));
       eyes.scale.y=.1+.9*min(1,abs((t+1)%3.8-.52)*12);
       if (!back.visible) return;
-      work=max(0,work-dt);
-      speed+=(work>0?2.2-speed:-speed)*(1-Math.exp(-2.4*dt));
-      if (!still) angle+=speed*dt;
-      else angle=play*.43;
+      if(!wheels.size) {
+        work=max(0,work-dt);
+        const aim=work>0?(speed<0?-2.2:2.2):0;
+        speed+=(aim-speed)*(1-Math.exp(-2.4*dt));
+        if (!still) angle+=speed*dt;
+      }
       const awake=clamp(work*2,0,1);
       lamp.scale.setScalar(.55+awake*(.22+.1*sin(angle*4)));
       crew.forEach(({g,head,hub,hat,eyes,mouth,paws,sleeves,side},i)=>{
@@ -258,6 +279,7 @@ function moonMouse(parent: T.Object3D) {
     orb(g,0x3d77e7,side*.168,-.237,.663,.192,.139,.068).rotation.z=side*.33;
   }
   orb(g,P.sun,0,-.234,.716,.088);
+  const brows:T.Mesh[]=[];
   for (const side of [-1,1]) {
     orb(head,c,.815*side,.594,0,.55,.55,.236);
     orb(head,0xff93bb,.815*side,.594,.13,.426,.426,.148);
@@ -265,7 +287,7 @@ function moonMouse(parent: T.Object3D) {
     orb(head,P.pink,.614*side,-.19,.53,.196,.117,.084);
     orb(eyes,P.ink,.39*side,0,-.002,.122,.157,.078);
     orb(eyes,P.cream,.39*side-.02,.044,.051,.042);
-    orb(head,P.ink,.386*side,.262,.663,.184,.042,.052).rotation.z=.376*side;
+    brows.push(orb(head,P.ink,.386*side,.262,.663,.184,.042,.052));
     for(const offset of [-1,1]) {
       orb(head,0x4c3972,.822*side,-.314+.092*offset,.593,.287,.018,.021).rotation.z=.218*side*offset;
     }
@@ -277,8 +299,9 @@ function moonMouse(parent: T.Object3D) {
   }
   orb(head,0xf6246d,0,-.131,.819,.173,.12,.14);
   orb(head,P.white,-.046,-.092,.941,.033);
-  head.add(part(geo.smile(),plastic(P.ink),0,-.474,.774,.119));
-  return {g,head,eyes,tail};
+  const grin=part(geo.smile(),plastic(P.ink),0,-.474,.811,.119);
+  head.add(grin);
+  return {g,head,eyes,tail,brows,grin};
 }
 
 export function cheese(s: Scene): Activity {
@@ -319,7 +342,7 @@ export function cheese(s: Scene): Activity {
   const chips = s.batch(48,geo.ball(8),plastic(0xffdd3d));
   const crumbs = Array.from({length:48},()=>({v:new T.Vector3(),p:new T.Vector3(),life:0}));
   const pin = new T.Object3D();
-  let next=0, recoil=0, show=0, reset=0, empty=false;
+  let next=0, recoil=0, show=0, reset=0, empty=false, happy=0;
   function rebuild() {
     const old=cheese.geometry;
     cheese.geometry=wheelOfCheese(eaten);
@@ -328,7 +351,7 @@ export function cheese(s: Scene): Activity {
   }
   function bite(p: Touch) {
     if (empty) {
-      empty=false; eaten.clear(); rebuild(); reset=1;
+      empty=false; eaten.clear(); rebuild(); reset=1; happy=0;
       audio.chime('boing');
       return;
     }
@@ -359,7 +382,7 @@ export function cheese(s: Scene): Activity {
     up(p){ held.delete(p.id); },
     move(p){
       const last=held.get(p.id);
-      if (!last || Math.hypot(last.x-p.x,last.y-p.y)<1.21) return;
+      if (empty || !last || Math.hypot(last.x-p.x,last.y-p.y)<1.21) return;
       last.x=p.x; last.y=p.y; bite(p);
     },
     hint(){
@@ -380,8 +403,16 @@ export function cheese(s: Scene): Activity {
       moon.scale.setScalar((still?1:ease.back(1-reset))*(1+.102*kick));
       mouse.g.visible=show>0;
       if (show>0) {
+        if(empty)happy=still?1:min(1,happy+2.47*dt);
+        mouse.brows.forEach((b,i)=>{
+          b.rotation.z=(i?1:-1)*(.376-.594*happy);
+          b.position.y=.262+.064*happy;
+        });
+        mouse.grin.rotation.x=PI*happy;
+        mouse.grin.position.y=-.474+.061*happy;
+        mouse.grin.scale.x=.119+.151*happy;
         mouse.g.position.set(0,moon.position.y-.24+.091*sin(3*t),.93);
-        mouse.g.scale.setScalar(ease.back(show)*(empty?1.4:.91));
+        mouse.g.scale.setScalar(ease.back(show)*(.91+.49*ease.back(happy)));
         mouse.head.rotation.z=.095*cos(3*t)+kick*.25;
         mouse.eyes.scale.y=.13+.87*min(1,abs((t+.75)%3.52-.17)*12);
         mouse.tail.rotation.z=.369+.28*sin(4*t);
