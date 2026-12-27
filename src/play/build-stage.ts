@@ -69,6 +69,7 @@ export function make(ctx:PlayContext):Activity {
     return toy;
   }
   let set=Math.max(0,troupes.findIndex(group=>group.includes(ctx.lead??0)));
+  const opening=set;
   const first=troupes[set].slice();
   if(ctx.lead) {
     const slot=first.indexOf(ctx.lead);
@@ -186,7 +187,7 @@ export function make(ctx:PlayContext):Activity {
       }
       const closed=ease.inOut(Math.min(1,Math.min(change,1-change)*2.33));
       cue=Math.max(0,cue-dt*.759);
-      stage.tick(t,closed,playing,cue);
+      stage.tick(t,closed,playing,cue,set===opening);
       if(playing>0) {
         playing=Math.max(0,playing-dt);
         if(!playing) {
@@ -241,6 +242,6 @@ export function make(ctx:PlayContext):Activity {
       const a=players[(turn+(ctx.lead?1:0))%3];
       return [mark(a.stage,0,.7),{x:a.i===1?1.74:-seat(a.i)*.723,y:3.81,z:.344}];
     },
-    dispose(){ for(const toy of rack.values())toy.dispose(); },
+    dispose(){ stage.dispose(); for(const toy of rack.values())toy.dispose(); },
   };
 }

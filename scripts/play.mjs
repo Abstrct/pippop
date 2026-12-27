@@ -159,7 +159,14 @@ try {
             const c=o.material?.map?.image;
             if(c instanceof HTMLCanvasElement && c.width===768 && c.height===442)paper=c;
           });
-          return paper.toDataURL();`);
+          return paper?.toDataURL() ?? null;`);
+        const show=async expected=>{
+          await page.eval('location.hash="#/play/48"');
+          await ready(48);
+          assert.ok(await sheet()===expected,'the show should only hang an unwashed painting');
+          await page.eval('location.hash="#/play/11"');
+          await ready(11); await sleep(180);
+        };
         const back=async()=>{
           await page.clickSel('.play-next'); await ready(12);
           await page.clickSel('.play-prev'); await ready(11); await sleep(180);
@@ -170,11 +177,13 @@ try {
           await touch('touchStart',pt); await touch('touchEnd');
         };
         const art=await sheet();
+        assert.ok(art);
         await back();
         assert.ok(art===await sheet(),'lost drawing while switching toys');
+        await show(art);
         await wash(); await sleep(970);
         assert.ok(art!==await sheet(),'Duck did not wash the drawing');
-        await back(); await wash();
+        await show(null); await wash();
         assert.ok(art===await sheet(),'Duck did not bring back the drawing');
       }
       if(id===13 && mobile) {

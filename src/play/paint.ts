@@ -4,16 +4,13 @@ import { P, geo, part, reducedMotion, ease } from '../world/kit';
 import { Scene, clamp, TAU, shade } from './land-kit';
 import { at, orb, box, disc, star, ring } from './network-kit';
 import { maple, detail, printMap, screw, turned } from './network-finish';
+import { putAway, unroll } from './paper';
 import type { Activity, Touch } from './types';
 
 const { sin, cos, min, max, hypot } = Math;
 const dyes = [0xff1656, 0xffa309, 0x00bc78, 0x1154ee, 0x9631e2];
 const paintColors=dyes.map(color=>'#'+color.toString(16).padStart(6,'0'));
 const width = 8, height = 4.6, floor = 1.02, px = 96;
-
-// A single sheet, kept in this tab only. A cleaned picture can still be
-// unrolled with another pat on Duck until a new drawing begins.
-let roll: { sheet: HTMLCanvasElement; washed: boolean } | undefined;
 
 // The roll is printed with a little landscape. Leave most of the page open
 // for finger trails. The three bands suggest stars, flowers and bubbles.
@@ -126,10 +123,10 @@ export function paint(s: Scene):Activity {
   blank.width=ink.canvas.width; blank.height=ink.canvas.height;
   blank.getContext('2d')!.drawImage(ink.canvas,0,0);
   const clean=ink.createPattern(blank,'no-repeat')!;
+  const roll=unroll();
   let painted=!!roll && !roll.washed;
   let undo=roll?.washed ? roll.sheet : undefined;
   if (roll && painted) ink.drawImage(roll.sheet,0,0);
-  roll=undefined;
   const rainbow=detail(sponge,'easel-memory',g=>{
     dyes.forEach((color,i)=>{
       const a=(i-2)*.68;
@@ -291,8 +288,8 @@ export function paint(s: Scene):Activity {
     dispose(){
       // Release the erase pattern and its pristine backing sheet.
       ink.strokeStyle=ink.fillStyle='#000';
-      if(undo) roll={sheet:undo,washed:true};
-      else if(painted) roll={sheet:ink.canvas,washed:false};
+      if(undo) putAway({sheet:undo,washed:true});
+      else if(painted) putAway({sheet:ink.canvas,washed:false});
       map.dispose();wood.map?.dispose();
     },
   };

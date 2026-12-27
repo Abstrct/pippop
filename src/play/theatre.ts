@@ -5,6 +5,7 @@ import { P, geo, part, plastic, reducedMotion, sharedGeometry, sharedMaterial, s
 import { block, cast, cutout, joint, oval, pi, sheet, tau } from '../world/craft';
 import { group } from './land-kit';
 import { printMap } from './network-finish';
+import { scenery } from './paper';
 
 const gold = 0xffba28, pine = 0x008898, ruby = 0xbb0638;
 const {sin,cos} = Math;
@@ -168,12 +169,55 @@ function cabinet(root:T.Group) {
   return top;
 }
 
+// Lower the child's painting from behind the valance. Reveal the paper
+// bottom edge first, keeping the scale of the drawing fixed on the roll.
+function backdrop(root:T.Group, drawing:HTMLCanvasElement) {
+  const map=new T.CanvasTexture(drawing);
+  map.colorSpace=T.SRGBColorSpace;
+  // A little bleed behind the curtains keeps the top of a rainbow in view.
+  map.offset.set(-.04,-.074);
+  map.repeat.x=1.08;
+  const fabric=new T.PlaneGeometry(7.75,4.46);
+  // Fall off towards the footlights so the performers read against the paint.
+  fabric.setAttribute('color',new T.Float32BufferAttribute([
+    .98,.95,1, .98,.95,1, .23,.21,.38, .23,.21,.38,
+  ],3));
+  const paper=part(fabric,new T.MeshBasicMaterial({map,vertexColors:true}),0,0,-1.122);
+  const rail=cast('stage:roller',g=>{
+    g.add(part(geo.cyl(.089,.089,7.66,24),plastic(gold)).rotateZ(pi/2));
+    for(const side of [-1,1]) {
+      g.add(oval(pine,side*3.42,0,0,.13,.143,.143),
+        oval(P.cream,side*3.226,0,0,.067,.106,.106));
+    }
+  });
+  rail.position.z=-1.011;
+  rail.castShadow=paper.castShadow=paper.receiveShadow=false;
+  root.add(paper,rail);
+  let shown=-1;
+  return {
+    tick(t:number, first:boolean) {
+      const k=first ? reducedMotion()?1:T.MathUtils.smootherstep(t,.24,1.17) : 0;
+      if(k===shown)return;
+      shown=k;
+      paper.visible=k>0;
+      rail.visible=k>0 && k<1;
+      paper.scale.y=k;
+      map.repeat.y=k*1.2;
+      paper.position.y=5.26-k*2.23;
+      rail.position.y=5.26-k*4.46;
+    },
+    dispose(){map.dispose();},
+  };
+}
+
 export function theatre(root:T.Group) {
   const top=cabinet(root);
   const screen = part(sharedGeometry('stage:flat',()=>new T.PlaneGeometry(8.019,4.84)),
     sharedMaterial('stage:sky:0',()=>print(0)),0,3.009,-1.133);
   screen.castShadow=screen.receiveShadow=false;
   root.add(screen);
+  const drawing=scenery();
+  const painting=drawing && backdrop(root,drawing);
   const panels=[drape(root,-1),drape(root,1)];
   const play=group(root,0,.71,1.408,'play');
   play.add(cast('stage:go',g=>{
@@ -217,7 +261,9 @@ export function theatre(root:T.Group) {
       light.visible=on;
       light.position.set(v.x,Math.min(3.854,v.y+.883),-1.112);
     },
-    tick(t:number,closed:number,playing:number,cue:number) {
+    dispose(){painting?.dispose();},
+    tick(t:number,closed:number,playing:number,cue:number,first:boolean) {
+      painting?.tick(t,first);
       for(const {cloth,tieback,fringe} of panels) {
         cloth.morphTargetInfluences![0]=closed;
         fringe.scale.x=1+2.4176*closed;

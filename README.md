@@ -58,7 +58,7 @@ Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. 
 
 Playroom gestures never spend, sign or send a move. Toys 37–40 listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. Bear's pats and spins, the peg pattern and the block village stay in this browser. The rhythm game listens to taps only. No microphone or motion sensors are needed.
 
-- **Paint** with several fingers. A pat on Duck washes the picture away. A second pat brings it back until you draw again. The paper survives trips to other rooms in this tab. Reloading clears it.
+- **Paint** with several fingers. Visit Show and your picture rolls down behind the puppets for the opening cast. A pat on Duck washes it away, including the scenery. A second pat brings it back until you draw again. The paper survives trips to other rooms in this tab. Reloading clears it.
 - **Build** with the blocks. Tap the faces on the village, then drag a piece to move it. A stray pat leaves the tower standing. Pick colours for the caterpillar, string six beads and follow the butterfly with a finger.
 - **Show** lets you drag one or more puppets. The red triangle plays back their latest movements. Tap the curtains or the gold star to change casts. The movements last until you leave. Play on a shelf card puts that toy centre stage at `#/play/show-1` through `#/play/show-22`. Back returns to its card.
 
