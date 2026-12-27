@@ -1,6 +1,7 @@
 /* The Shelf: every toy you can make, in its cubby. Tap one: it hops out and spins, and its card
  * shows what it is in symbols. Make draws its spot on your mat (MsgStructBuildInitiate); the shake
  * engine then finishes it by itself. */
+import './toys.css';
 import { h, clear, bubble, keepFocus } from '../core/dom';
 import { icon } from '../ui/icons';
 import { portrait } from '../ui/portrait';
@@ -35,7 +36,8 @@ export function toys(ctx: Ctx): Screen {
   const turns = h('div', { class: 'shelf-turns', hidden: true },
     h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: () => cycle(-1) }, icon('back', 38)),
     h('button', { type: 'button', class: 'round', 'aria-label': 'Next', onclick: () => cycle(1) }, icon('go', 38)));
-  const el = h('div', { class: 'toy-room' }, strip, card, turns);
+  const opening = h('div', { class: 'cubby-window' }, turns);
+  const el = h('div', { class: 'toy-room' }, opening, strip, card);
 
   function choose(t: number | null) {
     const was = sel;
@@ -49,8 +51,27 @@ export function toys(ctx: Ctx): Screen {
       key?.focus({ preventScroll: true });
       key?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-    // a toy picked from the strip: its card is where the hands go next
-    if (t && fromStrip) (['.pill.huge', '.note a', '.x'].map((q) => card.querySelector(q) as HTMLElement | null).find(Boolean))?.focus({ preventScroll: true });
+    // Enter on a picture lands on a local action, even for a player who can build.
+    if (t && fromStrip) card.querySelector<HTMLElement>('a[href^="#/play/show-"]')?.focus({ preventScroll: true });
+  }
+  function keys(e:KeyboardEvent) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.veil,dialog[open]')) return;
+    if (!sel && (e.key==='1' || e.key==='2')) {
+      stage.wave(e.key==='1' ? 0 : 1);
+      return;
+    }
+    const horizontal = e.key==='ArrowRight' || e.key==='ArrowLeft';
+    const delta = e.key==='ArrowRight'||e.key==='ArrowDown' ? 1 : -1;
+    if (sel && horizontal) { e.preventDefault(); cycle(delta); }
+    else if (!sel && row.contains(e.target as Node) &&
+      (horizontal || ['ArrowUp','ArrowDown','Home','End'].includes(e.key))) {
+      e.preventDefault();
+      const i=Array.from(row.children).indexOf(e.target as HTMLElement);
+      const at=e.key==='Home' ? 0 : e.key==='End' ? ORDER.length-1 : (ORDER.length+i+delta)%ORDER.length;
+      const next=row.children[at] as HTMLElement;
+      next.focus({preventScroll:true});
+      next.scrollIntoView({block:'nearest', inline:'nearest'});
+    }
   }
 
   /** Why this kid can't make this toy now, as one word, or null. */
@@ -82,10 +103,13 @@ export function toys(ctx: Ctx): Screen {
       : no ? h('p', { class: 'note' }, icon(no.i, 32), no.w,
         no.w === 'Juice' && p ? h('span', { class: 'state', style: { marginLeft: 'auto' } }, fmtJuice(p.capacity + p.connectionCapacity - p.load - p.structsLoad > 0n ? p.capacity + p.connectionCapacity - p.load - p.structsLoad : 0n), ' / ', short(Math.round(t.buildDraw / 1000))) : null,
         no.w === 'Nap' ? h('a', { class: 'pill small sun', href: '#/', style: { marginLeft: 'auto' } }, icon('bear', 22), icon('wake', 22)) : null)
-        : h('button', { type: 'button', class: 'pill huge red wiggle', onclick: () => make(p!, t) }, icon('make', 44), 'Make', h('span', { class: 'cost', title: 'Wind' }, icon('wind', 18), '≥' + t.buildCharge));
+        : h('button', { type: 'button', class: 'pill huge sun', onclick: () => make(p!, t) }, icon('make', 44), 'Make', h('span', { class: 'cost', title: 'Wind' }, icon('wind', 18), '≥' + t.buildCharge));
+    const face = p
+      ? h('a',{class:'show-toy', 'aria-label': 'Play '+T.word, href:'#/play/show-'+t.id}, portrait(t.id,60), h('span',{class:'play-mark'}))
+      : portrait(t.id,60);
     card.append(
-      h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => choose(null), style: { width: '52px', height: '52px' } }, icon('close', 34)),
-      h('div', { class: 'toy-head' }, icon(T.icon, 64), h('div', { class: 'stack', style: { gap: '6px' } }, h('h2', { class: 'big-word' }, T.word),
+      h('button', { type: 'button', class: 'round x', 'aria-label': 'Close', onclick: () => choose(null) }, icon('close', 34)),
+      h('div', { class: 'toy-head' }, face, h('div', { class: 'stack', style: { gap: '6px' } }, h('h2', { class: 'big-word' }, T.word),
         h('span', { class: 'row', style: { gap: '6px' } }, h('span', { class: 'state' }, icon(isMat ? 'mat' : 'wagon', 26), isMat ? 'Mat' : 'Go'), have ? h('span', { class: 'state' }, icon('check', 24), '×' + have) : null))),
       go,
       h('div', { class: 'facts' },
@@ -118,7 +142,7 @@ export function toys(ctx: Ctx): Screen {
   let lastSig = '', lastRow = '';
   function paint() {
     const p = empire.commander;
-    const items = ORDER.map((id) => ({ type: id, can: !p || (!!typeOf(id) && !why(p, typeOf(id)!)) }));
+    const items = ORDER.map((id) => ({ type: id, can: !p || (!!typeOf(id) && !why(p, typeOf(id)!)), have: !!p && owned(p,id)>0 }));
     const sig = JSON.stringify(items);
     if (sig !== lastSig) { lastSig = sig; stage.set(items); }
     // the strip is rebuilt only when it would look different, and keyboard focus stays where it was
@@ -129,7 +153,8 @@ export function toys(ctx: Ctx): Screen {
         clear(row);
         for (const it of items) {
           const T = toy(it.type);
-          row.append(h('button', { type: 'button', role: 'option', 'data-key': 'toy:' + it.type, 'aria-selected': String(sel === it.type), 'aria-label': T.word + (it.can ? '' : ' (locked)'), class: (sel === it.type ? 'on' : '') + (it.can ? '' : ' off'), onclick: () => choose(it.type) }, portrait(it.type, 40), it.can ? null : h('span', { class: 'mini' }, icon('lock', 22))));
+          row.append(h('button', { type: 'button', role: 'option', 'data-key': 'toy:' + it.type, 'aria-selected': String(sel === it.type), 'aria-label': T.word + (it.have ? ' (got)' : it.can ? '' : ' (locked)'), class: (sel === it.type ? 'on' : '') + (it.can ? '' : ' off'), onclick: () => choose(it.type) },
+            portrait(it.type, 40), it.have || !it.can ? h('span', { class: 'mini' }, icon(it.have ? 'check' : 'lock', 22)) : null));
         }
       });
     }
@@ -137,46 +162,45 @@ export function toys(ctx: Ctx): Screen {
     keepFocus(card, () => paintCard(p));
     if (el.isConnected) frameShelf();
   }
-  /** The shelf sits in the space the top bar, the toy strip, the dock (and a phone's card) leave open. */
+  const top = document.querySelector('.top')!, dock = document.querySelector('.dock')!;
   function frameShelf() {
     if (!el.isConnected) return;
-    const top = (document.querySelector('.top') as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0;
-    const phone = matchMedia('(max-width: 760px)').matches;
-    const short = matchMedia('(min-width: 540px) and (orientation: landscape) and (max-height: 620px)').matches;
-    const below = phone && !short;
-    strip.hidden = sel != null && (phone || innerHeight <= 620);
-    const shift = sel && !below ? Math.round((innerWidth-card.getBoundingClientRect().left)/2) : 0;
-    world.frame0(shift);
-    const covers = [short ? null : strip, below ? card : null, document.querySelector('.dock') as HTMLElement | null]
-      .filter((e): e is HTMLElement => !!e && !e.hidden && e.getClientRects().length > 0)
-      .map((e) => e.getBoundingClientRect().top);
-    const bottom = covers.length ? innerHeight - Math.min(...covers) : 0;
-    // Four columns on tall phones make each cubby a much bigger target.
+    el.style.setProperty('--above', Math.ceil(top.getBoundingClientRect().bottom + 10)+'px');
+    el.style.setProperty('--below', Math.ceil(innerHeight - dock.getBoundingClientRect().top + 15)+'px');
+    strip.hidden = sel!==null && (innerWidth<=760 || innerHeight<=620);
+    const r=opening.getBoundingClientRect();
+    world.frame0(Math.round((innerWidth-r.left-r.right)/2));
+    world.frameInset(r.top,innerHeight-r.bottom);
+    // Fit the cabinet and the close-up to the actual space between controls.
+    const width = innerWidth / Math.max(1,r.width);
     if (!sel) {
-      stage.layout(short ? 8 : innerWidth < (innerHeight - top - bottom) * 1.03 ? 4 : 6);
-      if (short) {
-        const edge = strip.getBoundingClientRect().right + 6;
-        stage.view.fitWidth = stage.view.fitWidth! * innerWidth / Math.max(1, innerWidth - 2 * edge);
-      }
-    }
-    else stage.view.fitWidth = 9.5 * innerWidth / Math.max(1, innerWidth - shift * 2);
-    turns.style.top = (innerHeight+top-bottom)/2 + 'px';
-    turns.style.left = innerWidth/2-shift + 'px';
-    turns.style.width = Math.min(innerWidth-shift*2-16, Math.max(280, innerHeight-top-bottom+160)) + 'px';
-    const margin = short && !sel ? 2 : 8;
-    world.frameInset(top + margin, bottom + margin);
+      const ratio=r.width/Math.max(1,r.height);
+      stage.layout(ratio<1.03 ? 4 : ratio<1.92 ? 6 : 8);
+      stage.view.fitWidth! *= width;
+    } else stage.view.fitWidth = 9.1 * width;
+    turns.style.width = Math.min(r.width, Math.max(280,r.height+150))+'px';
     overflow();
   }
   function overflow() {
     card.classList.toggle('more-facts', card.scrollHeight - card.scrollTop > card.clientHeight + 3);
   }
   card.onscroll = overflow;
-  const observer = new ResizeObserver(frameShelf);
-  for (const part of [strip, card, document.querySelector('.top')!]) observer.observe(part);
-  window.addEventListener('resize', frameShelf);
-  const offs = [empire.onChange(paint), wallet.onChange(paint), () => window.removeEventListener('resize', frameShelf), () => world.frameInset(0, 0)];
+  let pending=0;
+  const resize=()=>{
+    if (!pending) pending=requestAnimationFrame(()=>{ pending=0; frameShelf(); });
+  };
+  const observer = new ResizeObserver(resize);
+  for (const part of [opening,strip,card,top,dock]) observer.observe(part);
+  window.addEventListener('resize', resize);
+  window.addEventListener('keydown', keys);
+  const offs = [empire.onChange(paint), wallet.onChange(paint)];
   paint();
   if (sel) stage.select(sel);
-  requestAnimationFrame(frameShelf);
-  return { el, title: 'Toys', leave: () => { observer.disconnect(); offs.forEach((f) => f()); world.frame0(0); } };
+  resize();
+  return { el, title: 'Toys', leave: () => {
+    observer.disconnect(); cancelAnimationFrame(pending);
+    window.removeEventListener('resize', resize);
+    window.removeEventListener('keydown', keys);
+    offs.forEach((f) => f()); world.frameInset(0,0); world.frame0(0);
+  } };
 }

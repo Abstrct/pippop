@@ -1,0 +1,89 @@
+/* The cabinet and the stand share this opening in the room. The camera
+   uses the measured space left by the top bar, dock, strip and card. */
+.toy-room {
+  position:fixed; inset:var(--above,92px) max(10px,env(safe-area-inset-right)) var(--below,110px) max(10px,env(safe-area-inset-left));
+  display:grid; gap:12px;
+  grid-template:"view card" minmax(0,1fr) "strip strip" auto / minmax(0,1fr) auto;
+  align-items:center; justify-items:center;
+}
+.cubby-window { grid-area:view; place-self:stretch; display:grid; place-items:center; min-width:0; min-height:0; }
+.shelf-turns { display:flex; justify-content:space-between; pointer-events:none; z-index:7; }
+.shelf-turns .round { pointer-events:auto; box-shadow:0 5px #a8dbf0, 0 9px 0 #19619633; }
+.toy-room .panel.center, .toy-room .panel.right { position:static; inset:auto; transform:none; min-height:0; max-height:100%; }
+.toy-room .panel.center { grid-area:strip; width:min(820px,100%); padding:10px 12px 4px; }
+.toy-strip .toy-row { scroll-padding:4px; scroll-snap-type:x proximity; overscroll-behavior:contain; }
+.toy-strip .toy-row .toy-portrait { width:46px; height:46px; }
+.toy-strip .toy-row button { scroll-snap-align:start; border:2px solid white; background-image:linear-gradient(#fff8e466,#fff); }
+.toy-strip .toy-row button.off { background:#fff8ed; }
+.toy-strip button.off .mini { display:grid; border-radius:50%; background:#fff; box-shadow:0 2px #b28560; }
+.toy-strip button.off .mini .ic { width:20px; height:20px; }
+.toy-room .panel.right { grid-area:card; width:min(360px,41vw); margin-right:6px; overscroll-behavior:contain; }
+.toy-room .toy-card .x { position:static; grid-area:1/1; justify-self:end; width:52px; height:52px; z-index:1; }
+.toy-room .toy-head { grid-area:1/1; padding-right:56px; gap:8px; }
+.toy-room .toy-head > .stack .big-word { font-size:clamp(24px,2.2vw,32px); padding:0; }
+.toy-room .toy-head .state { padding:3px 7px; font-size:16px; }
+.toy-room .toy-head .state .ic { width:22px; height:22px; }
+.toy-room .show-toy {
+  display:grid; position:relative; border-radius:24px; background:white; box-shadow:0 4px #f5dbaf;
+  border:2px solid white; flex-shrink:0;
+}
+.toy-room .show-toy::after {
+  content:""; position:absolute; width:28px; height:28px; border-radius:50%; border:2px solid white;
+  bottom:-5px; right:-5px; background:var(--red); box-shadow:inset 0 -3px #c90c3c;
+}
+.toy-room .show-toy .play-mark { position:absolute; bottom:4px; right:3px; width:14px; height:15px; z-index:1; }
+.toy-room .show-toy:active { transform:translateY(3px); }
+.toy-room .facts .fact { flex-wrap:wrap; justify-content:center; min-width:0; }
+.toy-room .facts .lv { flex-wrap:wrap; justify-content:center; }
+@media (max-width:760px) {
+  .toy-room { grid-template:"view" minmax(0,1fr) "strip" auto "card" auto / minmax(0,1fr); gap:5px; }
+  .toy-room .panel.right { width:min(100%,470px); margin:0; max-height:44dvh; }
+}
+@media (max-height:740px), (max-width:760px) {
+  .toy-room .panel.right { padding:13px; border-radius:26px; gap:9px; }
+  .toy-room .facts { gap:5px; }
+  .toy-room .fact { padding:4px 6px; min-height:38px; }
+  .shelf-turns .round { width:48px; height:48px; }
+  .shelf-turns .ic { width:32px; height:32px; }
+  .toy-room .toy-head .show-toy .ic { width:52px; height:52px; }
+}
+@media (max-width:520px) {
+  .toy-strip .toy-row button { width:clamp(53px,calc((100vw - 53px) / 4.55 - 8px),72px); }
+}
+@media (min-width:460px) and (orientation:landscape) and (max-height:620px) {
+  .toy-room { grid-template:"strip view card" minmax(0,1fr) / auto minmax(0,1fr) auto; gap:3px; }
+  .toy-room .toy-strip.panel { width:77px; padding:6px; height:100%; border-radius:23px; }
+  .toy-strip .toy-row { height:100%; flex-direction:column; overflow-x:hidden; overflow-y:auto; padding-bottom:8px; scroll-snap-type:y proximity; }
+  .toy-strip .toy-row button { width:57px; height:55px; }
+  .toy-room .panel.right { max-height:100%; width:min(340px,47vw); margin:0; padding:10px; }
+  .toy-room .toy-head { gap:6px; }
+  .toy-room .toy-head > .ic { width:44px; height:44px; }
+  .toy-room .toy-card .pill { min-height:50px; font-size:22px; padding:6px; }
+  .toy-room .toy-card .fact { font-size:16px; }
+}
+@media (min-width:460px) and (orientation:landscape) and (max-width:690px) {
+  .toy-room .toy-card .fact { font-size:15px; gap:3px; padding-inline:4px; }
+  .toy-room .toy-card .fact .ic { width:23px; height:23px; }
+  .toy-room .toy-card .fact .lv .ic { width:18px; height:18px; }
+  .toy-room .toy-card .note { flex-wrap:wrap; gap:5px; }
+}
+@media (min-width:460px) and (orientation:landscape) and (max-height:440px) {
+  .toy-room .panel.right { border-radius:21px; gap:7px; }
+  .toy-room .toy-card .toy-head { min-height:46px; gap:6px; padding-right:46px; }
+  .toy-room .toy-card .toy-head .show-toy .ic { width:41px; height:41px; }
+  .toy-room .toy-card .toy-head > .stack { display:flex; flex-flow:row wrap; align-items:center; gap:3px!important; }
+  .toy-room .toy-card .toy-head > .stack .big-word { font-size:21px; }
+  .toy-room .toy-card .toy-head .state { font-size:14px; padding:2px 4px; gap:3px; }
+  .toy-room .toy-card .toy-head .state .ic { width:17px; height:17px; }
+  .toy-room .toy-card .pill { min-height:44px; padding:3px 6px; }
+  .toy-room .toy-card .pill .ic { width:26px; height:26px; }
+  .toy-room .toy-card .x { width:44px; height:44px; }
+  .toy-room .toy-card .note { padding:3px 8px; min-height:39px; font-size:18px; }
+}
+@media (orientation:portrait) and (max-height:670px) {
+  .toy-room .panel.right { max-height:34dvh; }
+  .toy-room .show-toy { border-radius:17px; }
+  .toy-room .toy-card .pill.huge, .toy-room .toy-card .pill.big { min-height:49px; padding-block:6px; }
+  .toy-room .toy-head .show-toy .ic { width:46px; height:46px; }
+  .toy-room .toy-head .state { font-size:15px; }
+}

@@ -224,7 +224,6 @@ button { cursor: pointer; }
 .toy-row button { flex: none; width: 60px; height: 60px; border-radius: 20px; border: 0; background: var(--white); display: grid; place-items: center; box-shadow: 0 4px 0 var(--cream-d); position: relative; }
 .toy-row button .ic { width: 40px; height: 40px; }
 .toy-row button.on { background: var(--sun); box-shadow: 0 4px 0 var(--sun-d); }
-.toy-row button.off .ic { opacity: .35; }
 .toy-row button.dead { background: #eee; }
 .toy-row button .mini { position: absolute; right: -2px; bottom: -2px; }
 .toy-row button .mini .ic { width: 22px; height: 22px; }
@@ -478,10 +477,6 @@ button, a, .pill, .round, .chip, .flag { touch-action: manipulation; }
 }
 
 /* Raised room keys and broad, recessed strips. */
-.toy-room .panel.center { bottom: calc(max(14px,env(safe-area-inset-bottom)) + 122px); }
-.toy-room .panel.right { max-height: calc(100dvh - 352px); }
-.shelf-turns { position: fixed; z-index: 7; transform: translate(-50%,-50%); display: flex; justify-content: space-between; pointer-events: none; }
-.shelf-turns .round { box-shadow: 0 5px #a8dbf0, 0 9px 0 #19619633; }
 .toy-card .note { margin-block: 0; }
 .toy-card { grid-template-columns: minmax(0,1fr); }
 .toy-head > .stack { min-width: 0; flex: 1; }
@@ -499,12 +494,8 @@ button, a, .pill, .round, .chip, .flag { touch-action: manipulation; }
   .kid-chip { padding-right: 5px; }
 }
 @media (max-width: 760px) {
-  .toy-room .panel.center { bottom: calc(max(12px,env(safe-area-inset-bottom)) + 88px); }
-  .toy-room .panel.right { max-height: 46dvh; }
   .toy-card { gap: 10px; }
   .toy-card .pill.huge { font-size: 26px; min-height: 62px; }
-  .shelf-turns .round { width: 48px; height: 48px; }
-  .shelf-turns .ic { width: 32px; height: 32px; }
   .meters { min-width: 0; overflow-x: auto; justify-content: safe center; padding: 0 0 10px; scrollbar-width: none; }
   .veil { padding: 10px; grid-template-columns: minmax(0,1fr); }
   .veil .x { width: 50px; height: 50px; }
@@ -526,21 +517,14 @@ button, a, .pill, .round, .chip, .flag { touch-action: manipulation; }
   .meters .meter { padding-right: 6px; gap: 2px; font-size: 15px; }
 }
 @media (max-height: 620px) and (min-width: 761px) {
-  .toy-room .panel.right, .panel.right, .panel.left { top: 78px; max-height: calc(100dvh - 176px); }
+  .panel.right, .panel.left { top: 78px; max-height: calc(100dvh - 176px); }
   .dock { padding: 6px; gap: 6px; }
   .dock a { width: 58px; height: 58px; font-size: 12px; }
 
-  .toy-room .panel.center { bottom: calc(max(12px,env(safe-area-inset-bottom)) + 86px); }
 }
 
 /* On a short screen the card and stand share a row. The counters fit beside the logo. */
-@media (min-width: 540px) and (orientation: landscape) and (max-height: 620px) {
-  .toy-room .panel.right { left: auto; right: max(12px,env(safe-area-inset-right)); width: min(340px,48vw); top: 78px; bottom: auto; max-height: calc(100dvh - 182px - env(safe-area-inset-bottom)); padding: 12px; }
-  .toy-room .toy-head { gap: 6px; }
-  .toy-room .toy-head > .ic { width: 44px; height: 44px; }
-  .toy-room .toy-head .big-word { font-size: 24px; }
-  .toy-room .toy-card .pill { min-height: 50px; font-size: 22px; padding: 6px; }
-  .toy-room .toy-card .fact { font-size: 16px; }
+@media (min-width: 460px) and (orientation: landscape) and (max-height: 620px) {
   .top { flex-wrap: nowrap; align-items: center; padding-inline: max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
   .top .meters { order: 1; }
   .top-l { gap: 5px; }
@@ -574,48 +558,14 @@ body[data-room="hi"]:has(.welcome-actions) > .hand .hand-img { rotate: 28deg; sc
   body[data-room="hi"]:has(.welcome-actions) > .hand .hand-ring { scale: .72; }
 }
 
-.toy-strip { padding: 10px 12px 4px; width: min(820px, calc(100vw - 24px)); }
-.toy-strip .toy-row { scroll-padding: 4px; }
-@media (max-width: 520px) {
-  .toy-strip .toy-row button { width: clamp(53px, calc((100vw - 53px) / 4.55 - 8px), 72px); }
-}
-@media (min-width: 540px) and (orientation: landscape) and (max-height: 620px) {
-  .toy-room .toy-strip.panel {
-    left: max(9px, env(safe-area-inset-left)); top: max(78px, env(safe-area-inset-top));
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 87px);
-    width: 77px; padding: 6px; transform: none; max-height: none;
-  }
-  .toy-strip .toy-row { height: 100%; flex-direction: column; overflow-x: hidden; overflow-y: auto; padding-bottom: 8px; }
-  .toy-strip .toy-row button { width: 57px; height: 55px; }
-}
 .toy-card.more-facts {
   -webkit-mask-image: linear-gradient(black calc(100% - 23px), #0007);
   mask-image: linear-gradient(black calc(100% - 23px), #0007);
-}
-@media (max-height: 740px), (max-width: 760px) {
-  .toy-room .toy-card { gap: 8px; }
-  .toy-room .facts { gap: 5px; }
-  .toy-room .fact { padding: 4px 6px; min-height: 38px; }
-}
-@media (min-width: 540px) and (orientation: landscape) and (max-height: 440px) {
-  .toy-room .toy-card .toy-head { min-height: 48px; }
-  .toy-room .toy-card .toy-head > .ic { width: 37px; height: 37px; }
-  .toy-room .toy-card .toy-head > .stack { display: flex; flex-flow: row wrap; align-items: center; margin-right: 45px; }
-  .toy-room .toy-head .big-word { padding-right: 0; font-size: 22px; }
-  .toy-room .toy-card .toy-head .state { font-size: 15px; padding: 2px 5px; }
-  .toy-room .toy-card .pill { min-height: 44px; padding: 3px 6px; }
-  .toy-room .toy-card .pill .ic { width: 26px; height: 26px; }
 }
 
 /* Cropped from the same studio sheet in the picture book and on the shelf. */
 .toy-portrait { position:relative; overflow:hidden; pointer-events:none; filter:drop-shadow(0 2px 1px #35267e25); }
 .toy-portrait img { display:block; position:absolute; max-width:none; width:600%; height:400%; }
-.toy-strip .toy-row .toy-portrait { width:46px; height:46px; }
-.toy-strip .toy-row { scroll-snap-type:x proximity; }
-.toy-strip .toy-row button { scroll-snap-align:start; border:2px solid white; background-image:linear-gradient(#fff8e466,#fff); }
-@media (min-width:540px) and (orientation:landscape) and (max-height:620px) {
-  .toy-strip .toy-row { scroll-snap-type:y proximity; }
-}
 @media (max-width:360px) { .dock a { font-size: 10px; } }
 @media (max-width:307px) {
   .dock { gap:2px; padding:5px 3px; }

@@ -372,8 +372,13 @@ export function fridgeStage(on: { pick: (id: string | null) => void; page?: (dir
 }
 
 /* ── the Shelf ── */
-export interface ShelfItem { type: number; can: boolean }
-export interface ShelfStage extends Stage { layout(cols: 4 | 6 | 8): void; set(items: ShelfItem[]): void; select(type: number | null): void }
+export interface ShelfItem { type: number; can: boolean; have: boolean }
+export interface ShelfStage extends Stage {
+  layout(cols: 4 | 6 | 8): void;
+  set(items: ShelfItem[]): void;
+  select(type: number | null): void;
+  wave(side: 0 | 1): void;
+}
 
 export function shelfStage(on: { pick: (type: number | null) => void; hover?: (type: number | null) => void }): ShelfStage {
   const group = new THREE.Group();
@@ -402,6 +407,23 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
   const hit = new THREE.PlaneGeometry(CW, CH);
   const panels = new THREE.InstancedMesh(hit, new THREE.MeshStandardMaterial({ map: lining, roughness: .92 }), 24);
   const panelAt = new THREE.Matrix4();
+  const waveTint = new THREE.Color(), sunshine = new THREE.Color(0xffeb47).multiplyScalar(2.4);
+  // One ripple per side. Retriggering never spawns extra meshes or timers.
+  const ripples = [Infinity, Infinity];
+  const stars = [P.red, P.sky].map((color, i) => {
+    const key = new THREE.Group(), face = new THREE.Group();
+    const base = part(geo.cyl(.77,.82,.29,32), wood).rotateX(Math.PI/2);
+    key.add(base, face);
+    face.add(part(geo.cyl(.655,.69,.23,32), plastic(color), 0,0,.21).rotateX(Math.PI/2),
+      part(geo.ring(.645,.059,36), plastic(color), 0,0,.31),
+      part(geo.ring(.764,.047,36), plastic(P.sun), 0,0,.124),
+      part(starGeo(),plastic(P.cream),0,.026,.35,.49));
+    const plate = new THREE.Mesh(hit,catchTap);
+    plate.userData.pick = 'wave' + i;
+    plate.position.z=.56;
+    key.add(plate); shelf.add(key);
+    return { key, face, plate };
+  });
   panels.receiveShadow = true;
   shelf.add(panels);
   let columns: 4 | 6 | 8 = 4;
@@ -439,19 +461,20 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
       panels.setMatrixAt(row*cols+col, panelAt.makeTranslation(x,y,-D/2+.17));
       panels.setColorAt(row*cols+col, backs[(row+col)%backs.length]);
       if (row === rows-1 && (col === 0 || col === cols-1)) {
-        cabinet.add(part(starGeo(),plastic(P.cream),x,y,-D/2+.3,.66));
+        stars[col ? 1 : 0].key.position.set(x,y,.23);
         continue;
       }
       const target = slots[i++] ?? new THREE.Mesh(hit,catchTap);
       if (!target.parent) { shelf.add(target); slots.push(target); }
       target.position.set(x,y,D/2);
+      target.userData.panel = row*cols+col;
       contact.position.set(x,y - CH/2 + (row === rows-1 ? .154 : .111), .143);
       contact.updateMatrix();
       contacts.setMatrixAt(i - 1, contact.matrix);
       const toy = toys.get(target.userData.pick);
       if (toy) {
         toy.home.set(x, y - CH/2 + .12, cols === 8 ? .31 : .16);
-        toy.lock.position.copy(toy.home).add(new THREE.Vector3(.7,1.43,.56));
+        toy.badge.position.copy(toy.home).add(new THREE.Vector3(.67,1.42,.56));
         if (toy.ctl.root.parent === shelf) toy.ctl.root.position.copy(toy.home);
       }
     }
@@ -478,24 +501,56 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
   });
   const shade = blob(2.1); shade.position.y = .05; stand.add(shade);
   stand.visible = false;
-  const toys = new Map<number, { ctl: ToyCtl; home: THREE.Vector3; fit: number; lock: THREE.Group; casters: THREE.Object3D[] }>();
+  const toys = new Map<number, { ctl: ToyCtl; home: THREE.Vector3; fit: number; badge: THREE.Group; casters: THREE.Object3D[] }>();
   const wide = new THREE.Vector3(0,4.8,14), close = new THREE.Vector3(0,7.6,11);
   const look = new THREE.Vector3(0,4.2,0);
   let sel: number | null = null;
   // Show a little of the profile so the bucket, truck bed and tails read at shelf size.
   const profile: Record<number, number> = { 3: -.48, 5: -.51, 7: -.48, 8: -.49, 9: -.51, 13: .48, 14: .74, 15: -.4, 19: .62 };
   arrange(6);
+  const targets = [...slots, ...stars.map(s => s.plate)];
+  const selected = [stand];
+  function lightWave(dt:number) {
+    const still = reducedMotion();
+    const rows = 24/columns;
+    for (let i=0; i<2; i++) {
+      const age = ripples[i] += dt;
+      const pulse = age < .36 ? Math.sin(age * Math.PI/.36) : 0;
+      stars[i].face.position.z = -.17*pulse;
+      stars[i].face.rotation.z = still ? 0 : (i ? -1 : 1)*.37*pulse;
+    }
+    for (const slot of slots) {
+      const j = slot.userData.panel;
+      const row = Math.floor(j/columns), col = j%columns;
+      const a = ripples[0] - (still ? 0 : .133*Math.hypot(col,rows-row-1));
+      const b = ripples[1] - (still ? 0 : .133*Math.hypot(columns-col-1,rows-row-1));
+      if (!still && ((a>=0 && a<dt) || (b>=0 && b<dt))) toys.get(slot.userData.pick)?.ctl.squash(.69);
+      const elapsed = a<0 ? b : b<0 ? a : Math.min(a,b);
+      const glow = elapsed>0 && elapsed<.43 ? Math.sin(elapsed*Math.PI/.43) : 0;
+      panels.setColorAt(j,waveTint.copy(backs[(row+col)%backs.length]).lerp(sunshine,glow));
+    }
+    panels.instanceColor!.needsUpdate = true;
+  }
   const stage: ShelfStage = {
     group, view: { pos: wide, look, fitWidth: 14.4, fitHeight: 9.8 }, spin: false,
     tick(t, dt) {
+      if (ripples[0]<1.55 || ripples[1]<1.55) lightWave(dt);
       for (const [type, x] of toys) {
         if (sel && sel !== type) continue;
         x.ctl.tick(t, dt);
         x.ctl.root.rotation.y = (profile[type] ?? 0) + (sel ? Math.sin(t*1.6)*.22 : Math.sin(t*.6+type)*.2);
       }
     },
-    pickables: () => sel ? [stand] : slots,
-    onPick: (id) => on.pick(id == null ? null : Number(id)),
+    pickables: () => sel ? selected : targets,
+    wave(side) {
+      if (sel) return;
+      ripples[side]=0;
+      audio.chime(side ? 'boop' : 'pop');
+    },
+    onPick(id) {
+      if (id === 'wave0' || id === 'wave1') stage.wave(id==='wave0' ? 0 : 1);
+      else on.pick(id == null ? null : Number(id));
+    },
     onHover(id) {
       if (sel) return;
       for (const [type, x] of toys) x.ctl.look({ hover: Number(id) === type });
@@ -519,13 +574,20 @@ export function shelfStage(on: { pick: (type: number | null) => void; hover?: (t
           const home = new THREE.Vector3(slot.position.x,slot.position.y - CH/2 + .12,columns === 8 ? .31 : .16);
           const fit = Math.min(1.18,1.48/ctl.height);
           ctl.root.position.copy(home); ctl.root.scale.setScalar(fit); shelf.add(ctl.root);
-          const lock = new THREE.Group();
-          lock.add(part(geo.box(.32,.25,.13,.05),plastic(P.sun)),
-            part(geo.ring(.102,.035,16),plastic(P.ink),0,.14));
-          lock.position.copy(home).add(new THREE.Vector3(.7,1.43,.56)); shelf.add(lock);
-          x = { ctl, home, fit, lock, casters }; toys.set(it.type, x);
+          const badge = new THREE.Group();
+          detail(badge,'cubby-lock', g => g.add(part(geo.box(.32,.25,.13,.05),plastic(P.sun)),
+            part(geo.ring(.102,.035,16),plastic(P.ink),0,.14),
+            part(geo.ball(7),plastic(P.ink),0,.017,.069,.029,.042,.012)));
+          detail(badge,'cubby-check',g => g.add(
+            part(geo.cyl(.216,.217,.07,22),plastic(P.cream)).rotateX(Math.PI/2),
+            part(geo.cyl(.19,.19,.048,22),plastic(0x00b471),0,0,.054).rotateX(Math.PI/2),
+            part(geo.box(.14,.058,.038,.017),plastic(P.white),-.071,-.023,.09).rotateZ(-.73),
+            part(geo.box(.227,.058,.038,.017),plastic(P.white),.046,.007,.09).rotateZ(.91)));
+          badge.position.copy(home).add(new THREE.Vector3(.67,1.42,.56)); shelf.add(badge);
+          x = { ctl, home, fit, badge, casters }; toys.set(it.type, x);
         }
-        x.lock.visible = !it.can;
+        x.badge.children[0].visible = !it.can && !it.have;
+        x.badge.children[1].visible = it.have;
       }
     },
     select(type) {

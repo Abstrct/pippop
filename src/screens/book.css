@@ -116,7 +116,7 @@
   .book-title { display: none; }
   .book-page { padding-block: 5px 9px; }
 }
-@media (min-width: 761px) and (orientation: landscape), (min-width: 540px) and (max-height: 620px) and (orientation: landscape) {
+@media (min-width: 761px) and (orientation: landscape), (min-width: 460px) and (max-height: 620px) and (orientation: landscape) {
   .book { left: auto; transform: none; right: max(16px,env(safe-area-inset-right)); width: min(56vw,880px); height: min(70dvh,calc(100dvh - 226px),740px); }
 }
 @media (max-height: 620px) and (orientation: landscape) {
