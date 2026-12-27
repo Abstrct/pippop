@@ -123,8 +123,9 @@ export function play(ctx: Ctx): Screen {
       let activity: Activity | undefined;
       world.use({
         group, view,
+        paused: () => !drawer.hidden,
         tick(_,dt) {
-          if (!activity || !drawer.hidden) return;
+          if (!activity) return;
           time += dt; stepKey(dt); activity.tick(time,dt);
           if (demo && time-last > 3) { demo.remove(); demo = undefined; }
           guide();

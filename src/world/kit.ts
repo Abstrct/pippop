@@ -45,10 +45,47 @@ export function glass(color = 0xffffff, opacity = 0.32): THREE.MeshPhysicalMater
 
 /* ── geometry ── */
 const geos = new Map<string, THREE.BufferGeometry>();
+const geoBytes = new WeakMap<THREE.BufferGeometry, number>();
+let cacheBytes = 0;
 function g<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
   let x = geos.get(key) as T | undefined;
-  if (!x) { x = make(); geos.set(key, x); }
+  if (x) geos.delete(key);  // move this recipe to the warm end
+  else {
+    x = make();
+    let bytes = x.index?.array.byteLength ?? 0;
+    for (const a of Object.values(x.attributes)) bytes += a.array.byteLength;
+    geoBytes.set(x, bytes);
+    cacheBytes += bytes;
+  }
+  geos.set(key, x);
   return x;
+}
+
+/** A tour of the whole box shouldn't pin every mesh in graphics memory
+ * on a phone. Evict only between rooms, protecting both sides of a fade. */
+export function trimGeometry(scene: THREE.Scene) {
+  const budget = (globalThis.matchMedia?.('(pointer: coarse)').matches ? 24 : 64) * 1024 * 1024;
+  if (cacheBytes <= budget) return;
+  const active = new Set<THREE.BufferGeometry>();
+  scene.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.geometry) active.add(mesh.geometry);
+  });
+  for (const [key, geometry] of geos) {
+    if (active.has(geometry)) continue;
+    cacheBytes -= geoBytes.get(geometry)!;
+    geoBytes.delete(geometry);
+    geos.delete(key);
+    geometry.dispose();
+    if (cacheBytes <= budget) break;
+  }
+}
+
+/** Three's default sphere is loose on long, thin toys like the theatre
+ * roof. Compute a tighter test once, only on fixed recipes a finger can hit. */
+export function preparePickBounds(object: THREE.Object3D) {
+  const g = (object as THREE.Mesh).geometry;
+  if (g?.boundingBox === null && geoBytes.has(g)) g.computeBoundingBox();
 }
 // Fixed recipes only. Kit resources survive room changes and are owned by disposeTree.
 export const sharedGeometry = g;
@@ -58,12 +95,43 @@ export function sharedMaterial<M extends THREE.Material>(name: string, make: () 
   return m;
 }
 
+// RoundedBoxGeometry expands a BoxGeometry to one vertex per triangle
+// corner. Restore its grid indices after rounding. Face boundaries stay
+// split for the wood grain, and the original normals survive verbatim.
+const grids = new Map<number, { indices: Uint16Array; sample: Uint16Array }>();
+function roundedBox(w: number, h: number, d: number, radius: number) {
+  const segments = radius < 0.04 ? 2 : radius < 0.08 ? 3 : 4;
+  const box = new RoundedBoxGeometry(w, h, d, segments, radius);
+  if (box.index) return box;
+  let grid = grids.get(segments);
+  if (!grid) {
+    const n = 2 * segments + 1;
+    const template = new THREE.BoxGeometry(1, 1, 1, n, n, n);
+    const indices = new Uint16Array(template.index!.array);
+    const sample = new Uint16Array(template.attributes.position.count);
+    for (let i = 0; i < indices.length; i++) sample[indices[i]] = i;
+    grids.set(segments, grid = { indices, sample });
+  }
+  const { indices, sample } = grid;
+  if (box.attributes.position.count !== indices.length) return box;
+  box.setIndex(new THREE.BufferAttribute(indices.slice(), 1));
+  for (const [key, attribute] of Object.entries(box.attributes)) {
+    const n = attribute.itemSize;
+    const packed = new Float32Array(sample.length * n);
+    for (let i = 0; i < sample.length; i++) {
+      for (let j = 0; j < n; j++) packed[i*n+j] = attribute.array[sample[i]*n+j];
+    }
+    box.setAttribute(key, new THREE.BufferAttribute(packed, n));
+  }
+  return box;
+}
+
 export const geo = {
   ball: (seg = 28) => g(`ball${seg}`, () => new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7))),
   // Keep broad curves smooth. A tiny bevel on a shelf back or toy wheel needs far fewer faces.
   box: (w: number, h: number, d: number, r = 0.12) => g(`rb${w}:${h}:${d}:${r}`, () => {
     const radius = Math.min(r, w / 2.01, h / 2.01, d / 2.01);
-    return new RoundedBoxGeometry(w, h, d, radius < 0.04 ? 2 : radius < 0.08 ? 3 : 4, radius);
+    return roundedBox(w, h, d, radius);
   }),
   cyl: (rt: number, rb: number, h: number, seg = 28) => g(`cy${rt}:${rb}:${h}:${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)),
   cone: (r: number, h: number, seg = 24) => g(`co${r}:${h}:${seg}`, () => new THREE.ConeGeometry(r, h, seg)),
@@ -172,19 +240,23 @@ export function stepTweens(now: number) {
   // Finish on a frame, including cleanup and chained actions, even when motion is disabled mid-tween.
   const skip = reducedMotion();
   for (const tw of [...tweens]) {
-    if (!skip && now < tw.t0) continue;
+    // A preceding callback can cancel another entry in this frame's snapshot.
+    if (!tweens.has(tw) || (!skip && now < tw.t0)) continue;
     const k = skip || !tw.dur ? 1 : Math.min(1, (now - tw.t0) / tw.dur);
     try { tw.fn(tw.ease(k)); } catch (e) { console.error(e); }
-    if (k >= 1) { tweens.delete(tw); try { tw.done?.(); } catch (e) { console.error(e); } }
+    if (k >= 1 && tweens.delete(tw)) { try { tw.done?.(); } catch (e) { console.error(e); } }
   }
 }
 
 /* ── confetti ── */
 const CONF = [P.red, P.sun, P.blue, P.leaf, P.peach, P.plum, P.pink, P.sky];
+const showers = new Map<() => boolean, THREE.Object3D>();
 /** A burst of tumbling confetti and stars from a point, cleaned up on its own. */
 export function confetti(parent: THREE.Object3D, at: THREE.Vector3, o: { n?: number; power?: number; colors?: number[]; stars?: boolean } = {}) {
   const n = o.n ?? 40, power = o.power ?? 3;
   if (reducedMotion() || n <= 0) return () => false;
+  // Even a flurry of ten-finger taps gets a fresh burst. Retire the oldest first.
+  if (showers.size >= 12) showers.keys().next().value?.();
   // Two draw calls for a whole shower. The tiny paper rectangles don't need rounded bevels.
   const nStars = o.stars ? Math.ceil(n / 3) : 0;
   const paper = new THREE.InstancedMesh(g('paper', () => new THREE.BoxGeometry(0.16, 0.04, 0.1)), plastic(0xffffff), n - nStars);
@@ -207,7 +279,10 @@ export function confetti(parent: THREE.Object3D, at: THREE.Vector3, o: { n?: num
     bits.push({ batch, index, v: new THREE.Vector3(Math.cos(a) * power * (0.3 + Math.random() * 0.7), up * power * 1.4, Math.sin(a) * power * (0.3 + Math.random() * 0.7)), w: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9) });
   }
   const transform = new THREE.Object3D();
-  const clean = () => { for (const batch of batches) { batch.removeFromParent(); batch.dispose(); } };
+  const clean = () => {
+    showers.delete(cancel);
+    for (const batch of batches) { batch.removeFromParent(); batch.dispose(); }
+  };
   const place = (k: number) => {
     // Integrate gravity and linear drag analytically. Every screen sees the same arc.
     const t = k * 2.6, travel = (1 - Math.exp(-0.9 * t)) / 0.9, fall = (t - travel) * 6.5 / 0.9;
@@ -223,7 +298,9 @@ export function confetti(parent: THREE.Object3D, at: THREE.Vector3, o: { n?: num
   };
   place(0);
   const stop = tween(2.6, place, { ease: ease.lin, done: clean });
-  return () => { if (!stop()) return false; clean(); return true; };
+  const cancel = () => { if (!stop()) return false; clean(); return true; };
+  showers.set(cancel, parent);
+  return cancel;
 }
 
 /** A puffy five-point star, extruded. */
@@ -272,17 +349,56 @@ export function blob(r = 0.6): THREE.Mesh {
   return m;
 }
 
+export function clearConfetti(o: THREE.Object3D) {
+  // A departing room mustn't keep animating offscreen until every scrap lands.
+  for (const [cancel, parent] of showers) {
+    let owner: THREE.Object3D | null = parent;
+    while (owner && owner !== o) owner = owner.parent;
+    if (owner) cancel();
+  }
+}
+
 export function disposeTree(o: THREE.Object3D) {
+  clearConfetti(o);
   // Kit resources live across rooms. A room's custom geometry and materials belong to that room.
-  const keepGeometry = new Set(geos.values()), keepMaterial = new Set(mats.values());
+  const disposed = new Set<THREE.BufferGeometry>(), keepMaterial = new Set(mats.values());
   o.traverse((x) => {
     const s = x as THREE.Sprite;
     if (s.isSprite) { (s.material as THREE.SpriteMaterial).map?.dispose(); s.material.dispose(); }
     const mesh = x as THREE.Mesh;
     if (!mesh.isMesh) return;
-    if (!keepGeometry.has(mesh.geometry)) { mesh.geometry.dispose(); keepGeometry.add(mesh.geometry); }
+    if (!geoBytes.has(mesh.geometry) && !disposed.has(mesh.geometry)) { mesh.geometry.dispose(); disposed.add(mesh.geometry); }
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       if (!keepMaterial.has(m)) { m.dispose(); keepMaterial.add(m); }
     }
   });
+}
+
+/** Drop the renderer's references to the old WebGL context while it's
+ * still lost. Three will re-upload the same geometry, pixels and instance
+ * data when drawing resumes. Leave the toys and their play state intact. */
+export function releaseGraphics(scene: THREE.Scene) {
+  const geometry = new Set(geos.values()), materials = new Set(mats.values());
+  const textures = new Set<THREE.Texture>();
+  if (scene.background instanceof THREE.Texture) textures.add(scene.background);
+  if (scene.environment) textures.add(scene.environment);
+  scene.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.geometry) geometry.add(mesh.geometry);
+    if (Array.isArray(mesh.material)) mesh.material.forEach(m => materials.add(m));
+    else if (mesh.material) materials.add(mesh.material);
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+    if (o instanceof THREE.DirectionalLight && o.shadow.map) {
+      o.shadow.dispose();
+      o.shadow.map = o.shadow.mapPass = null;
+    }
+  });
+  for (const g of geometry) g.dispose();
+  for (const m of materials) {
+    for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+    if (m instanceof THREE.ShaderMaterial)
+      for (const u of Object.values(m.uniforms)) if (u.value instanceof THREE.Texture) textures.add(u.value);
+    m.dispose();
+  }
+  for (const t of textures) t.dispose();
 }

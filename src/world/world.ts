@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { studio } from './studio';
 import { backdrop } from './clouds';
-import { stepTweens, tween, ease, disposeTree, reducedMotion } from './kit';
+import { stepTweens, tween, ease, disposeTree, reducedMotion, releaseGraphics, trimGeometry, preparePickBounds } from './kit';
 
 export interface Stage {
   group: THREE.Group;
@@ -13,6 +13,8 @@ export interface Stage {
   view: { pos: THREE.Vector3; look: THREE.Vector3; fov?: number; /** world units that must fit across the screen */ fitWidth?: number; /** …and up and down, in the space the page leaves open */ fitHeight?: number };
   /** Drag turns the stage (true), or nothing. */
   spin?: boolean;
+  /** Keep a still frame behind a covering panel until play resumes. */
+  paused?(): boolean;
   tick(t: number, dt: number): void;
   /** Objects that can be tapped; each carries userData.pick (an id) on itself or a parent. */
   pickables(): THREE.Object3D[];
@@ -31,6 +33,7 @@ class World {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   private stage: Stage | null = null;
+  private frozen = false;
   private timer = new THREE.Timer();
   private t = 0;
   private canvas!: HTMLCanvasElement;
@@ -80,9 +83,24 @@ class World {
 
     this.camera.position.copy(this.camGoal.pos);
     this.resize();
+    this.timer.connect(document);
     window.addEventListener('resize', () => this.resize());
     new ResizeObserver(() => this.resize()).observe(canvas);
-    canvas.addEventListener('webglcontextrestored', () => { r.shadowMap.needsUpdate = true; });
+    canvas.addEventListener('webglcontextlost', () => {
+      this.ok = false;
+      this.cancelGesture(); this.hover(null);
+      releaseGraphics(this.scene);
+    });
+    // Three's own listener has rebuilt its context by the time we run.
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.ok = true;
+      this.frozen = false;
+      this.resize();
+      this.timer.reset();
+      this.qAt = this.qLast = performance.now();
+      this.qFrames = this.qSlow = this.qGood = 0;
+      r.shadowMap.needsUpdate = true;
+    });
     this.wire();
     r.setAnimationLoop(() => this.frame());
   }
@@ -95,6 +113,7 @@ class World {
     const full = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(pixels / (w * h)));
     const ratio = this.quality >= 2 ? full * 0.8 : full;
     if (this.width === w && this.height === h && ratio === this.renderer.getPixelRatio()) return;
+    this.frozen = false;
     this.width = w; this.height = h;
     this.renderer.setDrawingBufferSize(w, h, ratio);
     this.sky.resize(w, h, this.renderer.getPixelRatio());
@@ -105,25 +124,37 @@ class World {
 
   /* ── stages ── */
   private stopEntrance?: () => void;
+  private finishExit?: () => void;
   /** Bring in a new stage; the old one floats off into the sky. */
   use(next: Stage | null, o: { instant?: boolean } = {}) {
     const old = this.stage, instant = o.instant || reducedMotion() || !this.ok;
     this.stopEntrance?.();
     this.stopEntrance = undefined;
+    // Rapid paging can otherwise leave several retiring rooms in the same sky.
+    this.finishExit?.();
     this.cancelGesture();
     this.hoverId = null;
+    this.frozen = false;
     if (this.canvas) this.canvas.style.cursor = next?.spin ? 'grab' : 'default';
     this.stage = next;
-    this.snapCamera = !!next && !!o.instant;
+    this.snapCamera = !!next && instant;
+    if (this.ok) this.renderer.shadowMap.needsUpdate = true;
     if (old) {
       const g = old.group;
       const y0 = g.position.y, s0 = g.scale.x, a0 = g.rotation.y;
-      const done = () => { this.scene.remove(g); disposeTree(g); old.dispose(); };
+      const done = () => {
+        this.finishExit = undefined;
+        this.scene.remove(g); disposeTree(g); old.dispose();
+      };
       if (instant || s0 < 0.01) done();
-      else tween(0.6, (k) => { g.position.y = y0 + k * 9; g.scale.setScalar(s0 * (1 - k * 0.7)); g.rotation.y = a0 + k; }, { ease: ease.inOut, done });
+      else {
+        const stop = tween(0.6, (k) => { g.position.y = y0 + k * 9; g.scale.setScalar(s0 * (1 - k * 0.7)); g.rotation.y = a0 + k; }, { ease: ease.inOut, done });
+        this.finishExit = () => { stop(); done(); };
+      }
     }
+    if (next) this.scene.add(next.group);
+    trimGeometry(this.scene);
     if (!next) return;
-    this.scene.add(next.group);
     const g = next.group;
     const f0 = this.camera.fov, f1 = next.view.fov ?? 42;
     const enter = (k: number) => {
@@ -146,11 +177,15 @@ class World {
   rumble(power = 0.5) { if (!reducedMotion()) this.shake = Math.max(this.shake, power); }
   /** Give a spinnable stage a push, as a finger dragging across it would (the helping hand's demo). */
   nudge(v = 0.05) { if (this.stage?.spin && !reducedMotion() && !this.pointers.size) this.spinV = v * 60; }
-  frame0(px: number) { this.frameX = px; }
+  frame0(px: number) { this.frameX = px; this.frozen = false; }
   /** Page furniture covering the top and bottom of the screen (px): the stage is centred, and fitted,
    * in the space between. */
   private inset = { top: 0, bottom: 0 };
-  frameInset(top: number, bottom: number) { this.inset = { top: Math.max(0, top), bottom: Math.max(0, bottom) }; }
+  frameInset(top: number, bottom: number) {
+    this.inset = { top: Math.max(0, top), bottom: Math.max(0, bottom) };
+    // A panel observer may finish refitting the camera one frame after rotation.
+    this.frozen = false;
+  }
 
   /* ── input: drag to spin, tap to pick, wheel to zoom ── */
   private ray = new THREE.Raycaster();
@@ -183,7 +218,7 @@ class World {
     const zoomTo = (z: number) => { this.zoom = THREE.MathUtils.clamp(z, 0.6, 1.5); };
     el.style.touchAction = 'none';
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (!this.ok || e.button !== 0) return;
       const { clientX: x, clientY: y, pointerId: id } = e;
       el.setPointerCapture(id);
       this.pointers.set(id, { x, y });
@@ -245,6 +280,7 @@ class World {
     window.addEventListener('blur', () => { this.cancelGesture(); this.hover(null); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { this.cancelGesture(); this.hover(null); }
+      else this.frozen = false;
     });
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -259,9 +295,26 @@ class World {
     const st = this.stage;
     if (!st || st.group.scale.x < 0.1) return null;
     const r = this.canvas.getBoundingClientRect();
-    // Three's recursive raycast includes hidden meshes (gift boxes, labels, progress, etc.).
+    // Ignore scenery before tracing any rays. A fingertip can need five
+    // probes, and none of them should visit every triangle of the drum.
+    // Keep invisible *materials*: some are deliberately generous handles.
     const list: THREE.Object3D[] = [];
-    for (const root of st.pickables()) root.traverseVisible((o) => list.push(o));
+    for (const root of st.pickables()) {
+      let parent = root.parent;
+      while (parent?.visible) parent = parent.parent;
+      if (parent) continue;
+      root.traverseVisible(o => {
+        if (o.raycast === THREE.Object3D.prototype.raycast) return;
+        if (!(o as THREE.InstancedMesh).isInstancedMesh || !st.instancedPick) {
+          let owner: THREE.Object3D | null = o;
+          while (owner && owner.userData.pick == null) owner = owner.parent;
+          if (!owner) return;
+        }
+        preparePickBounds(o);
+        list.push(o);
+      });
+    }
+    if (!list.length) return null;
     const cast = (x: number, y: number) => {
       this.ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       this.ray.setFromCamera(this.ndc, this.camera);
@@ -298,19 +351,24 @@ class World {
   }
 
   private frame() {
-    if (document.hidden) return;
+    if (!this.ok || document.hidden) return;
     this.timer.update();
+    // Redraw once after a resize, room change or restored WebGL context.
+    // The browser can reuse that frame while the child browses pictures.
+    const paused = this.stage?.paused?.() ?? false;
+    if (this.frozen && paused) return;
+    this.frozen = paused;
     const dt = Math.min(0.05, this.timer.getDelta());
     const reduced = reducedMotion();
-    if (reduced) this.spinV = this.shake = 0;
+    if (reduced || paused) this.spinV = this.shake = 0;
     else this.t += dt;
     const t = reduced ? 0 : this.t;
     if (this.pendingHover) this.hover(this.pickAt(this.pendingHover.clientX, this.pendingHover.clientY)?.id ?? null);
-    stepTweens(performance.now());
+    if (!paused) stepTweens(performance.now());
     this.sky.tick(t);
     // the stage's own life, and the lazy-susan coast
     const st = this.stage;
-    if (st) {
+    if (st && !paused) {
       if (st.spin && !this.pointers.size && Math.abs(this.spinV) > 0.001) {
         const coast = Math.exp(-4.3 * dt);
         st.group.rotation.y += this.spinV * (1 - coast) / 4.3;
@@ -321,7 +379,7 @@ class World {
     // camera eases to its goal, with a little float
     const goal = this.goal.copy(this.camGoal.pos).sub(this.camGoal.look).multiplyScalar(this.zoom * this.fitFactor()).add(this.camGoal.look);
     goal.y += Math.sin(t * 0.4) * 0.08;
-    const follow = reduced || this.snapCamera ? 1 : 1 - Math.exp(-3.2 * dt);
+    const follow = paused || reduced || this.snapCamera ? 1 : 1 - Math.exp(-3.2 * dt);
     this.snapCamera = false;
     this.camera.position.lerp(goal, follow);
     this.camLook.lerp(this.camGoal.look, follow);
@@ -334,7 +392,7 @@ class World {
       if (!v?.enabled || v.offsetX !== this.frameX || v.offsetY !== offY || v.width !== this.width || v.height !== this.height)
         this.camera.setViewOffset(this.width, this.height, this.frameX, offY, this.width, this.height);
     } else if (v?.enabled) this.camera.clearViewOffset();
-    this.govern();
+    if (!paused) this.govern();
     this.renderer.render(this.scene, this.camera);
   }
 

@@ -5,7 +5,7 @@
  * pops. Its own small renderer, only drawing while a bubble is up. */
 import * as THREE from 'three';
 import { makeToy, type ToyCtl } from './toys';
-import { P, plastic, part, geo, burstSprite, confetti } from './kit';
+import { P, plastic, part, geo, burstSprite, confetti, clearConfetti, releaseGraphics, reducedMotion } from './kit';
 import { audio } from '../core/audio';
 import { arena } from '../play/network-finish';
 
@@ -22,7 +22,7 @@ export interface Replay {
 }
 
 const HOME = 1.0;
-let r: THREE.WebGLRenderer | null = null, broken = false;
+let r: THREE.WebGLRenderer | null = null, broken = false, lost = false;
 let wrap: HTMLElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera, mat: THREE.Mesh;
 const queue: Replay[] = [];
 let busy = false, raf = 0, gen = 0;
@@ -51,15 +51,23 @@ function setup(): boolean {
     scene.add(part(geo.cyl(2.75, 2.85, 0.16, 48), plastic(P.sun), 0, -0.1, 0));
     mat = part(geo.disc(2.66, 48), new THREE.MeshStandardMaterial({map: arena(384), roughness: .95})).rotateX(-Math.PI/2);
     scene.add(mat, part(geo.ring(2.692,.048,48),plastic(P.sun)).rotateX(Math.PI/2));
+    // A replay has its own WebGL context. Dismiss this transient animation
+    // on interruption so the next one can start cleanly after recovery.
+    canvas.addEventListener('webglcontextlost', () => {
+      lost = true;
+      releaseGraphics(scene);
+      bonkBubble.stop();
+    });
+    canvas.addEventListener('webglcontextrestored', () => { lost = false; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) bonkBubble.stop(); });
+    matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', e => { if (e.matches) bonkBubble.stop(); });
     return true;
   } catch { broken = true; r = null; return false; }
 }
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 export const bonkBubble = {
   play(x: Replay) {
-    if (document.hidden || reduced()) return;
+    if (lost || document.hidden || reducedMotion()) return;
     queue.push(x);
     while (queue.length > 3) queue.shift();
     if (!busy) next();
@@ -76,6 +84,7 @@ function finish() {
   wrap?.classList.remove('on');
   wrap?.classList.add('bye');
   cleanup?.(); cleanup = null;
+  clearConfetti(scene);
   busy = false;
 }
 
