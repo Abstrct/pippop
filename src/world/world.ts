@@ -21,6 +21,9 @@ export interface Stage {
   /** Instanced picking: an InstancedMesh and its ids. */
   instancedPick?(mesh: THREE.InstancedMesh, index: number): string | null;
   onPick?(id: string | null, point?: THREE.Vector3): void;
+  /** An entirely local play surface can respond to each finger as it
+   * passes over a button. A sweep never becomes a selection on release. */
+  sweep?(id: string): void;
   onSwipe?(direction: -1 | 1): void;
   onHover?(id: string | null): void;
   /** A safe, local toy for the helping hand to point at. */
@@ -205,9 +208,11 @@ class World {
   private pendingHover: PointerEvent | null = null;
   private pinch: { d: number; z: number } | null = null;
   private pointers = new Map<number, { x: number; y: number }>();
+  private sweeps = new Map<number,{ x:number; y:number; last:string; play:(id:string)=>void }>();
 
   private cancelGesture() {
     this.pointers.clear();
+    this.sweeps.clear();
     this.down = this.pinch = this.pendingHover = null;
     this.spinV = 0;
   }
@@ -230,6 +235,14 @@ class World {
       if (!this.ok || e.button !== 0) return;
       const { clientX: x, clientY: y, pointerId: id } = e;
       el.setPointerCapture(id);
+      const play = this.stage?.sweep;
+      if (play && !this.pointers.size) {
+        this.hover(null);
+        const last = this.hit(x,y,e.pointerType==='touch');
+        this.sweeps.set(id,{x,y,last,play});
+        if (last) play(last);
+        return;
+      }
       this.pointers.set(id, { x, y });
       this.pendingHover = null;
       this.spinV = 0; // A finger catches a spinning mat immediately.
@@ -245,10 +258,19 @@ class World {
       }
     });
     el.addEventListener('pointermove', (e) => {
+      const stroke=this.sweeps.get(e.pointerId);
+      if (stroke) {
+        const x=e.clientX,y=e.clientY;
+        if(stroke.play!==this.stage?.sweep || Math.hypot(stroke.x-x,stroke.y-y)<6) return;
+        stroke.x=x; stroke.y=y;
+        const id=this.hit(x,y,false);
+        if (id && id!==stroke.last) { stroke.last=id; stroke.play(id); }
+        return;
+      }
       const p = this.pointers.get(e.pointerId);
       if (!p) {
         // Coalesce high-frequency mouse moves into a single raycast per frame.
-        if (e.pointerType === 'mouse' && !this.pointers.size) this.pendingHover = e;
+        if (e.pointerType === 'mouse' && !this.pointers.size && !this.sweeps.size) this.pendingHover = e;
         return;
       }
       p.x = e.clientX; p.y = e.clientY;
@@ -267,6 +289,7 @@ class World {
       d.lastX = p.x; d.lastTime = e.timeStamp;
     });
     const up = (e: PointerEvent) => {
+      if (this.sweeps.delete(e.pointerId)) return;
       if (!this.pointers.delete(e.pointerId)) return;
       if (e.pointerType === 'touch') this.hover(null);
       this.pinch = null;

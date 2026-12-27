@@ -5,10 +5,10 @@ import * as THREE from 'three';
 import type { Stage } from './world';
 import { world } from './world';
 import { P, plastic, felt, glass, geo, part, burstSprite, wordSprite, confetti, tween, ease, starGeo, heartGeo, reducedMotion } from './kit';
-import { audio } from '../core/audio';
 import { makeToy, type ToyCtl } from './toys';
 import { ricochet } from '../play/network-track';
-import { arena, detail, screw } from '../play/network-finish';
+import { popUps } from './popups';
+import { arena } from '../play/network-finish';
 import type { Realm } from '../lore';
 
 export interface BonkUnit { id: string; type: number; realm: Realm; mat: boolean; health: number; max: number; sleep: boolean; hidden: boolean }
@@ -25,82 +25,6 @@ export interface BonkStage extends Stage {
 }
 
 const ROW: Record<Realm, { y: number; z: number }> = { tub: { y: 0.0, z: 2.9 }, grass: { y: 0.0, z: 1.0 }, sky: { y: 2.5, z: -0.6 }, moon: { y: 4.7, z: -2.0 } };
-
-/** An empty rug is a pop-up toy. No opponent, timer or score. Each button stays down until
- * all three have been found. These buttons never enter the roster or the action handlers. */
-function popUps() {
-  const group = new THREE.Group();
-  const hit = new THREE.MeshBasicMaterial({ visible: false });
-  const buttons = [0x0985ff, P.sun, 0xff3763].map((color, i) => {
-    const base = new THREE.Group(), head = new THREE.Group();
-    base.position.set((i - 1) * 4.4, .12, i === 1 ? -1.6 : 2.7);
-    base.userData.pick = String(i);
-    const paint = plastic(color), eyes = plastic(P.ink);
-    base.add(part(geo.cyl(1.72, 1.84, .54, 36), paint, 0, .31),
-      part(geo.ring(1.42, .25, 40), plastic(P.cream), 0, .63).rotateX(Math.PI / 2),
-      part(geo.cyl(1.42, 1.42, .12, 36), eyes, 0, .62), head);
-    head.position.y = .68;
-    head.add(part(geo.cyl(1.14, 1.14, 1.62, 36), paint, 0, .81),
-      part(geo.ball(24), paint, 0, 1.62, 0, 1.14),
-      part(geo.smile(), eyes, 0, 1.44, 1.14, .22).rotateZ(Math.PI),
-      part(starGeo(), plastic(P.cream), 0, 2.46, .81, .56).rotateX(-.78));
-    detail(head, 'popup-ears-' + i, p => {
-      for (const s of [-1, 1]) {
-        const tall = i === 1;
-        if (i === 2) {
-          p.add(part(geo.cone(.436, .812, 12), paint, s * .806, 2.482, 0).rotateZ(-s * .42),
-            part(geo.cone(.224, .47, 10), plastic(P.pink), s * .831, 2.478, .187).rotateZ(-s * .42));
-        } else {
-          const x = s * (tall ? .546 : .85), y = tall ? 2.799 : 2.39;
-          p.add(part(geo.ball(16), paint, x, y, 0, .379, tall ? .849 : .38, .339).rotateZ(-s * .308),
-            part(geo.ball(12), plastic(0xffbdab), x, y, .219, .231, tall ? .592 : .228, .136).rotateZ(-s * .308));
-        }
-        p.add(part(geo.ball(12), eyes, s * .43, 1.78, 1.04, .125, .185, .09),
-          part(geo.ball(8), plastic(P.white), s * .43 - .03, 1.85, 1.12, .042),
-          part(geo.ball(12), plastic(0xff9f95), s * .73, 1.42, .86, .19, .11, .075).rotateY(s * .67),
-          part(geo.ball(14), plastic(P.cream), s * .752, .291, .946, .266, .202, .253));
-        for (let toe = -1; toe <= 1; toe++) {
-          p.add(part(geo.ball(7), plastic(0xf3b698), s * .753 + toe * .106, .336, 1.18 - Math.abs(toe) * .028, .032, .061, .019));
-        }
-      }
-      p.add(part(geo.ball(10), eyes, 0, 1.636, 1.169, .102,.071,.059));
-    });
-    detail(base, 'popup-base', p => {
-      p.add(part(geo.cyl(1.83, 1.862, .092, 36), plastic(P.ink), 0, .106));
-      for (let s = -1; s <= 1; s++) screw(p, s * .676, .326, 1.78 - s * s * .128, .092);
-    });
-    const target = new THREE.Mesh(geo.ball(10), hit);
-    target.scale.set(1.61, 1.67, 1.55); target.position.y = 1.48; head.add(target);
-    group.add(base);
-    return { head, down: false, lift: 1 };
-  });
-  let reset = 0;
-  return {
-    group,
-    guide() {
-      const next = buttons.find(b => !b.down);
-      return next ? next.head.localToWorld(new THREE.Vector3(0, 1.6, 1.14)) : null;
-    },
-    press(i: number) {
-      const b = buttons[i];
-      if (!b || b.down) return;
-      b.down = true;
-      const all = buttons.every(x => x.down);
-      audio.chime(all ? 'yay' : 'boing');
-      if (all) reset = .78;
-      const point = b.head.parent!.position.clone(); point.y = 2.7;
-      confetti(group, point, { n: all ? 46 : 12, stars: true, power: all ? 4.8 : 2.3 });
-    },
-    tick(t: number, dt: number) {
-      if (reset > 0 && (reset -= dt) <= 0) for (const b of buttons) b.down = false;
-      buttons.forEach((b, i) => {
-        b.lift = reducedMotion() ? (b.down ? 0 : 1) : THREE.MathUtils.clamp(b.lift + dt * (b.down ? -5 : 2.8), 0, 1);
-        b.head.scale.y = .04 + ease.back(b.lift) * (.99 + .065 * Math.sin(t * 3.6 + i * 2));
-        b.head.rotation.y = (1 - i) * .3 + .1 * Math.sin(t * 2);
-      });
-    },
-  };
-}
 
 export function bonkStage(on: { pick: (id: string | null) => void; hover?: (id: string | null) => void }): BonkStage {
   const group = new THREE.Group();
@@ -186,18 +110,20 @@ export function bonkStage(on: { pick: (id: string | null) => void; hover?: (id: 
       for (const { ctl, u } of toys.values()) if (u.realm === 'sky' || u.realm === 'moon') ctl.body.position.y += Math.sin(t * 1.5 + ctl.root.position.x) * 0.05;
     },
     guide: () => game?.group.visible ? game.guide() : null,
-    pickables: () => game?.group.visible ? [game.group] : [root],
+    pickables: () => game?.group.visible ? game.hits : [root],
     onPick(id) {
       if (game?.group.visible) { if (id != null) game.press(Number(id)); return; }
       on.pick(id);
     },
-    onHover: (id) => on.hover?.(id),
+    onHover: (id) => { if(game?.group.visible) game.hover(id==null?-1:Number(id)); else on.hover?.(id); },
     set(ours, theirs, o) {
       const empty = !o.oursName && !o.theirsName && !ours.length && !theirs.length;
       if (empty && !game) { game = popUps(); group.add(game.group); }
       if (game) game.group.visible = empty;
+      stage.sweep = empty ? game?.touch : undefined;
       levels.visible = !empty;
-      stage.view.fitHeight = empty ? 13.8 : 10.5;
+      rug.scale.z = empty ? .841 : 1;
+      stage.view.fitHeight = empty ? 12.3 : 10.5;
       const want = new Map<string, { u: BonkUnit; side: number; pos: THREE.Vector3 }>();
       const po = place(ours, -1), pt = place(theirs, 1);
       for (const u of ours) want.set(u.id, { u, side: -1, pos: po.get(u.id)! });

@@ -49,6 +49,13 @@ try {
     window.contents=()=>world.current.pickables().filter(o=>o.userData.pick?.startsWith('egg-')||o.parent?.userData.pick?.startsWith('4-'));
     window.frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))));
   `);
+  async function rotate(w,h) {
+    await page.setViewport(w,h,{mobile:w<900});
+    // A mobile rotation can resize the canvas a frame after the CSS
+    // viewport. Don't press coordinates projected using the old camera.
+    await wait(`world.camera.view?.fullWidth===${w} && world.camera.view?.fullHeight===${h}`);
+    await page.eval('frame()');
+  }
   // A late reply must not replace an egg under a finger with a real jar.
   await wait('contents().length===9');
   await tap(await page.eval('locate(contents()[0])'));
@@ -56,8 +63,7 @@ try {
   await wait('!!document.querySelector(".fridge-turns:not([hidden])")');
   const turn = '.fridge-turns button:last-child';
   for (const [w,h] of [[390,844],[568,320],[768,1024],[1280,800]]) {
-    await page.setViewport(w,h,{mobile:w<900});
-    await page.eval('frame()');
+    await rotate(w,h);
     const eggs = await wait('const a=contents().map(locate);return a.length && a.every(x=>x.onCanvas) && a');
     assert.deepEqual(eggs.map(x=>x.onCanvas && x.id),Array.from({length:9},(_,i)=>'egg-'+i));
     for (const egg of eggs) await tap(egg);
@@ -77,6 +83,27 @@ try {
     await wait('contents()[0]?.userData.pick==="egg-0"');
   }
   console.log('Fridge · 22 jars and 9 eggs at four sizes, including a delayed reply');
+
+  await page.clickSel('.d-bonk');
+  await wait('!!document.querySelector(".arena-room.pop-up") && !!world.current.sweep');
+  for (const [w,h] of [[390,844],[568,320],[768,1024]]) {
+    await rotate(w,h);
+    const pads = await wait('const a=world.current.pickables().map(locate);return a.length && a.every(x=>x.onCanvas) && a');
+    assert.deepEqual(pads.map(p=>p.id),['0','1','2']);
+    const touchPoints=pads.map(({x,y},id)=>({x,y,id}));
+    await page.send('Input.dispatchTouchEvent',{type:'touchStart', touchPoints});
+    await wait('!world.current.guide()');
+    await touch('touchCancel');
+    await wait('!!world.current.guide()');
+    for(const pt of touchPoints) await touch(pt.id===0?'touchStart':'touchMove',pt.x,pt.y);
+    await touch('touchEnd');
+    await wait('!world.current.guide()');
+    await wait('!!world.current.guide()');
+    await page.eval(`for (const key of '123') window.dispatchEvent(new KeyboardEvent('keydown',{key}))`);
+    await wait('!world.current.guide()');
+    await wait('!!world.current.guide()');
+  }
+  console.log('Bonk · all nine spring pets by three fingers, sweep and keyboard');
 
   await page.setViewport(390,844,{mobile:true});
   await page.clickSel('.d-book');

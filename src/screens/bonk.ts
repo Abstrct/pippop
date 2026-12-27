@@ -34,7 +34,7 @@ export function bonk(ctx: Ctx): Screen {
   const strike = h('section', { class: 'card panel center strike', 'aria-label': 'Bonk' });
   // the live sections; each paint builds a fresh copy and morphs these to match, so only what changed changes
   const barBox = bar, sideBox = side, strikeBox = strike;
-  const el = h('div', null, bar, side, strike);
+  const el = h('div', { class:'arena-room' }, bar, side, strike);
 
   let target: string | null = ctx.param || null;
   let atk: string | null = null, mark: string | null = null, chose = false;
@@ -320,10 +320,19 @@ export function bonk(ctx: Ctx): Screen {
     if (!el.isConnected) return;
     const shown = (e: Element | null): e is HTMLElement => !!e && !(e as HTMLElement).hidden && e.getClientRects().length > 0;
     const tops = [barBox, document.querySelector('.top')].filter(shown).map((e) => e.getBoundingClientRect().bottom);
-    const lows = [strikeBox, document.querySelector('.dock')].filter(shown).map((e) => e.getBoundingClientRect().top);
+    el.classList.toggle('pop-up',!!stage.sweep);
+    const aside = !!stage.sweep && matchMedia('(orientation: landscape) and (max-height: 620px)').matches;
+    const lows = [aside ? null : strikeBox, document.querySelector('.dock')].filter(shown).map((e) => e.getBoundingClientRect().top);
     world.frameInset((tops.length ? Math.max(...tops) : 0) + 6, lows.length ? innerHeight - Math.min(...lows) + 6 : 0);
-    world.frame0(shown(sideBox) ? -Math.round(sideBox.getBoundingClientRect().right / 2) : 0);
+    world.frame0(aside ? -48 : shown(sideBox) ? -Math.round(sideBox.getBoundingClientRect().right / 2) : 0);
   }
+  const playKey = (e:KeyboardEvent) => {
+    if(!stage.sweep || !world.ok || e.repeat || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.veil')) return;
+    if(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input,textarea,select'))) return;
+    if(/^[123]$/.test(e.key)) stage.sweep(String(Number(e.key)-1));
+  };
+  window.addEventListener('keydown',playKey);
+  offs.push(()=>window.removeEventListener('keydown',playKey));
   window.addEventListener('resize', frameArena);
   offs.push(() => window.removeEventListener('resize', frameArena), () => { world.frameInset(0, 0); world.frame0(0); });
   let soon = 0;

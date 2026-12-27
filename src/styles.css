@@ -692,3 +692,15 @@ body[data-room="hi"]:has(.welcome-actions) > .hand .hand-img { rotate: 28deg; sc
   .toy-strip .toy-row { scroll-snap-type:y proximity; }
 }
 @media (max-width:360px) { .dock a { font-size: 10px; } }
+
+/* Keep the rug's full height available to small hands on a sideways phone. */
+@media (orientation: landscape) and (max-height: 620px) {
+  .arena-room.pop-up .strike {
+    left: max(12px,env(safe-area-inset-left)); top: 47%; bottom: auto; transform: translateY(-50%);
+    padding: 8px; border-radius: 50%;
+  }
+  .arena-room.pop-up .strike .pill {
+    min-height: 0; width: 56px; height: 56px; gap: 0; font-size: 0; padding: 0 0 0 4px;
+  }
+  .arena-room.pop-up .strike .play-mark { font-size: 30px; }
+}
