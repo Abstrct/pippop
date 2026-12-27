@@ -160,6 +160,29 @@ try {
     await guest.clickSel('button[aria-label=Sound]');
     assert.equal(await guest.eval('document.querySelector("button[aria-label=Sound]").ariaPressed'),enabled);
   }
+  // Give a tiny rotated screen large camera cutouts. Keep both arrows
+  // and all three paper friends reachable in the actual opening.
+  await guest.emulateMedia({'prefers-reduced-motion':'reduce'});
+  await guest.eval('location.hash="#/toys"');
+  await guest.waitFor('!!document.querySelector(".toy-row button")');
+  await guest.clickSel('.toy-row button');
+  await guest.waitFor('!!document.querySelector(".paper-detail")');
+  for (const [w,h] of [[390,844],[568,320],[460,320],[320,568]]) {
+    await guest.setViewport(w,h,{mobile:true});
+    const insets = w>h ? {top:0,left:59,right:59,bottom:21} : {top:56,left:0,right:0,bottom:34};
+    await guest.send('Emulation.setSafeAreaInsetsOverride',{insets});
+    await guest.waitFor(`innerWidth===${w} && innerHeight===${h} && (() => {
+      const buttons=document.querySelectorAll('.shelf-turns button');
+      const puppets=document.querySelectorAll('.paper-puppet');
+      if (buttons.length!==2 || puppets.length!==3) return false;
+      return [...buttons,...puppets].every(el=>{
+        const r=el.getBoundingClientRect();
+        const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return r.width>0 && r.left>=0 && r.right<=innerWidth &&
+          (el.closest('.paper-box') ?? el).contains(hit);
+      });
+    })()`,{timeout:4500});
+  }
   assert.deepEqual(guest.errors([/Error creating WebGL context/, /\[network\].*(?:ERR_|404|cors)/i]), []);
   assert.equal(guest.requests.filter(r => r.method === 'POST').length, 0);
   assert.deepEqual(server.outside, []);

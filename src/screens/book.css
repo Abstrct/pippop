@@ -122,7 +122,11 @@
   .book-page .wcard { border-radius: 18px; }
 }
 @media (max-height: 740px) and (orientation: portrait) {
-  .book { bottom:calc(max(14px,env(safe-area-inset-bottom)) + 83px); }
+  /* Leave the top fifth for the pop-up stage even with a camera cutout. */
+  .book {
+    bottom:calc(max(14px,env(safe-area-inset-bottom)) + 83px);
+    height:min(49dvh,calc(80dvh - 155px - env(safe-area-inset-top) - max(14px,env(safe-area-inset-bottom))));
+  }
   .book-title { display: none; }
   .book-page { padding-block: 5px 9px; }
 }

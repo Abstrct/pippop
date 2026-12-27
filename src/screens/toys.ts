@@ -171,8 +171,11 @@ export function toys(ctx: Ctx): Screen {
     el.style.setProperty('--below', Math.ceil(innerHeight - dock.getBoundingClientRect().top + 15)+'px');
     strip.hidden = sel!==null && (innerWidth<=760 || innerHeight<=620);
     const r=opening.getBoundingClientRect();
+    // If the arrows would cover the toy, put them in their own row.
+    const below = sel !== null && r.width < 210;
+    turns.classList.toggle('below',below);
     world.frame0(Math.round((innerWidth-r.left-r.right)/2));
-    world.frameInset(r.top,innerHeight-r.bottom);
+    world.frameInset(r.top,innerHeight-r.bottom + (below ? 54 : 0));
     // Fit the cabinet and the close-up to the actual space between controls.
     const width = innerWidth / Math.max(1,r.width);
     if (!sel) {

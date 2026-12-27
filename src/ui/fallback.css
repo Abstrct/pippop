@@ -10,7 +10,13 @@
 }
 .paper-sky { width:100%;height:100%;background:linear-gradient(#438ef9,#86ecff,#f8fdff); }
 .paper-space { display:grid;place-items:center;container-type:size; }
-.paper-space.paper-detail {padding-inline:clamp(50px,14vw,68px);}
+/* Keep the arrows outside the measured container. Some WebKit versions
+ * retain the old container width when only its padding changes. */
+.paper-space.paper-detail {
+  --turn:48px;
+  margin-inline:calc(var(--turn) + max(10px,env(safe-area-inset-left))) calc(var(--turn) + max(10px,env(safe-area-inset-right)));
+}
+body:has(.shelf-turns.below) .paper-detail {--turn:0px;}
 .paper-box {
   width:min(92vw,99dvh,550px);
   width:min(94cqw,117cqh,550px);
@@ -146,7 +152,7 @@
   @keyframes paper-hop { 0%,4%,14%,100% {transform:none;} 9% {transform:translateY(-3.6cqw) rotate(-4deg);} }
 }
 @media (orientation:landscape) and (max-height:530px) {
-  body[data-room=play] .paper-space {padding-inline:clamp(62px,13.5vw,110px);}
+  body[data-room=play] .paper-space {margin-inline:clamp(62px,13.5vw,110px);}
 }
 /* On the smallest book and toy cards, leave just the three friends
  * in the gap between the header and the card. */
