@@ -1,114 +1,16 @@
 /* The Book: every symbol, and the two little stories the whole game is made of. Behind it, all the
  * toys ride a carousel in the sky. */
-import * as THREE from 'three';
+import './book.css';
 import { h } from '../core/dom';
 import { icon, hasIcon } from '../ui/icons';
-import { world, type Stage } from '../world/world';
-import { makeToy, type ToyCtl } from '../world/toys';
-import { P, plastic, geo, part, reducedMotion, starGeo } from '../world/kit';
-import { band, cast, joint, oval, sheet, tau, turned } from '../world/craft';
+import { portrait } from '../ui/portrait';
+import { world } from '../world/world';
+import { carousel } from '../world/book';
+import { reducedMotion } from '../world/kit';
 import { audio } from '../core/audio';
 import { TOYS, isMatToy } from '../lore';
 import { typeOf } from '../data/catalogue';
 import type { Ctx, Screen } from './types';
-
-function carousel(tapped: (id: string) => void): Stage & { poke(id: string): void } {
-  const group = new THREE.Group();
-  const toys: ToyCtl[] = [];
-  const ids = Object.keys(TOYS).map(Number);
-  const ride = joint(group);
-  const canopy = cast('canopy', g => {
-    for (let i=0; i<16; i++) {
-      const sector = joint(g);
-      sector.rotation.y = i*tau/16;
-      const paint = i%2 ? P.red : P.cream;
-      sector.add(sheet(paint,8,7,(u,v) => {
-        const a = (u-.5)*tau/16;
-        const r = .386+5.034*(1-v);
-        const rise = .122*Math.sin(u*Math.PI)*Math.sin(v*Math.PI);
-        return [Math.sin(a)*r,5.476+1.77*v-.301*Math.sin(v*Math.PI)+rise,Math.cos(a)*r];
-      }),oval(paint,0,5.306,5.291,1.091,.442,.143,20),
-        oval(P.sun,1.014,5.127,5.243,.13,.15,.13,12));
-    }
-    g.add(part(geo.cyl(5.37,5.37,.267,80),plastic(0xd0344c),0,5.366),
-      band(0xffb204,5.516,5.378,.083,88),band(P.sun,7.217,.382,.102),
-      oval(P.red,0,7.297,0,.371,.186,.371));
-  },'paper');
-  canopy.castShadow = false;
-  ride.add(canopy);
-  const stage = cast('roundabout', g => {
-    // A painted centre drum hides the reverse side of each passing figure.
-    g.add(turned(0x40c9cf,[[0,-.52],[5.342,-.52],[5.56,-.31],[5.56,0],[3.57,0],[3.57,5.387],[0,5.387]],80),
-      band(0x185abf,-.472,5.31,.143,80),band(P.sun,-.034,5.571,.114,80),band(P.red,-.259,5.511,.133,80),
-      band(P.sun,.239,3.594,.192,64),band(0x168ccb,.505,3.581,.113,64),band(P.sun,4.879,3.568,.136,64),band(0x9affed,2.531,3.582,.042,48));
-    for (let i=0; i<ids.length; i++) {
-      const pole = joint(g);
-      pole.rotation.y = Math.PI/2 - i*tau/ids.length;
-      pole.add(part(geo.cyl(.052,.052,5.312,9),plastic(0xffd871),0,2.656,4.309),
-        oval(P.sun,0,.112,4.309,.162,.179,.162,10),
-        oval(0xffeba4,0,-.248,5.632,.084,.084,.072,9));
-      if (i%2) pole.add(part(starGeo(),plastic(P.cream),0,2.531,3.648,.367,.367,.28));
-    }
-  });
-  stage.castShadow = false;
-  ride.add(stage);
-  group.add(part(starGeo(),plastic(P.sun,{glow:.2}),0,7.827,0,1.24));
-  const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
-  const hits: THREE.Object3D[] = [];
-  let held = false, paused = 0, turnBy = 0;
-  ids.forEach((id, i) => {
-    const t = makeToy(id); const a = (i / ids.length) * Math.PI * 2;
-    t.root.position.set(Math.cos(a) * 4.82, 1.47, Math.sin(a) * 4.82);
-    t.root.rotation.y = Math.PI / 2 - a; t.root.userData.pick = String(id);
-    // a finger-sized ball around each toy (unseen) so a tap on a small, moving toy still lands on it
-    const hit = new THREE.Mesh(geo.ball(10), hitMaterial);
-    hit.scale.set(0.68, 0.87, 0.68); hit.position.y = 0.62; t.root.add(hit); hits.push(hit);
-    ride.add(t.root); toys.push(t);
-    const saddle = part(geo.cyl(.551,.482,.131,20),plastic(i%2 ? P.cream : P.sun),0,-.065,0);
-    t.root.add(saddle);
-    // Cabins are small on screen. Keep them brightly lit below the canopy.
-    t.root.traverse(o => { o.castShadow = false; });
-  });
-  return {
-    group, view: { pos: new THREE.Vector3(0, 6, 19), look: new THREE.Vector3(0, 3.47, 0), fitWidth: 13, fitHeight: 10.94 }, spin: true,
-    tick(t, dt) {
-      const step = turnBy * (reducedMotion() ? 1 : 1 - Math.exp(-7 * dt));
-      ride.rotation.y += step;
-      turnBy -= step;
-      paused = Math.max(0, paused - dt);
-      if (!held && !paused && !reducedMotion()) ride.rotation.y += dt * 0.16;
-      // Alternate the two rows. Leave room for the crown and the folded sails.
-      const heading = group.rotation.y + ride.rotation.y;
-      toys.forEach((x,i) => {
-        // Fold each saddle in towards its pole as it turns out of sight. This
-        // keeps the back row from showing through the sides on small screens.
-        const a = i*tau/ids.length;
-        const k = THREE.MathUtils.smoothstep(Math.sin(a-heading), -.31, .39);
-        hits[i].visible = x.root.visible = k > .001;
-        if (!x.root.visible) return;
-        const r = 4.309 + .51*k;
-        x.root.position.x = Math.cos(a)*r; x.root.position.z = Math.sin(a)*r;
-        x.root.scale.setScalar(k * Math.min(1.17,1.67/x.height));
-        x.tick(t,dt);
-        x.root.position.y = (i%2 ? 2.768 : .636) + Math.sin(t * 1.6 + i * 1.3) * .23;
-      });
-    },
-    pickables: () => hits,
-    onHover: (id) => { held = !!id; },
-    onPick: (id) => { if (id) { toys.find((x) => String(x.typeId) === id)?.squash(1); audio.chime('squeak'); tapped(id); } },
-    poke(id: string) {
-      const i = ids.indexOf(Number(id));
-      if (i < 0) return;
-      // Bring the toy in the picture to the front by the shorter route.
-      world.nudge(0);
-      const angle = i * 2 * Math.PI / ids.length - Math.PI / 2 - group.rotation.y - ride.rotation.y;
-      turnBy = Math.atan2(Math.sin(angle), Math.cos(angle));
-      paused = 2.8;
-      toys[i].squash(1.2);
-    },
-    dispose() { toys.forEach((x) => x.dispose()); },
-  };
-}
 
 const PAGE_KEY = 'pippop.book.page';
 const PICK_KEY = 'pippop.book.pick';
@@ -133,7 +35,12 @@ export function book(_ctx: Ctx): Screen {
     } },
     ...xs.map((x) => (x === '>' ? h('span', { class: 'arrow', 'aria-hidden': 'true' }, '›') : x.includes('+') ? h('span', { class: 'pair' }, ...x.split('+').map((y) => icon(y, 44))) : icon(x, 52))));
   const grid = (...kids: Node[]) => h('div', { class: 'words-grid' }, ...kids);
-  const toyCards = Object.entries(TOYS).map(([id, t]) => { const c = w(t.icon, t.word, isMatToy(Number(id)) ? 'mat' : 'wagon'); c.dataset.toy = id; return c; });
+  const toyCards = () => Object.entries(TOYS).map(([id, t]) => {
+    const c = w(t.icon, t.word, t.icon, isMatToy(Number(id)) ? 'mat' : 'wagon');
+    c.dataset.toy = id;
+    c.firstElementChild!.replaceWith(portrait(+id,56));
+    return c;
+  });
 
   /* the pages: one at a time, each behind its own coloured tab */
   const pages: { ic: string; word: string; color: string; body: () => Node[] }[] = [
@@ -151,15 +58,16 @@ export function book(_ctx: Ctx): Screen {
       w('grab', 'Grab', 'rock'), w('hide', 'Hide'), w('peek', 'Peek'), w('nap', 'Nap'), w('wake', 'Wake'), w('hug', 'Hug'), w('free', 'Free'),
       w('hop', 'Hop', 'bear'), w('feed', 'Feed', 'star', '>', 'juice'), w('toss', 'Toss'), w('find', 'Find', 'mat'), w('fill', 'Fill', 'star'), w('take', 'Take', 'star'))] },
     { ic: 'sky', word: 'Up', color: '#C9B5F0', body: () => [grid(w('moon', 'Moon'), w('cloud', 'Sky'), w('grass', 'Grass'), w('tub', 'Tub'))] },
-    { ic: 'bear', word: 'Toys', color: '#FFB3C7', body: () => [grid(...toyCards)] },
+    { ic: 'bear', word: 'Toys', color: '#FFB3C7', body: () => [grid(...toyCards())] },
   ];
   let at = 0, pendingToy = '';
   let flip: Animation | undefined;
   try { at = Math.max(0, Math.min(pages.length - 1, Math.trunc(Number(sessionStorage.getItem(PAGE_KEY))) || 0)); } catch { /* first page */ }
 
-  const tabs = pages.map((pg, i) => h('button', { type: 'button', class: 'book-tab', role: 'tab', 'aria-label': pg.word, title: pg.word, style: { '--c': pg.color }, onclick: () => turn(i) }, icon(pg.ic, 32)));
+  const tabs = pages.map((pg, i) => h('button', { type: 'button', class: 'book-tab', role: 'tab', id: 'book-tab-'+i,
+    'aria-label': pg.word, 'aria-controls': 'book-page', title: pg.word, style: { '--c': pg.color }, onclick: () => turn(i) }, icon(pg.ic, 32)));
   const title = h('h2', { class: 'book-title' });
-  const page = h('div', { class: 'book-page', role: 'tabpanel', tabindex: '0' });
+  const page = h('div', { class: 'book-page', id: 'book-page', role: 'tabpanel', tabindex: '0' });
   const more = h('button', { type: 'button', class: 'round book-more', 'aria-label': 'More' }, icon('go', 30));
   const prev2 = h('button', { type: 'button', class: 'round book-turn2', 'aria-label': 'Back', onclick: () => turn(at - 1) }, icon('back', 30));
   const next2 = h('button', { type: 'button', class: 'round book-turn2', 'aria-label': 'Next', onclick: () => turn(at + 1) }, icon('go', 30));
@@ -177,14 +85,15 @@ export function book(_ctx: Ctx): Screen {
     page.scrollTop = 0;
     if (pendingToy) { highlight(pendingToy); pendingToy = ''; }
     el.style.setProperty('--c', pg.color);
-    tabs.forEach((t, i) => t.setAttribute('aria-selected', String(i === at)));
+    tabs.forEach((t, i) => { t.tabIndex = i === at ? 0 : -1; t.setAttribute('aria-selected', String(i === at)); });
+    page.setAttribute('aria-labelledby', tabs[at].id);
     prev.disabled = prev2.disabled = at === 0; next.disabled = next2.disabled = at === pages.length - 1;
     try { sessionStorage.setItem(PAGE_KEY, String(at)); } catch { /* fine */ }
     requestAnimationFrame(hint);
   }
   /** Turn to page i: the leaf flips over like a board book's. */
   function turn(i: number, toy = '') {
-    if (i === at) { page.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (i === at) { page.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' }); return; }
     if (i < 0 || i >= pages.length) return;
     const dir = i > at ? 1 : -1;
     flip?.cancel();
@@ -209,21 +118,31 @@ export function book(_ctx: Ctx): Screen {
   page.addEventListener('scroll', hint, { passive: true });
   // a wheel anywhere on the book (its title, its edges, its footer) scrolls the page
   el.addEventListener('wheel', (e) => { if (page.contains(e.target as Node)) return; e.preventDefault(); page.scrollBy({ top: e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? page.clientHeight : 1) }); }, { passive: false });   // Firefox counts a wheel in lines
-  more.addEventListener('click', () => { if (more.classList.contains('up')) page.scrollTo({ top: 0, behavior: 'smooth' }); else page.scrollBy({ top: page.clientHeight * 0.8, behavior: 'smooth' }); });
-  // swipe a page to turn it
-  let sx = 0, sy = 0, st = 0;
-  let lx = 0, ly = 0;
-  const swiped = () => {
-    const dx = lx - sx, dy = ly - sy;
-    if (st && performance.now() - st < 900 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) turn(at + (dx < 0 ? 1 : -1));
-    st = 0;
+  more.addEventListener('click', () => {
+    const top = more.classList.contains('up') ? 0 : page.scrollTop + page.clientHeight - 4;
+    page.scrollTo({ top, behavior: reducedMotion() ? 'instant' : 'smooth' });
+    audio.chime('tap');
+  });
+  // Swipe anywhere across the paper, including on a picture. Ignore a
+  // second finger, a cancelled scroll and the click following a swipe.
+  let swipe: PointerEvent | undefined;
+  let suppressClick = false;
+  body.addEventListener('pointerdown', (e) => {
+    suppressClick = false;
+    swipe = e.button === 0 && e.isPrimary ? e : undefined;
+  });
+  body.addEventListener('click', (e) => {
+    if (suppressClick && e.detail) { e.preventDefault(); e.stopPropagation(); }
+    suppressClick = false;
+  }, true);
+  const up = (e: PointerEvent) => {
+    if (swipe?.pointerId !== e.pointerId) return;
+    const dx = e.clientX - swipe.clientX, dy = e.clientY - swipe.clientY;
+    swipe = undefined;
+    if (e.type !== 'pointerup' || Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)*1.45) return;
+    suppressClick = true;
+    turn(at + (dx < 0 ? 1 : -1));
   };
-  body.addEventListener('pointerdown', (e) => { sx = lx = e.clientX; sy = ly = e.clientY; st = performance.now(); });
-  // the finger can lift anywhere (off the book, off the screen); a touch the browser takes over
-  // (it tried to pan) still counts by how far it went
-  const mv = (e: PointerEvent) => { if (st) { lx = e.clientX; ly = e.clientY; } };
-  const up = (e: PointerEvent) => { if (!st) return; if (e.type === 'pointerup') { lx = e.clientX; ly = e.clientY; } swiped(); };
-  window.addEventListener('pointermove', mv);
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
   // ← → turn pages from anywhere in the room (not while typing); focus follows to the new tab
@@ -240,7 +159,7 @@ export function book(_ctx: Ctx): Screen {
   function poke(c: HTMLElement, word: string) {
     c.classList.remove('wiggle-once'); void c.offsetWidth; c.classList.add('wiggle-once');
     audio.chime('squeak');
-    if (c.dataset.toy) stage.poke(c.dataset.toy);
+    if (c.dataset.toy) { stage.poke(c.dataset.toy); highlight(c.dataset.toy, false); }
     if (audio.quiet || !('speechSynthesis' in window)) return;
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(word.replace(/!$/, '')); u.rate = 0.85; u.pitch = 1.3; speechSynthesis.speak(u); } catch { /* no voice */ }
   }
@@ -249,15 +168,17 @@ export function book(_ctx: Ctx): Screen {
   function showToy(id: string) {
     const toysAt = pages.findIndex((p) => p.word === 'Toys');
     if (at !== toysAt) { turn(toysAt, id); return; }
-    if (pendingToy) { pendingToy = id; return; }
+    if (!page.querySelector('[data-toy]')) { pendingToy = id; return; }
     highlight(id);
   }
-  function highlight(id: string) {
+  function highlight(id: string, reveal = true) {
     const c = page.querySelector<HTMLElement>(`[data-toy="${id}"]`);
     if (!c) return;
-    c.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' });
+    if (reveal) c.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'instant' : 'smooth' });
     page.querySelectorAll('.wcard.picked').forEach((x) => x !== c && x.classList.remove('picked', 'pulse'));
-    c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('picked', 'pulse');
+    c.classList.remove('pulse');
+    c.classList.add('picked');
+    if (reveal) { void c.offsetWidth; c.classList.add('pulse'); }
     try { sessionStorage.setItem(PICK_KEY, id); } catch { /* fine */ }
   }
 
@@ -283,7 +204,6 @@ export function book(_ctx: Ctx): Screen {
     flip?.cancel(); observer.disconnect();
     window.removeEventListener('resize', frame);
     window.removeEventListener('keydown', keys);
-    window.removeEventListener('pointermove', mv);
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', up);
     world.frame0(0); world.frameInset(0, 0);

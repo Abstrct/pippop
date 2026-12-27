@@ -14,9 +14,9 @@ import { typeOf } from '../data/catalogue';
 import { openMe } from './me';
 import logo from './wordmark.svg';
 
-const DOCK: [string, string, string, string][] = [
-  ['#/', 'Mat', 'mat', 'd-mat'], ['#/toys', 'Toys', 'make', 'd-toys'], ['#/sky', 'Sky', 'sky', 'd-sky'],
-  ['#/bonk', 'Bonk', 'bonk', 'd-bonk'], ['#/fridge', 'Fridge', 'fridge', 'd-fridge'], ['#/book', 'Book', 'book', 'd-book'],
+const DOCK = [
+  ['#/', 'Mat', 'd-mat'], ['#/toys', 'Toys', 'd-toys'], ['#/sky', 'Sky', 'd-sky'],
+  ['#/bonk', 'Bonk', 'd-bonk'], ['#/fridge', 'Fridge', 'd-fridge'], ['#/book', 'Book', 'd-book'],
 ];
 
 export function mountHud(root: HTMLElement) {
@@ -30,7 +30,8 @@ export function mountHud(root: HTMLElement) {
       h('a', { class: 'pill red play-launch', 'aria-label': 'Play', href: '#/play/4' }, h('span', { class: 'play-mark' })), sound));
   /* dock */
   const dock = h('nav', { class: 'dock', 'aria-label': 'Rooms' });
-  const links = DOCK.map(([href, word, ic, cls]) => h('a', { href, class: cls, 'aria-label': word }, icon(ic, 38), h('span', null, word)));
+  const links = DOCK.map(([href, word, cls], i) => h('a', { href, class: cls, 'aria-label': word, style: { '--room': (i * 100 / 6) + '%' } },
+    h('span', { class: 'ic room-art', 'aria-hidden': 'true' }), h('span', null, word)));
   dock.append(...links);
   /* busy tray */
   const busy = h('div', { class: 'busy', 'aria-label': 'Busy', role: 'status' });
@@ -69,9 +70,17 @@ export function mountHud(root: HTMLElement) {
 
   function paintDock() {
     const route = (location.hash || '#/').replace(/^#\/?/, '').split('/')[0];
+    const guest=!wallet.active?.playerId && wallet.state!=='locked';
+    const first=links[0], label=guest?'Home':'Mat';
+    if (first.getAttribute('aria-label')!==label) {
+      first.setAttribute('aria-label',label);
+      first.href=guest?'#/hi':'#/';
+      first.classList.toggle('d-home',guest);
+      first.children[1].textContent=label;
+    }
     links.forEach((l, i) => {
       const want = DOCK[i][0].replace(/^#\/?/, '');
-      const on = want === route || (want === '' && route === 'mat');
+      const on = i===0 && guest ? route==='hi' : want === route || (want === '' && route === 'mat');
       l.classList.toggle('on', on);
       if (on) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current');
     });
@@ -157,8 +166,9 @@ export function mountHud(root: HTMLElement) {
   }
   const verbWord = (k: PowTask['kind']) => ({ build: 'Make', mine: 'Dig', refine: 'Pop', raid: 'Grab' })[k];
 
-  const offs = [empire.onChange(paintTop), wallet.onChange(paintTop), live.onBlock(() => { paintTop(); paintBusy(); }), pow.onChange(paintBusy), txq.onChange(paintBusy)];
+  const offs: Array<() => void> = [empire.onChange(paintTop), wallet.onChange(() => { paintTop(); paintDock(); }), live.onBlock(() => { paintTop(); paintBusy(); }), pow.onChange(paintBusy), txq.onChange(paintBusy)];
   window.addEventListener('hashchange', paintDock);
+  offs.push(() => window.removeEventListener('hashchange', paintDock));
   paintTop(); paintDock(); paintBusy();
   return { lift(on: boolean) { busy.classList.toggle('lifted', on); }, dispose: () => offs.forEach((f) => f()) };
 }

@@ -227,7 +227,7 @@ export function sky(_ctx: Ctx): Screen {
         !isMe && me && !thereNow ? h('button', { type: 'button', class: 'pill blue', onclick: () => roll(k) }, icon('roll', 28), 'Roll') : null,
         !isMe && me ? h('a', { class: 'pill red' + (thereNow ? '' : ' wide'), href: `#/bonk/${k.id}` }, icon('bonk', 28), 'Bonk') : null,
         isMe && away ? h('button', { type: 'button', class: 'pill sun', onclick: () => { if (me) { try { act.fleetMove(me, me.planetId); audio.chime('whoosh'); } catch (e) { const w = oops((e as Error).message); bubble(w.w, w.i, 'uh'); } } } }, icon('home', 28), 'Home') : null,
-        !me && !isMe ? h('a', { class: 'pill red', href: '#/hi' }, icon('gift', 28), 'Play') : null));
+        !me && !isMe ? h('a', { class: 'pill red', href: '#/play/37' }, h('span',{class:'play-mark'}), 'Play') : null));
     keepFocus(card, () => morph(card, fresh));
   }
 

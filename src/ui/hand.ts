@@ -64,7 +64,7 @@ export function mountGuide() {
     // A decision in a dialog belongs to the player. Never coach a spend or a hold.
     if (document.querySelector('.veil')) return null;
     const p = empire.commander;
-    if (world.ok && room === 'bonk') {
+    if (world.ok && (room === 'bonk' || room === 'book')) {
       const toy = world.current?.guide?.();
       const spot = toy && onScreen(world.toScreen(toy));
       if (spot) return { ...spot, key: 'toy' };

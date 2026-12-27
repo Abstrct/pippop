@@ -252,7 +252,7 @@ export function bonk(ctx: Ctx): Screen {
   function paintStrike() { const t = h('div'); buildStrike(t); morph(strikeBox, t); }
   function buildStrike(strike: HTMLElement) {
     const p = me(), f = foe();
-    if (!p) { strike.append(h('a', { class: 'pill huge red', href: '#/hi' }, icon('gift', 44), 'Play')); return; }
+    if (!p) { strike.append(h('a', { class: 'pill huge red', href: '#/play/39' }, h('span',{class:'play-mark'}), 'Play')); return; }
     if (!f) {
       // nobody yet: go pick somebody in the Sky, or roll the dice for anybody
       strike.append(h('div', { class: 'row center' }, icon('bonk', 56), h('span', { class: 'big-word' }, '?')),

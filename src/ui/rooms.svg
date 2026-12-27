@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 64" width="448" height="64">
+  <defs>
+    <linearGradient id="red" x2="0" y2="1">
+      <stop stop-color="#ff7167"/><stop offset="1" stop-color="#ff1248"/>
+    </linearGradient>
+    <linearGradient id="yellow" x2="0" y2="1">
+      <stop stop-color="#fffa94"/><stop offset="1" stop-color="#ffb70d"/>
+    </linearGradient>
+    <linearGradient id="grass" x2="0" y2="1">
+      <stop stop-color="#d6f953"/><stop offset="1" stop-color="#20db8d"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop stop-color="#7feaff"/><stop offset="1" stop-color="#1675ff"/>
+    </linearGradient>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="#f6ffff"/><stop offset="1" stop-color="#91e8ff"/>
+    </linearGradient>
+    <linearGradient id="page" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#ffecb8"/>
+    </linearGradient>
+    <path id="star" d="M0-10 3-3.5 10-3 5 2 6 9 0 6-6 9-5 2-10-3-3-3.5Z"/>
+  </defs>
+  <g stroke="#25265c" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.2">
+    <!-- Mat with the stacking pins and a flag -->
+    <g>
+      <path fill="#009970" d="M3 40v6c0 17 58 17 58 0v-6"/>
+      <ellipse fill="url(#grass)" cx="32" cy="40" rx="29" ry="12"/>
+      <ellipse fill="none" cx="32" cy="40" rx="23" ry="8" stroke="#fff8c8" stroke-dasharray="2 5" stroke-width="2"/>
+      <path fill="url(#red)" d="M32 8q7-4 20 2l-3 5 3 6q-10-5-20-1Z"/>
+      <path d="M31 38V7" stroke-width="4"/>
+      <circle cx="31" cy="7" r="3.5" fill="url(#yellow)" stroke-width="2.5"/>
+      <rect x="15" y="22" width="8" height="19" rx="4" fill="url(#yellow)"/>
+      <rect x="41" y="28" width="8" height="13" rx="4" fill="url(#blue)"/>
+      <path d="M16 45q14 5 30 0" stroke="#fff" stroke-width="2" fill="none"/>
+    </g>
+    <!-- Two cubes and a friendly gable -->
+    <g transform="translate(64)">
+      <rect x="4" y="32" width="26" height="25" rx="5" fill="url(#red)"/>
+      <rect x="34" y="32" width="26" height="25" rx="5" fill="url(#blue)"/>
+      <path d="M10 38h13m17 0h13" stroke="#fff" stroke-width="2.75"/>
+      <path fill="url(#yellow)" d="M15 23 29 6q3-4 6 0l14 17q3 5-3 5H18q-6 0-3-5Z"/>
+      <circle cx="32" cy="19" r="3.4" fill="#fff" stroke-width="2"/>
+      <path d="M8 51h18m12 0h18" stroke="#6e0764" opacity=".21"/>
+    </g>
+    <!-- Crib mobile -->
+    <g transform="translate(128)">
+      <path d="M10 30v11m44-11v11M32 28v18" fill="none"/>
+      <path d="M7 29Q10 6 32 6t25 23" fill="none" stroke-width="8.5"/>
+      <path d="M7 29Q10 6 32 6t25 23" stroke="#ff5262" fill="none" stroke-width="3.7"/>
+      <path d="M7 29q24-13 50 0" fill="none" stroke-width="7"/>
+      <path d="M7 29q24-13 50 0" stroke="#5aefb7" fill="none" stroke-width="2.8"/>
+      <use href="#star" fill="url(#yellow)" transform="translate(32 24) scale(1.23)" stroke-width="2.4"/>
+      <circle cx="10" cy="45" r="7" fill="url(#red)"/>
+      <circle cx="54" cy="45" r="7" fill="url(#grass)"/>
+      <circle cx="32" cy="51" r="9" fill="url(#yellow)"/>
+      <path d="M29 50v1m6-1v1" stroke-width="3"/>
+    </g>
+    <!-- A squeaky mallet, with a padded striking face -->
+    <g transform="translate(194 6) scale(.89)">
+      <g transform="rotate(39 33 29)">
+        <rect x="26" y="20" width="12" height="45" rx="6" fill="url(#yellow)"/>
+        <rect x="23" y="45" width="18" height="19" rx="6" fill="url(#blue)"/>
+        <path d="M28 51h8m-8 6h8" stroke="#fff" stroke-width="2.3"/>
+        <rect x="13" y="9" width="38" height="22" rx="5" fill="url(#red)"/>
+        <rect x="7" y="5" width="11" height="30" rx="5" fill="url(#ice)"/>
+        <rect x="46" y="5" width="11" height="30" rx="5" fill="url(#ice)"/>
+        <path d="M24 15h15" stroke="#fff" stroke-width="2.6"/>
+      </g>
+      <path d="M4 19 9 22M7 33l4-2M10 8l3 6" stroke="#fff199" stroke-width="4.2"/>
+    </g>
+    <!-- Guests can always get back to the ribbon box. -->
+    <g transform="translate(384)">
+      <path d="M10 28 32 7l22 21v27H10Z" fill="url(#yellow)"/>
+      <path d="M4 28 32 3l28 25-5 7-23-21L9 35Z" fill="url(#red)"/>
+      <path d="M24 55V42a8 8 0 0 1 16 0v13Z" fill="url(#blue)"/>
+      <circle cx="34" cy="45" r="1.8" stroke="none" fill="white"/>
+    </g>
+    <!-- Fridge with one magnet -->
+    <g transform="translate(256)">
+      <path d="M20 54v5m24-5v5" stroke-width="6"/>
+      <rect x="12" y="4" width="40" height="52" rx="8" fill="url(#ice)"/>
+      <path d="M14 24h36M20 14v4m0 14v8" stroke-width="4"/>
+      <path d="M19 9h20m6 22v15" stroke="#fff" stroke-width="3"/>
+      <path d="M37 44Q26 37 29 33q3-4 8 1 5-5 8-1 3 4-8 11Z" fill="url(#red)" stroke-width="2.4"/>
+    </g>
+    <!-- Open board book with a ribbon -->
+    <g transform="translate(320)">
+      <path fill="#ee3867" d="M3 15q17-3 29 5 12-8 29-5v38q-12-2-25 4h-8Q15 51 3 53Z"/>
+      <path fill="url(#page)" d="M7 9q14-2 25 5 11-7 25-5v37q-13-2-25 5-12-7-25-5Z"/>
+      <path d="M32 14v36"/>
+      <use href="#star" fill="url(#yellow)" transform="translate(19 27) scale(.85)" stroke-width="2.8"/>
+      <path d="m39 23 11-2m-11 9 11-2m-11 9 7-1" stroke="#645790" stroke-width="2.8"/>
+      <path d="M43 7h7v11l-3.5-2-3.5 3Z" stroke-width="2" fill="#ff1346"/>
+    </g>
+  </g>
+</svg>

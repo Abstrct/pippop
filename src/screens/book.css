@@ -1,0 +1,145 @@
+/* A tabbed board book, open alongside the ride or directly below it. */
+#app > .book { pointer-events: auto; }
+.book {
+  position: fixed; z-index: 6; left: 50%; transform: translateX(-50%);
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 121px);
+  width: min(980px, calc(100vw - 32px)); height: clamp(300px, 58dvh, 660px);
+  display: flex; flex-direction: column;
+}
+.book-tabs { display: flex; align-items: end; flex: none; gap: 6px; padding: 0 26px; }
+.book-tab {
+  width: 66px; height: 52px; padding: 0; border: 0; border-radius: 21px 21px 0 0;
+  background: linear-gradient(#fff4, transparent), var(--c); display: grid; place-items: center;
+  box-shadow: inset 0 3px #fff7, inset 0 -9px #1d2a5c16; transition: transform .2s; transform: translateY(4px);
+}
+.book-tab .ic { width: 34px; height: 34px; filter: drop-shadow(0 2px 0 #ffffffc9); }
+.book-tab:hover { transform: translateY(2px); }
+.book-tab[aria-selected="true"] { height: 62px; transform: none; box-shadow: inset 0 4px #fffb; }
+.book-tab[aria-selected="true"] .ic { transform: scale(1.18); }
+.book-body, .book-body button { touch-action: pan-y; }
+.book-body {
+  flex: 1; position: relative; min-height: 0; display: grid; align-items: center;
+  grid-template-columns: auto minmax(0,1fr) auto; grid-template-rows: minmax(0,1fr); gap: 10px;
+  padding: 12px 12px 16px; background: var(--c); border-radius: 34px;
+  box-shadow: 0 6px color-mix(in srgb, var(--c), #64315c 27%), 0 13px #1d2a5c20, 0 19px 25px #1d2a5c22;
+}
+.book-leaf {
+  position: relative; min-width: 0; min-height: 0; height: 100%; padding: 8px 10px 0;
+  display: flex; flex-direction: column; background: var(--cream); border-radius: 25px;
+  box-shadow: inset 0 3px white, 0 2px #e5c48f, 0 5px white, 0 7px #9f673750;
+}
+.book-title { margin: 0 7px; display: flex; align-items: center; gap: 9px; font-size: 25px; flex: none; }
+.book-title .ic { width: 30px; height: 30px; }
+.book-title::after { content: ''; flex: 1; border-bottom: 3px dashed var(--c); margin: 0 5px; }
+.book-page {
+  flex: 1; min-height: 0; overflow: hidden auto; outline: none; container: leaf / size;
+  padding: 6px 6px 10px; border-radius: 18px; scrollbar-width: thin; scrollbar-color: var(--c) transparent;
+  overscroll-behavior: contain; scroll-snap-type: y proximity; scroll-padding-block: 6px 10px;
+}
+.book-page:focus-visible { box-shadow: inset 0 0 0 4px var(--blue); }
+.book-page:has(.flow) { display: grid; gap: 12px; align-content: safe center; }
+.book-page .flow, .book-page .wcard {
+  min-width: 0; border: 0; background: #fff; border-radius: 22px; scroll-snap-align: start;
+  box-shadow: 0 4px var(--cream-d), 0 0 0 1px #f3e4c4; touch-action: pan-y;
+}
+.book-page .flow {
+  display: flex; align-items: center; justify-content: center; gap: min(2cqw,15px);
+  padding: 4px; min-height: clamp(48px, calc(33.333cqh - 8px), 110px);
+}
+.flow .pair { display: inline-flex; align-items: center; }
+.flow .ic { width: var(--size); height: var(--size); --size: min(11cqw, 67px, var(--limit, 67px)); }
+.flow:not(:has(.pair)) { gap: min(3cqw, 18px); }
+.flow:not(:has(.pair)) .ic { --size: min(14cqw, 76px, var(--limit, 76px)); }
+@container leaf (height < 248px) {
+  .book-page .flow { --limit: calc(33.333cqh - 16px); min-height: calc(33.333cqh - 8px); }
+}
+@container leaf (height < 156px) {
+  .book-page .flow { --limit: calc(50cqh - 14px); min-height: calc(50cqh - 6px); }
+}
+@container leaf (height < 96px) {
+  .book-page .flow { --limit: calc(100cqh - 8px); min-height: 100cqh; }
+}
+.flow .arrow { font-size: min(8cqw, 38px); line-height: 1; font-weight: 700; color: #dc8624; }
+.book-page :is(.flow,.wcard):active { box-shadow: 0 1px var(--cream-d); background: #ffefb7; translate: 0 3px; }
+
+/* Keep whole rows visible, including when the user rotates a phone. Each
+ * card can then size its picture to the space left over by the caption. */
+.words-grid {
+  --row: clamp(70px, 100cqh, 180px);
+  display: grid; gap: 12px 10px; grid-template-columns: repeat(auto-fill,minmax(112px,1fr)); grid-auto-rows: var(--row);
+}
+@container leaf (width < 460px) {
+  .words-grid { grid-template-columns: repeat(auto-fill,minmax(79px,1fr)); gap: 12px 8px; }
+}
+@container leaf (height >= 192px) { .words-grid { --row: calc(50cqh - 6px); } }
+@container leaf (height >= 330px) { .words-grid { --row: calc(33.3333cqh - 8px); } }
+@container leaf (height >= 474px) { .words-grid { --row: calc(25cqh - 9px); } }
+.wcard {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; padding: 0 4px; container: card / size;
+}
+.wcard b { font-size: clamp(15px, min(19cqw, 16cqh), 23px); line-height: 1.07; }
+.wcard > .ic { width: var(--picture); height: var(--picture); --picture: min(72cqw, 53cqh, 86px); }
+.wcard:not(:has(.eq)) > .ic { --picture: min(72cqw, 62cqh, 86px); }
+.wcard .eq { display: flex; align-items: center; justify-content: center; gap: 3px; }
+.wcard .eq .ic { width: min(20cqw, 18cqh, 26px); height: min(20cqw, 18cqh, 26px); }
+.wcard .eq .small-word { font-size: 15px; font-weight: 700; }
+.book-page .wcard.picked { box-shadow: 0 0 0 4px var(--sun), 0 7px #e7ab1d; background: #fffceb; }
+.wcard.wiggle-once > .ic { animation: card-wiggle .5s cubic-bezier(.3,1.6,.6,1); }
+.wcard.pulse > .ic { animation: card-wiggle .85s cubic-bezier(.3,1.6,.6,1); }
+@keyframes card-wiggle { 30% { transform: translateY(-6%) scale(1.18) rotate(-9deg); } 60% { transform: scale(.97) rotate(7deg); } }
+.book-turn { width: 58px; height: 58px; }
+.book-turn:disabled, .book-turn2:disabled { opacity: .35; }
+.book-foot { flex: none; display: flex; align-items: center; justify-content: center; gap: 16px; height: 56px; }
+.book-more { width: 44px; height: 44px; visibility: hidden; }
+.book-more .ic { transform: rotate(90deg); transition: transform .25s; }
+.book-more.up .ic { transform: rotate(-90deg); }
+.book-more.on { visibility: visible; }
+.book-more.on:not(.up) .ic { animation: book-bob 1.3s ease-in-out infinite; }
+.book-turn2 { width: 44px; height: 44px; display: none; }
+@keyframes book-bob { 50% { translate: 0 3px; } }
+
+@media (max-width: 760px) {
+  .book { width: calc(100vw - 20px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 94px); height: min(49dvh, calc(100dvh - 246px)); }
+  .book-tabs { padding: 0 11px; gap: 4px; }
+  .book-tab { width: 50px; height: 44px; border-radius: 16px 16px 0 0; }
+  .book-tab[aria-selected="true"] { height: 52px; }
+  .book-tab .ic { width: 27px; height: 27px; }
+  .book-body { grid-template-columns: minmax(0,1fr); padding: 8px 8px 12px; border-radius: 28px; }
+  .book-turn { display: none; }
+  .book-turn2 { display: grid; }
+  .book-title { font-size: 22px; }
+  .book-leaf { padding: 6px 5px 0; border-radius: 20px; }
+  .book-page .wcard { border-radius: 18px; }
+}
+@media (max-height: 740px) and (orientation: portrait) {
+  .book-title { display: none; }
+  .book-page { padding-block: 5px 9px; }
+}
+@media (min-width: 761px) and (orientation: landscape), (min-width: 540px) and (max-height: 620px) and (orientation: landscape) {
+  .book { left: auto; transform: none; right: max(16px,env(safe-area-inset-right)); width: min(56vw,880px); height: min(70dvh,calc(100dvh - 226px),740px); }
+}
+@media (max-height: 620px) and (orientation: landscape) {
+  .book { height: calc(100dvh - 175px - env(safe-area-inset-bottom)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 91px); }
+  .book-tabs { padding: 0 10px; gap: 4px; }
+  .book-tab, .book-tab[aria-selected="true"] { width: 50px; height: 44px; transform: none; }
+  .book-tab[aria-selected="false"] { background: color-mix(in srgb, var(--c) 68%, white); }
+  .book-tab .ic { width: 26px; height: 26px; }
+  .book-body { grid-template-columns: minmax(0,1fr); padding: 6px 6px 10px; border-radius: 22px; }
+  .book-turn, .book-title { display: none; }
+  .book-leaf { padding: 0 54px 0 0; border-radius: 20px; }
+  .book-foot { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); flex-direction: column; height: auto; gap: 7px; }
+  .book-turn2 { display: grid; }
+  .book-more:not(.on) { display: none; }
+}
+@media (max-height: 394px) and (orientation: landscape) {
+  .book-foot:has(.book-more.on) .book-turn2 { display: none; }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  .book-foot { gap: 5px; }
+  .book-turn2 { width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-more.on:not(.up) .ic, .wcard.wiggle-once > .ic, .wcard.pulse > .ic { animation: none; }
+  .book-more .ic, .book-tab { transition: none; }
+}

@@ -3,6 +3,7 @@
  * engine then finishes it by itself. */
 import { h, clear, bubble, keepFocus } from '../core/dom';
 import { icon } from '../ui/icons';
+import { portrait } from '../ui/portrait';
 import { world } from '../world/world';
 import { shelfStage } from '../world/rooms';
 import { empire, type PlayerState } from '../game/empire';
@@ -40,6 +41,7 @@ export function toys(ctx: Ctx): Screen {
     const was = sel;
     const fromStrip = row.contains(document.activeElement);
     sel = t; stage.select(t); card.scrollTop = 0;
+    history.replaceState(null,'',t?'#/toys/'+t:'#/toys');
     if (t) audio.chime('squeak'); else audio.chime('boop');
     paint();
     if (!t && was) {
@@ -76,7 +78,7 @@ export function toys(ctx: Ctx): Screen {
     const shakes = t.buildDifficulty <= 250 ? 1 : t.buildDifficulty <= 460 ? 2 : 3;
     const have = p ? owned(p, t.id) : 0;
     // Make (or why not) comes first, right under the name: the facts below can scroll
-    const go = !p ? h('a', { class: 'pill big red', href: '#/hi' }, icon('gift', 36), 'Play')
+    const go = !p ? h('a', { class: 'pill big red', href: '#/play/show-'+t.id }, h('span',{class:'play-mark'}), 'Play')
       : no ? h('p', { class: 'note' }, icon(no.i, 32), no.w,
         no.w === 'Juice' && p ? h('span', { class: 'state', style: { marginLeft: 'auto' } }, fmtJuice(p.capacity + p.connectionCapacity - p.load - p.structsLoad > 0n ? p.capacity + p.connectionCapacity - p.load - p.structsLoad : 0n), ' / ', short(Math.round(t.buildDraw / 1000))) : null,
         no.w === 'Nap' ? h('a', { class: 'pill small sun', href: '#/', style: { marginLeft: 'auto' } }, icon('bear', 22), icon('wake', 22)) : null)
@@ -127,7 +129,7 @@ export function toys(ctx: Ctx): Screen {
         clear(row);
         for (const it of items) {
           const T = toy(it.type);
-          row.append(h('button', { type: 'button', role: 'option', 'data-key': 'toy:' + it.type, 'aria-selected': String(sel === it.type), 'aria-label': T.word + (it.can ? '' : ' (locked)'), class: (sel === it.type ? 'on' : '') + (it.can ? '' : ' off'), onclick: () => choose(it.type) }, icon(T.icon, 40), it.can ? null : h('span', { class: 'mini' }, icon('lock', 22))));
+          row.append(h('button', { type: 'button', role: 'option', 'data-key': 'toy:' + it.type, 'aria-selected': String(sel === it.type), 'aria-label': T.word + (it.can ? '' : ' (locked)'), class: (sel === it.type ? 'on' : '') + (it.can ? '' : ' off'), onclick: () => choose(it.type) }, portrait(it.type, 40), it.can ? null : h('span', { class: 'mini' }, icon('lock', 22))));
         }
       });
     }

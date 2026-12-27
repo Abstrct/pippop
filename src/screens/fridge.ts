@@ -68,7 +68,7 @@ export function fridge(_ctx: Ctx): Screen {
     stage.set(wells.map((w) => ({ id: w.r.id, color: clubColor(w.r.guildId), fill: Number((big(w.grid.fuel) * 1000n) / maxFuel) / 1000, ours: w.r.id === ourWell, mine: fills.has(w.r.id), label: name(w.r.guildId) })), cap > 0n ? Number(((cap - (load > cap ? cap : load)) * 100n) / cap) / 100 : 0);
     // my cup
     clear(cupCard);
-    if (!p) cupCard.append(h('a', { class: 'pill big red', href: '#/hi' }, icon('gift', 30), 'Play'));
+    if (!p) cupCard.append(h('a', { class: 'pill big red', href: '#/play/44' }, h('span',{class:'play-mark'}), 'Play'));
     else {
       const mineIn = [...fills.values()].reduce((a, t) => a + t.total, 0n);
       cupCard.append(h('div', { class: 'row' }, icon('cup', 56), h('h2', { class: 'big-word' }, 'Me')),

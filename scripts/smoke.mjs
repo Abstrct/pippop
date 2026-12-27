@@ -88,6 +88,7 @@ function checkControls(room) {
       if (card?.textContent !== name || option?.getAttribute('aria-label') !== name) fails.push('expected ' + name + ' on the shelf and card');
     };
     selected('Digger');
+    target('.toy-room .toy-card a[href="#/play/show-14"]');
     target('.shelf-turns [aria-label="Next"]')?.click();
     selected('Popper');
     target('.shelf-turns [aria-label="Back"]')?.click();
@@ -149,7 +150,8 @@ try {
           fails.push(...await page.eval(`(${checkControls})(${JSON.stringify(room)})`));
           if (room === '#/book' && !fails.length) {
             await page.waitFor(`document.querySelector('.book [role="tab"][aria-label="Toys"][aria-selected="true"]') &&
-              document.querySelectorAll('.book [role="tabpanel"] [data-toy]').length === 22`, { timeout: 5000, what: 'all 22 toys in the Book' });
+              document.querySelectorAll('.book [role="tabpanel"] [data-toy]').length === 22 &&
+              [...document.querySelectorAll('.book .toy-portrait img')].filter(i=>i.complete && i.naturalWidth>0).length===22`, { timeout: 5000, what: 'all 22 toy portraits in the Book' });
           }
         }
         for (const e of page.errors(ALLOW)) fails.push(`${e.kind}: ${e.text.split('\n')[0].slice(0, 180)}`);
