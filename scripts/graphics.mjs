@@ -13,7 +13,15 @@ const browser = await launchChrome();
 let status = 1;
 try {
   const p = await browser.newPage({ isolated: true });
-  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.WebSocket = class {}' });
+  // Some devices refuse pixel reads independently of WebGL availability.
+  // Neither the drum texture nor the paper toys should depend on them.
+  const noReadback = `
+    window.WebSocket = class {};
+    CanvasRenderingContext2D.prototype.getImageData = () => {
+      throw new DOMException('No readback','InvalidStateError');
+    };
+  `;
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: noReadback });
   await p.send('Network.setBlockedURLs', { urls: ['https://*'] });
   const viewport = (w,h) => p.setViewport(w,h,{ mobile: true, scale: 1 });
   const touch = (type,...points) => p.send('Input.dispatchTouchEvent', {
@@ -118,8 +126,7 @@ try {
   // A fresh visitor might have neither WebGL nor any cached toy photos.
   // The welcome toy and playroom still work with the local vector symbols.
   const guest = await browser.newPage({ isolated: true });
-  await guest.send('Page.addScriptToEvaluateOnNewDocument', { source: `
-    window.WebSocket = class {};
+  await guest.send('Page.addScriptToEvaluateOnNewDocument', { source: noReadback + `
     const context = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function(type,...args) {
       return type.startsWith('webgl') ? null : context.call(this,type,...args);

@@ -18,15 +18,17 @@ import type { Ctx, Screen } from './types';
 type Step = 'start' | 'back' | 'name' | 'club' | 'wait' | 'done' | 'key';
 
 export function hi(ctx: Ctx): Screen {
-  const stage = helloStage();
+  // The paper toy needs no WebGL, drum texture or working 2D canvas.
+  // Retain the real stage on a temporary loss so it can be restored.
+  const stage = world.renderer ? helloStage() : null;
   world.use(stage);
   const top = h('div', { class: 'hello-top' });
   const bottom = h('div', { class: 'hello-bottom' });
   const parcel = h('div',{class:'parcel-key',role:'button','aria-label':'Surprise',tabIndex:0,
-    onclick:()=>stage.onPick?.('box'),
+    onclick:()=>stage?.onPick?.('box'),
     onkeydown:(e:KeyboardEvent)=>{
       if (e.key==='Enter'||e.key===' ') { e.preventDefault(); if(!e.repeat) parcel.click(); }
-      else if(/^[123]$/.test(e.key)) stage.onPick?.('key'+(Number(e.key)-1));
+      else if(/^[123]$/.test(e.key)) stage?.onPick?.('key'+(Number(e.key)-1));
     }});
   const el = h('div', { class: 'hello' }, top, parcel, bottom);
 
@@ -39,7 +41,7 @@ export function hi(ctx: Ctx): Screen {
     const split = getComputedStyle(el).getPropertyValue('--split')==='1';
     const edge = bottom.getBoundingClientRect();
     const below = split ? 0 : innerHeight-edge.top;
-    stage.fit(split ? edge.left-6 : innerWidth);
+    stage?.fit(split ? edge.left-6 : innerWidth);
     world.frame0(split ? Math.round((innerWidth-edge.left)/2) : 0);
     // Leave air between the round bottom of the drum and the buttons.
     world.frameInset(above, below + Math.min(36, innerHeight*.045));
@@ -63,7 +65,7 @@ export function hi(ctx: Ctx): Screen {
     try {
       // the magic words wait in Me (the kid chip) for later: setup goes straight to a name
       await wallet.createInstant();
-      stage.wiggle(); audio.chime('make');
+      stage?.wiggle(); audio.chime('make');
       step = 'name';
     } catch { bubble('Oops', 'oops', 'uh'); }
     busy = false; paint();
@@ -85,8 +87,8 @@ export function hi(ctx: Ctx): Screen {
   function paint() {
     if (left) return;
     decide();
-    stage.idlePacing = step === 'start' && !busy;
-    if (el.dataset.step !== step) { stage.tuck(); world.resetZoom(); }
+    if (stage) stage.idlePacing = step === 'start' && !busy;
+    if (el.dataset.step !== step) { stage?.tuck(); world.resetZoom(); }
     el.dataset.step = step;
     parcel.hidden=step!=='start';
     clear(top); clear(bottom);
@@ -198,11 +200,11 @@ export function hi(ctx: Ctx): Screen {
           enlisting.current?.status === 'failed' ? h('button', { type: 'button', class: 'pill big red', onclick: () => retryEnlist() }, icon('oops', 30), 'Again') : null,
           seek?.status === 'failed' && pid ? h('button', { type: 'button', class: 'pill big red', onclick: () => { const a = wallet.active; if (a?.playerId) explore(a.index, a.playerId); } }, icon('find', 30), 'Find') : null,
           h('a', { class: 'pill small sky', href: '#/sky' }, icon('eye', 24), 'Look')));
-        stage.wiggle();
+        stage?.wiggle();
         break;
       }
       case 'done': {
-        if (!opened) { opened = true; stage.open(); audio.chime('open'); }
+        if (!opened) { opened = true; stage?.open(); audio.chime('open'); }
         top.append(say('Yay!'));
         bottom.append(h('button', { type: 'button', class: 'pill huge leaf wiggle', onclick: () => { try { sessionStorage.setItem('pippop.hatch', '1'); } catch { /* fine */ } ctx.go('#/'); } }, icon('mat', 52), 'Play!'));
         break;

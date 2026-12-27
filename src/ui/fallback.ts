@@ -28,11 +28,12 @@ function seated(art:Element,tile=0) {
       const x = c.getContext('2d');
       if (!x) return;
       const size = image.naturalWidth/(tile?6:1), i=Math.max(0,tile-1);
-      x.drawImage(image,i%6*size,Math.floor(i/6)*size,size,size,0,0,48,48);
       // Sample over the plinth, ignoring accessories off to one side.
       let pixels: Uint8ClampedArray;
-      try { pixels=x.getImageData(9,0,30,48).data; }
-      catch { return; } // A privacy setting may disable canvas reads.
+      try {
+        x.drawImage(image,i%6*size,Math.floor(i/6)*size,size,size,0,0,48,48);
+        pixels=x.getImageData(9,0,30,48).data;
+      } catch { return; } // A failed device or privacy setting can disable canvas reads.
       let p=pixels.length-1;
       while (p>3 && pixels[p]<96) p-=4;
       margin=Math.min(30,1+(47-Math.floor(p/(30*4)))*100/48);
