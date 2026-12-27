@@ -74,6 +74,15 @@ export function paintSky(c: HTMLCanvasElement, w: number, h: number) {
   bank(1.098,.14,3,'#fff','#ebf9ff');
 }
 
+/** Two stops for a new sky without another texture or paint pass. */
+export class Daylight extends THREE.Color {
+  readonly horizon: THREE.Color;
+  constructor(zenith: number, horizon: number) {
+    super(zenith);
+    this.horizon = new THREE.Color(horizon);
+  }
+}
+
 export function backdrop(scene: THREE.Scene) {
   const c = document.createElement('canvas');
   const sky = new THREE.CanvasTexture(c);
@@ -83,7 +92,8 @@ export function backdrop(scene: THREE.Scene) {
   // Day/night and jelly colours can change every frame. Reuse the painted sky
   // as a lightness mask, so those changes never need another canvas upload.
   const wash = new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMaterial({
-    uniforms: { painted: { value: sky }, tint: { value: new THREE.Color() } },
+    uniforms: { painted: { value: sky }, tint: { value: new THREE.Color() },
+      daylight: { value:false }, horizon: { value:new THREE.Color() } },
     depthWrite: false, depthTest: false,
     vertexShader: `
       varying vec2 screen;
@@ -95,6 +105,8 @@ export function backdrop(scene: THREE.Scene) {
       varying vec2 screen;
       uniform sampler2D painted;
       uniform vec3 tint;
+      uniform bool daylight;
+      uniform vec3 horizon;
       void main(){
         vec3 cloud = texture2D(painted,screen).rgb;
         float y = 1.-screen.y;
@@ -103,6 +115,13 @@ export function backdrop(scene: THREE.Scene) {
         float opacity = mix(.08,.58,smoothstep(.075,.5,brightness));
         float light = .06*focus+opacity*smoothstep(.23,.97,cloud.r);
         vec3 colour = mix(tint*(.61+.44*y+.22*focus),vec3(.955,.971,1.),light);
+        if (daylight) {
+          vec3 air = mix(tint,horizon,smoothstep(-.17,.59,y));
+          // The red channel holds the sunlit crests and shaded undersides.
+          float mist = clamp((cloud.r-.055)*1.07,0.,1.);
+          colour = mix(air,vec3(1.),mist);
+          colour = mix(colour,cloud,.26*smoothstep(.44,.98,y));
+        }
         gl_FragColor = vec4(colour,1.);
         #include <colorspace_fragment>
       }`,
@@ -148,6 +167,8 @@ export function backdrop(scene: THREE.Scene) {
     tick(t: number) {
       uniforms.time.value = t;
       wash.visible = scene.background instanceof THREE.Color;
+      wash.material.uniforms.daylight.value = scene.background instanceof Daylight;
+      if (scene.background instanceof Daylight) wash.material.uniforms.horizon.value.copy(scene.background.horizon);
       if (scene.background instanceof THREE.Color) wash.material.uniforms.tint.value.copy(scene.background);
     },
     resize(width: number, height: number, ratio: number) {

@@ -4,6 +4,7 @@ import { audio } from '../core/audio';
 import { retryPage } from '../core/retry';
 import { wallet } from '../wallet/wallet';
 import { world } from '../world/world';
+import { Daylight } from '../world/clouds';
 import { reducedMotion } from '../world/kit';
 import { drumStage } from '../world/drum';
 import { icon } from '../ui/icons';
@@ -15,6 +16,15 @@ import { toys, factories, family } from '../play/catalog';
 import type { Activity, Hint, Point, Touch } from '../play/types';
 import type { Ctx, Screen } from './types';
 import '../play/play.css';
+
+const skies = [
+  null,
+  new Daylight(0x20a9df, 0x71efd7),
+  new Daylight(0xfe719d, 0xffc490),
+  new Daylight(0x7861ed, 0xc7aaff),
+  new Daylight(0x2997fe, 0x77e2ff),
+  new Daylight(0xf9a337, 0xffe28b),
+];
 
 export function play(ctx: Ctx): Screen {
   const button = (label: string, cls: string, run: () => void, ...parts: Node[]) =>
@@ -63,15 +73,28 @@ export function play(ctx: Ctx): Screen {
     pos: new T.Vector3(0,4.4,10), look: new T.Vector3(0,2.02,0),
     fitWidth: 10.42, fitHeight: 9.98,
   };
+  function compose(id: number) {
+    // One row per tray. On phones the drum can run off the sides, but
+    // leave enough room for moving characters and the outermost handles.
+    view.fitWidth = [
+       8.9, 8.9, 9.1, 8.1, 8.12, 7.9, 9.6, 7.9,
+       9.1,10.4,10.4,10.4,10.4, 8.9,10.4, 9.3,
+       7.8, 7.9, 8.3, 9.5,10.4, 9.1, 8.3, 8.5,
+       9.3, 7.9, 8.1,10.4, 9.3,10.4, 9.8, 7.9,
+       8.9,10.4,10.4,10.4,10.4, 9.1,10.4,10.4,
+       9.8, 9.8, 9.8, 9.8, 9.8, 9.8, 9.8, 9.8,
+    ][id-1] ?? 10.42;
+    // Lift shorter scenes away from the controls, keeping the lens angle.
+    const lift = [1,4,5,6,7,8,9,12,14,16,17,18,19,20,23,27,29,31,33,35,36,38,39,41,47].includes(id) ? .77 : .27;
+    view.look.y = 2.02-lift;
+    view.pos.y = 4.4-lift;
+  }
   function frame() {
     if (!el.isConnected) return;
     const wide = matchMedia('(orientation: landscape) and (max-height: 530px)').matches;
     // In short landscape layouts the controls move to the side. The rim comes
     // towards the lens, so allow for perspective below the front of the drum.
     view.fitHeight = wide ? 10.93 : 9.98;
-    // Stationary scenes can use more of the narrow dimension. Leave a gutter
-    // for characters arriving from the sides and for the widest instruments.
-    view.fitWidth = [1,2,3,4,5,6,7,8,9,14,16,17,18,19,22,23,24,26,27,31,32,33,41,42,43,44,45,46,47,48].includes(id) ? 9.78 : 10.42;
     world.frameInset(wide ? 4 : head.getBoundingClientRect().bottom + 6, wide ? 4 : innerHeight-nav.getBoundingClientRect().top + 11);
     wake(); delay = 2.5;
   }
@@ -179,7 +202,10 @@ export function play(ctx: Ctx): Screen {
       const make = await factories[family(num)]();
       if (ticket !== version || link !== location.hash) return;
       if (mounted) clearStage();
+      compose(num);
       const sounds = soundBox();
+      const day = skies[Math.floor((num-1)/8)] ?? normal;
+      world.scene.background = day;
       sounds.prime(num);
       const group = new T.Group(), root = new T.Group();
       const drum = drumStage();
@@ -201,7 +227,7 @@ export function play(ctx: Ctx): Screen {
       activity = active = make({
         root,drum,id:num,lead,gone:()=>world.current?.group!==group,
         paused:()=>!active || !world.ok || document.hidden || !drawer.hidden,
-        sky: color => { if (world.current?.group===group) world.scene.background = color == null ? normal : tint.setHex(color); },
+        sky: color => { if (world.current?.group===group) world.scene.background = color == null ? day : tint.setHex(color); },
         sound: sounds.sound,
       });
       voice = sounds;
