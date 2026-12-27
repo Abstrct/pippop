@@ -1,7 +1,7 @@
 {
   "name": "Pip Pop: dig, pop, bonk!",
   "short_name": "Pip Pop",
-  "description": "A free 3D toy-box game in your browser. Dig, pop, make toys and bonk your pals.",
+  "description": "A free 3D toy box with 48 toys to play with before setup. Build a village, catch bubbles or put on a puppet show.",
   "id": "/",
   "start_url": "./",
   "scope": "./",
