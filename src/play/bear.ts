@@ -297,7 +297,8 @@ function pats(a: Theatre): Activity {
         m.rotation.z = .13 * sin((reducedMotion() ? 0 : t) * 3 + i);
       });
     },
-    hint: () => pats > 1 && turns < 3 ? [a.pointOn(buttons[1], 0, 0, .58)] : [a.pointOn(a.rig.head, 0, .17, .32)],
+    // Pat the bow so the hand leaves both eyes and the smile visible.
+    hint: () => pats > 1 && turns < 3 ? [a.pointOn(buttons[1], 0, 0, .58)] : [a.pointOn(a.rig.tie, 0, -.06, .05)],
   };
 }
 
@@ -500,7 +501,7 @@ function bedtime(a: Theatre): Activity {
         m.scale.setScalar(reducedMotion() ? .32 : .28 + .092 * sin(t * 2.9 + j));
       });
     },
-    hint: () => night ? [a.pointOn(sun.body, 0, .95)] : [a.pointOn(a.rig.nose)],
+    hint: () => night ? [a.pointOn(sun.body, 0, .95)] : [a.pointOn(a.rig.tie, 0, -.06, .05)],
     dispose() { a.ctx.sky(); },
   };
 }
@@ -929,7 +930,7 @@ function pals(a: Theatre): Activity {
         if (scene === 0) a.ctx.sound('duck'); else audio.chime(scene === 1 ? 'hug' : 'dig');
       }
     },
-    hint: () => a.time - since >= 1.52 ? [a.pointOn(a.rig.nose)] :
+    hint: () => a.time - since >= 1.52 ? [a.pointOn(a.rig.tie, 0, -.06, .05)] :
       scene === 0 ? [a.pointOn(truck.root, 0, .37), { x: 2.46, y: .72, z: 1.19 }] :
       scene === 1 ? [a.pointOn(kite.root, 0, .86), { x: 3, y: 4.4 }] :
       [{ x: -1.68, y: 1, z: 1.29 }, { x: 2.33, y: 1.6, z: 1.43 }],

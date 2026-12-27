@@ -253,7 +253,7 @@ function ducks(s: Scene): Activity {
     }
   }
   return {
-    hint:()=>timer?[mark(changed[0].root,0,.6),mark(changed[1].root,0,.6)]:[mark(cast[1].root,0,.63,.441)],
+    hint:()=>timer?[mark(changed[0].root,0,.6),mark(changed[1].root,0,.6)]:[mark(cast[1].root,0,.39,.441)],
     ...swipes(1.45,quack,quack),
     tick(t,dt) {
       if(timer>0 && (timer=Math.max(0,timer-dt))===0) { s.style('land-ducks',false); ctx.sky(); }
