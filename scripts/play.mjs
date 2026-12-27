@@ -58,7 +58,15 @@ try {
   await page.waitFor('slide.position.x > 3');
   await page.eval('delete window.slide;');
   await page.clickSel('.play-choose');
-  await sleep(350);
+  // A quick pat during the opening bounce must land on the same tab
+  // when the finger lifts. Moving the whole tray used to lose the tap.
+  await sleep(80);
+  const make = '.play-pages button[aria-label="Make"]';
+  await touch('touchStart',await page.eval(`const r = document.querySelector('${make}').getBoundingClientRect();
+    return [r.x + r.width/2,r.y + r.height/2];`));
+  await sleep(125);
+  await touch('touchEnd');
+  await page.waitFor(`document.querySelector('${make}').getAttribute('aria-pressed') === 'true'`);
   for (let n=0;n<6;n++) {
     await page.clickSel('.play-pages button',{index:n});
     await pictures();

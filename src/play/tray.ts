@@ -2,7 +2,6 @@ import { h } from '../core/dom';
 import { audio } from '../core/audio';
 import { icon } from '../ui/icons';
 import { fillPicture } from '../ui/portrait';
-import { reducedMotion } from '../world/kit';
 import { toys, sets } from './catalog';
 
 /** A photograph of the actual plaything, rendered offline. Only the visible
@@ -34,13 +33,8 @@ export function tray(select: (id: number) => void, dismiss: () => void) {
         'aria-current':String(current===num),onclick:()=>select(num)},picture(num));
     }));
     if (focused) keys.querySelector('button')?.focus({preventScroll:true});
-    if (!direction) return;
-    audio.chime('tap');
-    if (!reducedMotion()) {
-      keys.getAnimations().forEach(a=>a.cancel());
-      keys.animate([{opacity:.55,transform:'translateX('+direction*18+'px)'},{opacity:1,transform:'none'}],
-        {duration:205,easing:'ease-out'});
-    }
+    keys.style.setProperty('--enter',direction*12+'px');
+    if (direction) audio.chime('tap');
   }
   function turn(step: number) {
     page((shelf + step + sets.length) % sets.length,step);
