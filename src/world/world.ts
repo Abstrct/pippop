@@ -177,7 +177,7 @@ class World {
   rumble(power = 0.5) { if (!reducedMotion()) this.shake = Math.max(this.shake, power); }
   /** Give a spinnable stage a push, as a finger dragging across it would (the helping hand's demo). */
   nudge(v = 0.05) { if (this.stage?.spin && !reducedMotion() && !this.pointers.size) this.spinV = v * 60; }
-  frame0(px: number) { this.frameX = px; this.frozen = false; }
+  frame0(px: number) { this.frameX = px; this.frozen = false; this.fitPaper(); }
   /** Page furniture covering the top and bottom of the screen (px): the stage is centred, and fitted,
    * in the space between. */
   private inset = { top: 0, bottom: 0 };
@@ -185,6 +185,15 @@ class World {
     this.inset = { top: Math.max(0, top), bottom: Math.max(0, bottom) };
     // A panel observer may finish refitting the camera one frame after rotation.
     this.frozen = false;
+    this.fitPaper();
+  }
+  private paper: HTMLElement | null = null;
+  /** The paper toy gets the same space as a fitted 3D stage. */
+  fitPaper(el = this.paper) {
+    this.paper = el;
+    if (!el) return;
+    el.style.inset = [this.inset.top, Math.max(0, 2*this.frameX), this.inset.bottom, Math.max(0, -2*this.frameX)]
+      .map(px => px + 'px').join(' ');
   }
 
   /* ── input: drag to spin, tap to pick, wheel to zoom ── */

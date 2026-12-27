@@ -2,7 +2,7 @@
  * fitting a room can't bring a cloud in front of a toy. All the moving glints share one draw. */
 import * as THREE from 'three';
 
-function paint(c: HTMLCanvasElement, w: number, h: number) {
+export function paintSky(c: HTMLCanvasElement, w: number, h: number) {
   c.width = w; c.height = h;
   const x = c.getContext('2d', { alpha: false })!;
   const u = Math.min(w, h);
@@ -157,7 +157,7 @@ export function backdrop(scene: THREE.Scene) {
       if (c.width === w && c.height === h) return;
       // A WebGL texture's allocated dimensions cannot be changed by a sub-image upload.
       sky.dispose();
-      paint(c,w,h);
+      paintSky(c,w,h);
       sky.needsUpdate = true;
     },
   };
