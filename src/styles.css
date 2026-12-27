@@ -36,11 +36,6 @@ button { cursor: pointer; }
 #app > * { pointer-events: none; }
 #app .live, #app button, #app a, #app input, #app textarea, #app [data-live] { pointer-events: auto; }
 
-/* ── the boot ── */
-.boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; align-content: center; gap: 18px; background: var(--sky); transition: opacity .8s, transform .8s; }
-.boot.gone { opacity: 0; transform: scale(1.1); pointer-events: none; }
-.boot-key { width: 120px; height: 120px; animation: windup 1.2s linear infinite; }
-.boot-word { margin: 0; font-size: 64px; font-weight: 700; color: #fff; text-shadow: 0 6px 0 var(--blue-d); letter-spacing: -1px; }
 @keyframes windup { to { transform: rotate(360deg); } }
 
 .brand { display: grid; place-items: center; min-height: 48px; }

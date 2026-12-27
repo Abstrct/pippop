@@ -237,8 +237,11 @@ async function boot() {
   mountGuide();
   mountBusyBox();
   const b = document.getElementById('boot');
-  b?.classList.add('gone');
-  setTimeout(() => b?.remove(), 900);
+  if (b) {
+    b.inert = true;
+    b.classList.add('gone');
+    setTimeout(() => b.remove(), 480);
+  }
   document.addEventListener('pointerdown', () => { audio.chime('tap'); ambience.start(); }, { once: true });
 }
 

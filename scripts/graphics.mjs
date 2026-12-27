@@ -125,10 +125,19 @@ try {
       return type.startsWith('webgl') ? null : context.call(this,type,...args);
     };
   ` });
-  await guest.send('Network.setBlockedURLs', { urls: ['https://*','*.webp*'] });
   await guest.setViewport(390,844,{mobile:true});
+  // Interrupt the initial download, before even the fallback can mount.
+  // Both the star and the reload control must already be on the page.
+  const blocked = ['https://*','*.webp*'];
+  await guest.send('Network.setBlockedURLs', { urls: [...blocked,'*/assets/index-*.js'] });
   await guest.goto(server.origin+site.BASE+'#/hi');
+  await guest.waitFor('!!document.querySelector("#boot.slow .boot-again")?.offsetHeight',{timeout:4000});
+  assert.equal(await guest.eval(`const star = document.querySelector(".boot-buddy img");
+    await star.decode(); return star.naturalWidth>0`),true);
+  await guest.send('Network.setBlockedURLs', { urls: blocked });
+  await guest.clickSel('.boot-again');
   await guest.waitFor('!document.getElementById("boot") && document.querySelectorAll(".paper-puppet svg").length === 3');
+  assert.equal(await guest.eval('location.hash'),'#/hi');
   assert.equal(await guest.eval('document.querySelector(".parcel-key").inert'),true);
   await guest.clickSel('.paper-box');
   await guest.waitFor('!!document.querySelector(".paper-key.lit")');

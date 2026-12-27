@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160">
+  <defs>
+    <linearGradient id="honey" x2="0" y2="1">
+      <stop stop-color="#fff574"/><stop offset=".36" stop-color="#ffe02b"/><stop offset=".72" stop-color="#ffc214"/><stop offset="1" stop-color="#ff9d00"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#fff5bc"/><stop offset=".54" stop-color="#ffce1f"/><stop offset="1" stop-color="#ff8306"/>
+    </linearGradient>
+    <path id="star" d="M66 15Q72 5 80 5T94 15L110 43L141 49C155 52 160 65 149 77L127 100L130 131C132 145 120 153 107 147L80 134L53 147C40 153 28 145 30 131L33 100L11 77C0 65 5 52 19 49L50 43Z"/>
+    <g id="eye">
+      <ellipse cx="53" cy="77" rx="7.8" ry="11.2" fill="#352552"/>
+      <ellipse cx="42" cy="93" rx="9.5" ry="5.8" fill="#ff7665"/>
+    </g>
+  </defs>
+  <use xlink:href="#star" fill="#d96000" stroke="#d96000" stroke-width="5" y="6"/>
+  <use xlink:href="#star" fill="url(#honey)" stroke="url(#edge)" stroke-width="5"/>
+  <path d="M61 42L74 20Q76 17 80 17M19 66Q18 62 24 61L39 58" fill="none" stroke="#fffce1" stroke-width="6.5" stroke-linecap="round"/>
+  <circle cx="56" cy="51" r="3.2" fill="#fffce1"/>
+  <use xlink:href="#eye"/><use xlink:href="#eye" transform="translate(160) scale(-1 1)"/>
+  <circle cx="51" cy="72.7" r="3" fill="white"/><circle cx="105" cy="72.7" r="3" fill="white"/>
+  <path d="M68 89C70 102 90 102 92 89" fill="none" stroke="#45204a" stroke-width="5.8" stroke-linecap="round"/>
+</svg>

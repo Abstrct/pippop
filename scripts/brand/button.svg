@@ -1,0 +1,14 @@
+<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="red" x2="0" y2="1">
+      <stop stop-color="#ff7774"/><stop offset=".34" stop-color="#ff3857"/><stop offset=".88" stop-color="#ed003a"/><stop offset="1" stop-color="#ff2860"/>
+    </linearGradient>
+  </defs>
+  <rect width="200" height="200" rx="46" fill="#b90040"/>
+  <rect width="200" height="189" rx="45" fill="url(#red)"/>
+  <path d="M14 47Q16 15 47 14" fill="none" stroke="white" stroke-opacity=".57" stroke-linecap="round" stroke-width="7"/>
+  <circle fill="white" opacity=".68" cx="61" cy="13" r="3.5"/>
+  <g transform="translate(20 18)">
+    <image href="../../src/ui/star.svg" width="160" height="160"/>
+  </g>
+</svg>
