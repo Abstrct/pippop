@@ -293,6 +293,16 @@ export function make(ctx: PlayContext): Activity {
     audio.material('rubber',.43);
   }
   return {
+    receive:kind=>({
+      action:'bounce',size:.81,returnToPocket:true,
+      to(out){button.localToWorld(out.set(0,.241,.514));},
+      onLand(){
+        // Honk the spring without moving a piece a child has arranged.
+        pressed=party=time;
+        if(!hand){tug.set(.23,-.37);look({x:0,y:1.31});}
+        audio.chime(kind==='pig'?'squeak':'boing');
+      },
+    }),
     hover: look,
     down(p) {
       if (hand) return;

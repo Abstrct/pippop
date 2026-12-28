@@ -303,7 +303,7 @@ export function bonk(ctx: Ctx): Screen {
     }
     if (won) {
       strike.append(h('div', { class: 'row center' }, icon('grab', 64), icon(grabbed ? 'rock' : 'empty', 56), h('span', { class: 'big-word' }, grabbed ? '+' + grabbed : 'Empty')),
-        h('button', { type: 'button', class: 'pill huge sun', onclick: goHome }, icon('home', 44), 'Home'));
+        h('button', { type: 'button', class: 'pill huge sun', onclick: goHome }, icon('wagon-home', 44), 'Home'));
       return;
     }
     const odds = h('div', { class: 'odds' });
@@ -313,7 +313,7 @@ export function bonk(ctx: Ctx): Screen {
       const away = p.fleet?.status === 'away';
       if (away) odds.append(h('span', { class: 'odd' }, icon('wagon', 32), 'Away'));
       btns.append(h('button', { type: 'button', class: 'pill huge blue bonk-btn', onclick: rollThere }, icon('roll', 48), 'Roll'));
-      if (away) btns.append(h('button', { type: 'button', class: 'pill big sun', 'aria-label':'Home', onclick: goHome }, icon('home', 34), 'Home'));
+      if (away) btns.append(h('button', { type: 'button', class: 'pill big sun', 'aria-label':'Home', onclick: goHome }, icon('wagon-home', 34), 'Home'));
     } else {
       const a = p.structs.get(atk || ''), t = f.structs.get(mark || '');
       const r = a && t ? reach(a, t) : null;
@@ -341,7 +341,7 @@ export function bonk(ctx: Ctx): Screen {
       const label = job ? (['queued', 'waiting'].includes(job.status) ? 'Stop' : '...') : r && !r.weapon && r.soar ? 'Hop' : 'Bonk!';
       btns.append(h('button', { type: 'button', class: 'pill huge red bonk-btn', disabled: !a || !t || job?.status === 'pending' || job?.status === 'signing', onclick: hit },
         icon(label === 'Hop' ? 'hop' : label === 'Stop' ? 'no' : 'bonk', 48), label, cost && !job ? h('span', { class: 'cost' }, icon('wind', 18), '≥' + cost) : null));
-      if (abroad()) btns.append(h('button', { type: 'button', class: 'pill big sun', 'aria-label':'Home', onclick: goHome }, icon('home', 34)));
+      if (abroad()) btns.append(h('button', { type: 'button', class: 'pill big sun', 'aria-label':'Home', onclick: goHome }, icon('wagon-home', 34)));
       if (a && cost > empire.charge(p)) odds.prepend(h('span', { class:'odd charge' }, icon('wind', 26), `${empire.charge(p)}/${cost}`));
     }
     if (say) strike.append(h('p', { class: 'note', role: 'alert' }, icon(say.i, 32), say.w));

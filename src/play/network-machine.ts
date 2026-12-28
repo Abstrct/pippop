@@ -358,6 +358,15 @@ export function machine(ctx: PlayContext): Activity {
   const hand = (item: THREE.Object3D, y = 0) => item.localToWorld(new V(0, y, 0));
   const pressed = lengths.map(() => false);
   return {
+    receive() {
+      // The five lamps are the same five stops the child's finger plays.
+      // A passenger runs down them like a row of piano keys.
+      return {
+        action:'bounce', beats:lamps.length, size:.786, returnToPocket:true, returnDelay:.41,
+        to(out,i) { lamps[i].slot.localToWorld(out.set(0,.51,.078)); },
+        onLand(i) { fire(i,true); },
+      };
+    },
     targets: () => [panel, stage],
     hint() {
       if (turns % 4 === 0) return [hand(cap, .31)];

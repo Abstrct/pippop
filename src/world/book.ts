@@ -12,7 +12,7 @@ import { storybook } from './story';
 
 export function carousel(tapped: (id: string) => void): Stage & {
   poke(id: string): void;
-  tell(i: number, point: (step: number) => void): void;
+  tell(i: number, point: (page:number, step:number, ready:boolean) => void): void;
   close(): void;
 } {
   const group = new THREE.Group();
@@ -128,12 +128,22 @@ export function carousel(tapped: (id: string) => void): Stage & {
     chosen = i;
     toys[i].squash(.86);
   }
+  // The ride can spin. The pop-up set stays face-on while a finger works
+  // the props. Project once per grab, never in the animation loop.
+  function catchPage(_id:string,x:number,y:number) {
+    if (!story?.root.visible) return;
+    const centre=world.toScreen(new THREE.Vector3(0,0,1));
+    const side=world.toScreen(new THREE.Vector3(5,0,1));
+    const px=Math.max(1,(side.x-centre.x)/5);
+    return story.grab((x-centre.x)/px,(centre.y-y)/px,px);
+  }
   return {
-    group, view, spin: true,
+    group, view,
+    get spin() { return !story?.root.visible; },
+    get grab() { return story?.root.visible ? catchPage : undefined; },
     tick(t, dt) {
       if(story?.root.visible) {
-        if(group.rotation.y!==rotation)close();
-        else story.tick(t,dt);
+        story.tick(t,dt);
         if(story.root.visible)return;
         close();
       }

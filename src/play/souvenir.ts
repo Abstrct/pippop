@@ -33,15 +33,20 @@ const crops = ['carrot','radish','turnip'] as const;
 const replicas = [...bugs,...scenery,...chest,...crops,...mobilePets] as const;
 export type Kind = typeof replicas[number] | typeof sources[number] | typeof pocketPrizes[number] | Toy | 'balloon';
 const kinds=new Set<string>([...replicas,...sources,...pocketPrizes,...names.values(),'balloon']);
-export type Treasure = {kind:Kind; tint:number};
+export type Treasure = {kind:Kind; tint:number; topping?:number};
 
-export function savedTreasure(): Treasure | undefined {
-  const value=recall('keepsake') as Partial<Treasure>|null;
+const vegetable=(n:unknown):n is number=>n===0 || n===1 || n===2;
+
+export function savedTreasure(slot:'keepsake'|'passenger'|'duckling'='keepsake'): Treasure | undefined {
+  const value=recall(slot) as Partial<Treasure>|null;
   if (!value || typeof value.kind!=='string' || !kinds.has(value.kind) || typeof value.tint!=='number') return;
-  const {kind,tint}=value;
+  const {kind,tint,topping}=value;
   // Keep old recipes playable. Limit new shapes to the small, fixed sets on the bench.
   if (palette.includes(tint) || (kind==='marble' && marbleColours.includes(tint)) || (kind==='bead' && beadColours.includes(tint)) ||
-      (kind==='brick' && blockColours.includes(tint))) return {kind,tint};
+      (kind==='brick' && blockColours.includes(tint))) {
+    if (kind==='cone' && vegetable(topping)) return {kind,tint,topping};
+    return {kind,tint};
+  }
 }
 
 export function copyOf(id:number,key:string,root:T.Group):Treasure {
@@ -55,9 +60,10 @@ export function copyOf(id:number,key:string,root:T.Group):Treasure {
   else if (id===21 && key.startsWith('bump')) kind=scenery[index]??kind;
   else if (id===23 && key.startsWith('piece')) kind=chest[index]??kind;
   else if (id===44) {
-    const scoops=(recall('treat') as {scoops?:unknown})?.scoops;
+    const {scoops,topping}=(recall('treat') as {scoops?:unknown;topping?:unknown})??{};
     const scoop=key.startsWith('tub')?index:Array.isArray(scoops)?scoops.at(-1):0;
     tint=palette[5+(Number.isInteger(scoop)&&scoop>=0&&scoop<4?scoop:0)];
+    if (!key.startsWith('tub') && vegetable(topping)) return {kind:'cone',tint,topping};
   } else if (id===47 && key.startsWith('crop')) kind=crops[index]??kind;
   else if (id===47) tint=key.startsWith('pot')?[red,yellow,plum][index]??red:red;
   else if (id===37 && /^[0-7]$/.test(key)) kind=mobilePets[index];
@@ -95,7 +101,7 @@ export function crown(g:T.Group) {
   }
 }
 
-function recipe(kind:Kind,tint:number,g:T.Group) {
+function recipe(kind:Kind,tint:number,g:T.Group,plain=false) {
   switch(kind) {
     case 'crown': crown(g); break;
     case 'balloon':
@@ -128,7 +134,7 @@ function recipe(kind:Kind,tint:number,g:T.Group) {
           return [r*cos(b),-.588+.58*h,r*sin(b)];
         }),7));
       }
-      g.add(oval(red,.021,.568,0,.132),oval(P.white,-.031,.62,.105,.036));
+      if(!plain) g.add(oval(red,.021,.568,0,.132),oval(P.white,-.031,.62,.105,.036));
       break;
     case 'flower':
       g.add(cord(0x0ca56c,.04,[[0,-.62,0],[-.02,-.34,0],[0,.19,0]]));
@@ -232,7 +238,7 @@ function replica(kind:Kind,tint:number): Promise<Mould> | undefined {
   }
 }
 
-export function miniature({kind,tint}:Treasure) {
+export function miniature({kind,tint,topping}:Treasure) {
   const root=new T.Group();
   root.name='keepsake-'+kind;
   const toy=Object.hasOwn(toys,kind)?makeToy(toys[kind as keyof typeof toys]):undefined;
@@ -255,7 +261,20 @@ export function miniature({kind,tint}:Treasure) {
     },()=>{});
   } else {
     const variable=['marble','cone','flower','brick','parcel','brush','bead'].includes(kind);
-    root.add(cast('mini:'+kind+(variable?':'+tint:''),g=>recipe(kind,tint,g)));
+    const dressed=kind==='cone' && vegetable(topping);
+    root.add(cast('mini:'+kind+(variable?':'+tint:'')+(dressed?':plain':''),g=>recipe(kind,tint,g,dressed)));
+    if (dressed) {
+      // The cart already has this mould. A cold visit can show the cone
+      // immediately, even while the little garnish is still downloading.
+      void import('./harvest').then(({pocketCrop})=>{
+        if (!root.parent) return;
+        const top=joint(root,0,.578,.035);
+        top.name='garnish-'+topping;
+        top.scale.setScalar(.57);top.rotation.z=-.21;
+        pocketCrop(top,topping);
+        noShadow();
+      },()=>{});
+    }
   }
   noShadow();
   return {root,dispose(){toy?.dispose();root.removeFromParent();disposeTree(root);}};

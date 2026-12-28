@@ -6,6 +6,7 @@ import { audio } from '../core/audio';
 import { confetti, ease, geo, part, plastic, reducedMotion } from '../world/kit';
 import { makeToy, type ToyCtl } from '../world/toys';
 import { clamp, group, handle, mark, mix, shade } from './land-kit';
+import { notes, pattern } from './pegs';
 import { theatre } from './theatre';
 import { factoryChoice, recall, remember } from './memory';
 import type { Activity, PlayContext, Point, Touch } from './types';
@@ -57,6 +58,10 @@ function pose(p:Player,t:number) {
 
 export function make(ctx:PlayContext):Activity {
   const {root}=ctx;
+  const score=pattern();
+  const band=score?.some(Boolean)?score:undefined;
+  const beat=.321;
+  let music=Infinity,playedColumn=-1;
   const stage=theatre(root);
   // Slot zero belongs only to the child's own creation. Append this cast so
   // old choices keep their meanings and a shelf visit never loses its lead.
@@ -128,6 +133,10 @@ export function make(ctx:PlayContext):Activity {
     if(change)return;
     players.forEach((actor,i)=>start(actor,i*.16));
     playing=Math.max(...players.map((actor,i)=>actor.duration+i*.16))+.227;
+    if(band) {
+      music=0;playedColumn=-1;
+      playing=Math.max(playing,beat*band.length);
+    }
     cue=0; turn++; audio.chime('make');
   }
   function cast(next:number) {
@@ -147,7 +156,7 @@ export function make(ctx:PlayContext):Activity {
   }
   function changeCast() {
     if(change || players.some(a=>a.take))return;
-    change=1;playing=cue=0;flipped=false;
+    change=1;playing=cue=0;flipped=false;music=Infinity;
     // Switching rooms during the curtain close still changes the cast.
     // A visitor from the shelf always keeps their own independent show.
     if(!lead)remember('cast',(set+1)%troupes.length);
@@ -226,7 +235,22 @@ export function make(ctx:PlayContext):Activity {
       }
       const closed=ease.inOut(Math.min(1,Math.min(change,1-change)*2.33));
       cue=Math.max(0,cue-dt*.759);
-      stage.tick(t,closed,playing,cue,set===opening);
+      // Play the peg colours on the footlights. Recorded paths always
+      // win over the dancers' little answering hops.
+      let mask=-1;
+      if(band && music<beat*band.length) {
+        const column=Math.floor(music/beat);
+        mask=band[column];
+        if(playedColumn!==column) {
+          playedColumn=column;
+          for(let i=0;i<5;i++)if(mask&(1<<i)){
+            audio.bell(notes[i+2],.088,1.07);
+            players[Math.floor(i/2)].bounce=1;
+          }
+        }
+        music+=dt;
+      }
+      stage.tick(t,closed,playing,cue,set===opening,mask);
       if(playing>0) {
         playing=Math.max(0,playing-dt);
         if(!playing) {

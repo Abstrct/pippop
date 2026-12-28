@@ -1,5 +1,6 @@
 /* A tabletop proscenium. The folded cloth gathers at the tiebacks as the
  * two panels open. Cut-paper scenery sits a step behind the puppet rods. */
+import { bellColours } from './pegs';
 import * as T from 'three';
 import { P, geo, part, plastic, reducedMotion, sharedGeometry, sharedMaterial, starGeo } from '../world/kit';
 import { block, cast, cutout, joint, oval, pi, sheet, tau } from '../world/craft';
@@ -231,10 +232,12 @@ export function theatre(root:T.Group) {
   }));
   const lights=Array.from({length:16},(_,i)=>{
     const bulb=oval(P.white,(i-7.5)*.494,1.336,1.222,.092,.093,.094,12);
+    bulb.name='footlight';
     bulb.castShadow=false;
     root.add(bulb);
     return bulb;
   });
+  const lamps=bellColours.map(c=>plastic(c,{glow:.48}));
   const hot=plastic(0xffbb25,{glow:1.2}), cold=plastic(0xfff3cc);
   // Soft pools of light on the painted flat. These are stage decorations,
   // so the puppets don't need three extra lights or shadow maps.
@@ -264,7 +267,7 @@ export function theatre(root:T.Group) {
       light.position.set(v.x,Math.min(3.854,v.y+.883),-1.112);
     },
     dispose(){painting?.dispose();},
-    tick(t:number,closed:number,playing:number,cue:number,first:boolean) {
+    tick(t:number,closed:number,playing:number,cue:number,first:boolean,mask:number) {
       painting?.tick(t,first);
       for(const {curtain,cloth,tieback,fringe} of panels) {
         cloth.morphTargetInfluences![0]=closed;
@@ -278,7 +281,8 @@ export function theatre(root:T.Group) {
       play.scale.setScalar(reducedMotion()?1:1+.155*cue*Math.sin(cue*pi*2)**2);
       lights.forEach((light,i)=>{
         const active=playing>0 ? (i+Math.floor(t*7))%4<2 : cue>0 && Math.abs(Math.abs(i-7.5)-cue*8)<1.5;
-        light.material=active ? hot:cold;
+        const lane=Math.floor(i*5/16);
+        light.material=mask>=0 ? (mask&(1<<lane) ? lamps[lane]:cold) : active ? hot:cold;
       });
     },
   };

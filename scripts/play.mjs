@@ -11,7 +11,8 @@ const site = siteOf('https://example.github.io/playtest');
 process.env.VITE_GA_ID = 'off';
 build(site, { reuse: !!process.env.SMOKE_NO_BUILD });
 const server = await serve(site);
-const browser = await launchChrome();
+// Exercise the real Web Audio graph with a silent device on headless hosts.
+const browser = await launchChrome({extraArgs:['--disable-audio-output']});
 let status = 1;
 try {
   const page = await browser.newPage({ isolated: true });
@@ -249,13 +250,13 @@ try {
   await page.emulateMedia({'prefers-reduced-motion':'reduce'});
   // Allow for the address bar and tab strip. At these short heights
   // the top button in the rail used to disappear underneath Sound.
-  for(const [w,h] of [[320,402],[320,568],[390,390],[460,560],[540,532],[320,245],[360,260],[568,320],[812,245],[844,390]]) {
+  for(const [w,h] of [[320,402],[320,568],[390,390],[460,560],[540,532],[320,245],[360,260],[375,367],[568,320],[812,245],[844,390]]) {
     await page.setViewport(w,h,{mobile:true});
     await sleep(200); await targets(keys);
     await page.clickSel('.play-choose'); await sleep(360);
     await pictures();
     if (process.env.PLAY_PREVIEW) await page.screenshot('.smoke/'+process.env.PLAY_PREVIEW+'-tray'+w+'-'+h+'.png');
-    await targets('.play-key, .play-pages button, .play-nav button, button[aria-label=Sound]');
+    await targets('.play-key, .play-pages button, .play-doors button, .play-nav button, button[aria-label=Sound]');
     await page.key('Escape');
     assert.ok(await page.eval('document.querySelector(".play-drawer").hidden'));
   }

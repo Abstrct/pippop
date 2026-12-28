@@ -107,7 +107,7 @@ export default defineConfig({
       // the renderer and the first room's CSS can begin downloading.
       output: { codeSplitting: { groups: [
         { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ },
-        { name: 'controls', test: /[\\/]src[\\/](?:core[\\/](?:dom|util|rock)\.ts|play[\\/]memory\.ts|lore\.ts|ui[\\/](?:icons\.ts|wordmark\.svg))$/ },
+        { name: 'controls', test: /[\\/]src[\\/](?:core[\\/](?:dom|util|rock)\.ts|play[\\/](?:memory|book-trip)\.ts|lore\.ts|ui[\\/](?:icons\.ts|wordmark\.svg))$/ },
         { name: 'stage', test: /[\\/]world[\\/](?:craft|drum)\.ts$/ },
         { name: 'parts', test: /[\\/]play[\\/](?:land-kit|network-kit|network-finish)\.ts$/ },
       ] } },

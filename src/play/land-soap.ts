@@ -117,8 +117,10 @@ export function bubbles(s: Scene): Activity {
   type Bubble=typeof pool[number];
   const sprayRing=spray(s,pool.length);
   const sweep=new Map<number,{x:number,y:number}>();
+  let passenger:Bubble|undefined;
   let fountain=0,jet=0,burst=10,blown=0;
   function pop(b:Bubble) {
+    if(passenger===b)passenger=undefined;
     b.shell.visible=false; b.toy=-1;
     sprayRing.pop(b.shell.position,b.r);
     if(burst>.066){ctx.sound('pop');burst=0;}
@@ -128,7 +130,7 @@ export function bubbles(s: Scene): Activity {
   function fresh(x:number,y:number,r:number) {
     let b=pool.find(c=>!c.shell.visible);
     if(!b)for(const c of pool){
-      if(c.hand===undefined && c.toy<0 && (!b || c.age>b.age))b=c;
+      if(c!==passenger && c.hand===undefined && c.toy<0 && (!b || c.age>b.age))b=c;
     }
     if(!b)return;
     b.r=r; b.age=0; b.vx=0; b.example=false;
@@ -156,6 +158,23 @@ export function bubbles(s: Scene): Activity {
     a.x=p.x;a.y=p.y;
   }
   return {
+    receive(){
+      // Slip the gift through the wand. The new bubble shares all the
+      // ordinary pop, brush and collision behaviour of the other nine.
+      if(passenger)pop(passenger);
+      return {
+        action:'ride',size:.94,returnToPocket:true,returnDelay:()=>passenger?Infinity:0,
+        to(out){(passenger?.shell??wand).getWorldPosition(out);},
+        onLand(){
+          const b=fresh(wand.position.x,wand.position.y,.64);
+          if(!b)return;
+          passenger=b;
+          b.shell.position.z=wand.position.z+.16;
+          if(reducedMotion())b.shell.position.set(0,3.67,b.shell.position.z);
+          audio.material('breath',.64);
+        },
+      };
+    },
     targets:()=>targets,
     hint(){
       if(!blown)return [mark(wand),mark(wand,.86,1.72)];
@@ -236,7 +255,10 @@ export function bubbles(s: Scene): Activity {
           p.y=(i===8?3.32:4.13)+Math.sin(t*1.24+i)*.37;
         } else if(b.hand===undefined){
           b.age+=dt;
-          if(b.toy>=0){
+          if(b===passenger){
+            b.r=still?.98:Math.min(.98,b.r+dt*1.34);
+            if(!still)p.y+=dt*(.54+Math.max(0,3.06-p.y)*3.5);
+          }else if(b.toy>=0){
             if(b.r<1.55)b.r=still?1.55:Math.min(1.55,b.r+dt*4.1);
             // The last puff of air slows before the crown reaches the logo.
             const room=6.21-b.r-p.y;
@@ -267,7 +289,7 @@ export function bubbles(s: Scene): Activity {
             const edge=4.17-b.r;
             if(Math.abs(p.x)>edge){p.x=Math.sign(p.x)*edge;b.vx*=-.52;}
           }
-          if(p.y>5.85 || b.age>(b.toy>=0?4.8:6.2))pop(b);
+          if(p.y>5.85 || b.age>(b===passenger?3.8:b.toy>=0?4.8:6.2))pop(b);
         } else {
           // Keep two big bubbles for the passengers and room for foam.
           const max=b.r>foam || seats>0 ? 1.78 : foam;

@@ -42,11 +42,7 @@ function squish(s:Scene):Activity {
   });
   const fingers=new Map<number,number>();
   let last=-1;
-  function poke(p:Touch,first=false) {
-    const i=first && /^[0-3]$/.test(p.key)?+p.key:p.x<-1.6?0:p.x>1.57?2:p.y<.66?3:1;
-    if (fingers.get(p.id)===i) return;
-    for (const a of springs) a.hold.delete(p.id);
-    fingers.set(p.id,i); springs[i].hold.add(p.id);
+  function press(i:number) {
     last=i;
     springs[i].speed=7.6;
     springs[i].press=.211;
@@ -58,7 +54,27 @@ function squish(s:Scene):Activity {
       for(const a of springs.slice(0,3))if(!a.hold.size){a.speed=4.57;a.press=.135;}
     }
   }
+  function poke(p:Touch,first=false) {
+    const i=first && /^[0-3]$/.test(p.key)?+p.key:p.x<-1.6?0:p.x>1.57?2:p.y<.66?3:1;
+    if (fingers.get(p.id)===i) return;
+    for (const a of springs) a.hold.delete(p.id);
+    fingers.set(p.id,i); springs[i].hold.add(p.id);
+    press(i);
+  }
+  cap.name='squish-cap';
   return {
+    receive(){
+      // Skip across three different springs, then ring the big button.
+      const tops=[2.57,4.02,3.28];
+      return {
+        action:'bounce',size:.87,beats:4,returnToPocket:true,returnDelay:.28,
+        to(out,i){
+          if(i===3)cap.localToWorld(out.set(0,.643,0));
+          else items[i].localToWorld(out.set(0,tops[i],.16));
+        },
+        onLand:press,
+      };
+    },
     down:p=>poke(p,true),move:p=>{if(Math.hypot(p.dx,p.dy)>.232)poke(p);},
     up(p){for(const a of springs)a.hold.delete(p.id); fingers.delete(p.id);},
     tick(t,dt) {
@@ -100,6 +116,7 @@ function clouds(s:Scene):Activity {
     const x=(i-1.5)*2.14;
     const top=cloud(g,x,5.06+.27*(i%2),0,.735); top.userData.pick=String(i);
     const handle=at(g,x,2.41,.14,String(i));
+    handle.name='rain-pull'+i;
     detail(handle,'cloud-pull'+i,h=>{
       ring(h,c,0,0,0,.53,.143);
       disc(h,P.cream,0,0,0,.421,.092).rotation.x=PI/2;
@@ -137,6 +154,7 @@ function clouds(s:Scene):Activity {
   // Water and sunshine together make a pair of flowers grow.
   const sprouts=[-1,1].map(d=>{
     const sprout=at(g,d*3.19,.03,.22);
+    sprout.name='rain-flower'+d;
     detail(sprout,'rain-flower'+d,flower=>{
       disc(flower,0x06996d,0,.476,0,.067,.94);
       for(const side of [-1,1]) orb(flower,0x60c82b,.159*side,.374,0,.272,.122,.087).rotation.z=.528*side;
@@ -168,6 +186,7 @@ function clouds(s:Scene):Activity {
   face(foot,-.052,.934,1.24);
   const toes=candy.slice(0,5).map((c,i)=>orb(foot,c,(i-2)*.524,-.936,.737,.358-.024*i,.503-.038*i,.392));
   let active=-1,elapsed=0,kick=0,flow=0,grow=0;
+  let tug=-1,weight=0;
   const held=new Map<number,{cord:number;dx:number;dy:number}>();
   function release(i:number) {
     const c=cords[i];
@@ -176,6 +195,21 @@ function clouds(s:Scene):Activity {
     if(i===2)s.ctx.sound('duck'); else audio.chime((['shake','open','yay','bonk'] as const)[i]);
   }
   return {
+    receive(kind){
+      // A duck knows its own ring. A flower needs both rain and sun,
+      // so the second pull follows the first before the shower stops.
+      const garden=['flower','carrot','turnip','radish'].includes(kind);
+      const first=garden?0:kind==='duck'?2:kind==='feather'||kind==='sock'?3:(active+1)%4;
+      return {
+        action:'bounce',size:.94,beats:garden?2:1,returnToPocket:true,returnDelay:.64,
+        to(out,i){cords[first+i].handle.localToWorld(out.set(0,0,.57));},
+        onLand(i){
+          if(weight)release(tug);
+          tug=first+i;weight=.297;
+          audio.material('rattle',.41);
+        },
+      };
+    },
     down(p){
       if(p.key==='tickle'){
         kick=1; s.ctx.sound('giggle'); cords[3].until=elapsed+3; return;
@@ -202,10 +236,14 @@ function clouds(s:Scene):Activity {
     tick(t,dt){
       const still=reducedMotion();
       elapsed+=dt;
+      if(weight){
+        weight=max(0,weight-dt);
+        if(!weight){release(tug);tug=-1;}
+      }
       kick=max(0,kick-1.69*dt);
       cords.forEach((c,i)=>{
         const {top,handle,line,x}=c;
-        let pull=0,sway=0;
+        let pull=tug===i?1.31:0,sway=0;
         for(const h of held.values())if(h.cord===i && h.dy>=pull){pull=h.dy;sway=h.dx;}
         if(still){c.dy=pull;c.v=0;}
         else for(let n=0;n<4;n++){
@@ -323,6 +361,7 @@ function zip(s:Scene):Activity {
   const pull=at(tab,0,0,.34);
   box(pull,P.sun,0,-.48,0,.36,.99,.19,.09);
   const loop=ring(pull,P.sun,0,-1.1,0,.5,.193);
+  loop.name='zip-loop';
   studs(s,pull,P.cream,12,i=>[.5*cos(TAU*i/12),-1.1+.5*sin(TAU*i/12),.174,.044]);
   const cloth=[-1,1].map(dir=>{
     const sheet = new T.PlaneGeometry(width,2.21,64,8);
@@ -387,6 +426,20 @@ function zip(s:Scene):Activity {
     }
   }
   return {
+    receive(){
+      // A charm on the pull travels with the actual tab, even when
+      // someone takes over and reverses the zip half way through.
+      return {
+        action:'ride',size:.79,returnToPocket:true,returnDelay:()=>finger!=null?Infinity:2.86,
+        to(out){loop.localToWorld(out.set(0,0,.124));},
+        onLand(){
+          if(finger!=null)return;
+          target=+(fraction<.5);
+          if(target)for(const friend of troupe)friend.bounce=1;
+          audio.material('metal',.64);
+        },
+      };
+    },
     down(p){
       if(p.key.startsWith('toy') && gap(p.x)>.96) {
         const i=+p.key.slice(-1),a=troupe[i];

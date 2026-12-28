@@ -2,7 +2,8 @@ import * as T from 'three';
 import { audio } from '../core/audio';
 import { P, geo, part, plastic, reducedMotion, ease, heartGeo } from '../world/kit';
 import { cast } from '../world/craft';
-import { cropShape } from './harvest';
+import { chick } from '../world/chick';
+import { cropShape, pocketCrop } from './harvest';
 import { Scene, TAU, clamp, cord, shade, at as v, mark } from './land-kit';
 import { at, box, disc, orb, ring, star } from './network-kit';
 import { detail, turned } from './network-finish';
@@ -190,6 +191,23 @@ export function make(ctx:PlayContext):Activity {
   const s=new Scene(ctx),g=s.root;
   const canopies=cart(g);
   const cone=waffle(g),pots=tubs(g),jar=shaker(g),bear=s.toy(1,1.927,2.266,1.481,-.15);
+  const remembered=recall('chick');
+  const guest=typeof remembered==='number' && Number.isInteger(remembered) && remembered>=0 && remembered<9
+    ? chick(remembered) : undefined;
+  let peck=2;
+  if(guest) {
+    guest.name='cart-chick-'+remembered;
+    guest.userData.pick='chick';
+    guest.scale.setScalar(.666);
+    g.add(guest);
+  }
+  const harvest=recall('harvest');
+  if (crop(harvest)) {
+    const badge=at(jar,0,-.218,.683);
+    badge.name='shaker-crop-'+harvest;
+    badge.scale.setScalar(.673);
+    pocketCrop(badge,harvest);
+  }
   const rig=bear.bear!;
   bear.root.userData.pick='hungry';
   rig.crown.visible=false;
@@ -207,6 +225,7 @@ export function make(ctx:PlayContext):Activity {
   const love=part(heartGeo(),plastic(favouriteColour(pink)),3.018,4.239,.467,.614);
   g.add(love);
   const picks:T.Object3D[]=[...pots.map(p=>p.tub),cone,jar,bear.root];
+  if (guest) picks.push(guest);
   // Three scoops fit on the cone. Four children can drag different flavours
   // even while Bear is finishing the previous mouthfuls.
   const standard=topIt(cherry);
@@ -264,13 +283,13 @@ export function make(ctx:PlayContext):Activity {
     b.from.copy(b.node.position); b.size=b.node.scale.x; b.age=0;
     tower.push(b);
   }
-  function shake() {
+  function shake(delivered?:number) {
     if(!tower.length)stack(take(next++%4));
     decorated=tower[tower.length-1]; pour=0;
     // The most recent harvest joins Bear at the cart. Another shake
     // brings back the cherry, without disturbing the ice cream.
-    const harvest=recall('harvest');
-    garnish(decorated,crop(harvest) && (!decorated.top.visible || decorated.garnish===cherry)?harvest:cherry);
+    garnish(decorated,delivered ?? (crop(harvest) && (!decorated.top.visible || decorated.garnish!==harvest)?harvest:cherry));
+    peck=0;
     save();
     audio.material('rattle',.87);
   }
@@ -300,13 +319,22 @@ export function make(ctx:PlayContext):Activity {
   }
   let span=tower.length>1?.681:1;
   return s.finish({
-    receive:kind=>({
-      action:'bite',size:.81,
-      to(out){rig.head.localToWorld(out.set(0,-.144,.535));},
-      onLand() {lick=0;bear.squash(.72);ctx.sound(kind==='cone'?'giggle':'sneeze');},
-    }),
+    receive(kind) {
+      const topping=['carrot','radish','turnip'].indexOf(kind);
+      if(topping>=0)return {
+        action:'drop',size:.68,exchangeForCone:true,
+        to(out){out.set(0,height(max(0,tower.length-1))+.797,.591);},
+        onLand(){shake(topping);},
+      };
+      return {
+        action:'bite',size:.81,
+        to(out){rig.head.localToWorld(out.set(0,-.144,.535));},
+        onLand() {lick=0;bear.squash(.72);ctx.sound(kind==='cone'?'giggle':'sneeze');},
+      };
+    },
     targets:()=>picks,
     down(p){
+      if(p.key==='chick'){ctx.sound('duck',1.46);shake();return;}
       if(p.key==='sprinkle'){shake();return;}
       if(p.key==='serve'||p.key==='cone'){
         if(tower.length){
@@ -349,6 +377,7 @@ export function make(ctx:PlayContext):Activity {
     },
     hint(){
       const top=tower[tower.length-1];
+      if(crop(harvest) && top?.garnish!==harvest && pour>1.37)return [mark(jar)];
       if(!top || tower.length===1)return [mark(pots[next%4].tub,0,.11,0),v(0,height(tower.length))];
       if(!top.top.visible)return [mark(jar)];
       return [mark(bear.root,0,.89,.378)];
@@ -360,6 +389,13 @@ export function make(ctx:PlayContext):Activity {
       span=still?width:span+(width-span)*(1-Math.exp(-14*dt));
       canopies[0].scale.x=canopies[1].scale.x=span;
       pour+=dt;lick+=dt;
+      if(guest) {
+        peck+=dt;
+        const hop=still?0:sin(PI*min(1,peck*1.53));
+        const tilt=still?0:sin(PI*min(1,max(0,peck-.58)*3));
+        guest.position.set(-2.96+.429*hop,4.146+.486*hop-.16*tilt+.044*sin(t*3),.643);
+        guest.rotation.set(.034+.539*tilt,.396+.212*sin(t*2),-.235*hop+.078*sin(t*3));
+      }
       pots.forEach(p=>{
         p.squash=max(0,p.squash-dt*2.22);
         const k=still?0:p.squash*sin(TAU*p.squash);

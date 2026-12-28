@@ -15,7 +15,8 @@ import logo from '../ui/wordmark.svg';
 import { primeSound, soundBox } from '../play/sound';
 import { travellingFriends } from '../play/travellers';
 import { showGesture, touchFeedback } from '../play/gesture';
-import { tray, picture, stepToy, trayFor } from '../play/tray';
+import { visitBook, backFromBook } from '../play/book-trip';
+import { tray, invitation, picture, stepToy, trayFor } from '../play/tray';
 import { toys, family, choice, mobilePets } from '../play/catalog';
 import type { Activity, Hint, Point, Touch } from '../play/types';
 import type { Ctx, Screen } from './types';
@@ -48,7 +49,8 @@ export function play(ctx: Ctx): Screen {
   const exits = h('div',{class:'play-exits'},button('Home','',home,icon('home',34)));
   // A known room can be reopened directly. A deep link must never
   // send the child back to another website or a setup screen.
-  const origin = ctx.from ?? '';
+  const back=backFromBook(ctx.from);
+  const origin = (back ? back.origin : ctx.from) ?? '';
   const rooms = ['Mat','Toys','Sky','Bonk','Fridge','Book'];
   const room = rooms.findIndex(name=>name.toLowerCase()===origin.split('/')[1]);
   if (room>=0 && origin.startsWith('#/')) {
@@ -74,7 +76,11 @@ export function play(ctx: Ctx): Screen {
   const prev = button('Previous toy','play-prev turn-prev',() => turn(-1));
   const surprise = button('Surprise','play-dice',roll,icon('dice',40));
   const nav = h('nav',{class:'play-nav','aria-label':'Playroom'},prev,choose,next,surprise);
-  const picker = tray(n => { void select(n); surface.focus({preventScroll:true}); },close);
+  const picker = tray(n => { void select(n); surface.focus({preventScroll:true}); },close,shelf=>{
+    const shortcut=drawer.querySelector<HTMLElement>('.play-visit');
+    visitBook({link,num:id,shelf,origin,visit:shortcut ? Number(shortcut.dataset.visit) : undefined});
+    ctx.go('#/book');
+  });
   const {drawer} = picker;
   choose.setAttribute('aria-expanded','false');
   const el = h('div',{class:'play-room'},surface,head,drawer,nav);
@@ -177,18 +183,21 @@ export function play(ctx: Ctx): Screen {
   function trayMode(visible: boolean) {
     el.classList.toggle('choosing',visible);
     exits.inert = visible;
-    if (extras?.patch) extras.patch.button.disabled=visible;
+    if (extras?.patch) {
+      extras.patch.button.disabled=visible;
+      extras.patch.fit();
+    }
     surface.inert = visible || !!retry;
     choose.setAttribute('aria-expanded',String(visible));
     choose.setAttribute('aria-label',visible ? 'Close tray' : 'All toys');
     prev.setAttribute('aria-label',visible ? 'Previous tray' : 'Previous toy');
     next.setAttribute('aria-label',visible ? 'Next tray' : 'Next toy');
   }
-  function open(at = id) {
+  function open(at = id, shelf?:number, visit?:number) {
     cancel(); voice?.stop();
     if (retry) retry.hidden = true;
     showedTray = true;
-    picker.open(at);
+    picker.open(at,extras?.patch?.button.dataset,shelf,visit);
     trayMode(true);
     audio.chime('boing');
   }
@@ -275,7 +284,21 @@ export function play(ctx: Ctx): Screen {
     }
     void select(choices[Math.floor(Math.random()*choices.length)]);
   }
+  let postcard:HTMLElement|undefined;
+  function invite() {
+    const pocket=extras?.patch?.button.dataset;
+    const dest=invitation(id,pocket?.contains,pocket?.aboard);
+    if(!dest || dest===id || postcard?.dataset.card===String(dest))return;
+    postcard?.remove();
+    postcard=picture(dest);
+    postcard.dataset.card=String(dest);
+    choose.prepend(postcard);
+    showedTray=false;
+    played=true;
+    released=time;
+  }
   function showChoice(num:number,lead?:number) {
+    postcard?.remove();postcard=undefined;
     id = num;
     visited.add(num);
     link = '#/play/'+(!lead ? num : num===37 ? 'mobile-'+mobilePets[lead-1] : 'show-'+lead);
@@ -293,6 +316,7 @@ export function play(ctx: Ctx): Screen {
   async function select(num:number,lead?:number) {
     // Home or browser Back can have happened before the next room mounts.
     if (link && link !== location.hash) return;
+    const fromTrain = mounted?.num===35 || mounted?.num===50;
     const ticket = ++version;
     retry?.remove(); retry = undefined;
     cancel(); close();
@@ -370,7 +394,7 @@ export function play(ctx: Ctx): Screen {
         if (world.current?.group!==group || num>=48 || [3,11,14,33].includes(num)) return;
         void import('../play/antics').then(({antics})=>{
           if (world.current?.group!==group || !activity) return;
-          extras=playmates=antics(num,root,group,head,world.camera,activity,wake);
+          extras=playmates=antics(num,root,group,head,world.camera,activity,wake,invite,fromTrain);
           if (extras.patch) extras.patch.button.disabled=!drawer.hidden || !active;
         }).catch(()=>{ /* The base toy still works on a partial download. */ });
       });
@@ -449,7 +473,7 @@ export function play(ctx: Ctx): Screen {
       if (extras.patch.tuck(p,e.clientX,e.clientY,src.x,src.y)) cancelled=true;
     }
     visitor?.up(p,cancelled);
-    if (f.guest) return;
+    if (f.guest) { extras?.patch?.release(p,cancelled);return; }
     active?.up?.(p,cancelled);
     if (!cancelled && !f.moved && p.age<1.35) active?.tap?.(p);
   }
@@ -530,6 +554,7 @@ export function play(ctx: Ctx): Screen {
   window.addEventListener('resize',cancel);
   window.addEventListener('webglcontextlost',cancel,true);
   start(ctx.param);
+  if(back) open(back.num,back.shelf,back.visit);
   return {el,title:'Play',leave() {
     version++; cancel(); observer.disconnect();
     document.removeEventListener('visibilitychange',visibility);

@@ -19,7 +19,7 @@ export interface Stage {
   /** Angle turned by the finger, excluding inertia. */
   onTurn?(radians: number): void;
   /** A grabbed prop may use the drag instead of turning the stage. */
-  grab?(id:string): { move(dx:number,dy:number):void; release(cancelled:boolean):void } | undefined;
+  grab?(id:string, x:number, y:number): { move(dx:number,dy:number):void; release(cancelled:boolean):void } | undefined;
   /** One-shot alignment with screen artwork after fitting the first camera. */
   onFit?(camera: THREE.PerspectiveCamera): void;
   /** Keep a still frame behind a covering panel until play resumes. */
@@ -300,7 +300,7 @@ class World {
         // Share the first hit. A resting finger needn't raycast the
         // same scene again for hover on the following frame.
         const target=this.hit(x,y,touch);
-        this.grip=this.stage.grab(target);
+        this.grip=this.stage.grab(target,x,y);
         if (touch) this.hover(target || null);
       }
       // While a finger rests on a toy, let moving targets slow down just as they do under a mouse.

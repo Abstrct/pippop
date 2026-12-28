@@ -97,18 +97,25 @@ try {
   await view(375,667);
   for (let id=1;id<=49;id++) {
     if ([3,11,14,33,48,49].includes(id)) continue;
+    // Give each destination an empty pocket and seat. A treasure that
+    // came back to the lip in one room must not seed the next case.
+    await sleep(170);
+    await p.eval("for(const key of ['keepsake','passenger','duckling'])localStorage.removeItem('pippop.play.'+key)");
     await room(id);
+    const borrowed=[9,10,12,13,15,16,17,19,21,23,24,32,34,36,37,39,40,45,46].includes(id);
     assert.ok(await p.eval(`
       const patch=document.querySelector('.play-pocket');
       patch.click();advance(22);
-      const gift=thing(kind());
+      const name=kind(),gift=thing(name);
       if (!kind()||!gift?.parent||!gift.visible) return false;
       patch.click();
-      for(let f=0;f<108;f++) {
+      for(let f=0;f<175;f++) {
         advance();
         if(!gift.position.toArray().every(Number.isFinite))return false;
       }
-      return !kind();
+      if(!${borrowed}) return !kind();
+      const [x,y]=point(gift),r=patch.getBoundingClientRect();
+      return name===kind() && Math.hypot(x-r.x-r.width/2,y-r.y-r.height*.148)<1;
     `),'give and take at toy '+id);
   }
   console.log('Every pocket can give and take a present');

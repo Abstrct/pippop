@@ -10,7 +10,8 @@ process.env.VITE_GA_ID = 'off';
 process.env.VITE_LCD_URL = 'https://toy.invalid';
 build(site, { reuse: !!process.env.SMOKE_NO_BUILD });
 const server = await serve(site);
-const browser = await launchChrome();
+// Keep the real Web Audio graph and use Chrome's headless output device.
+const browser = await launchChrome({extraArgs:['--disable-audio-output']});
 let status = 1;
 try {
   const page = await browser.newPage({ isolated:true });
@@ -83,6 +84,17 @@ try {
   }
   console.log('Fridge · 22 jars and 9 eggs at four sizes, including a delayed reply');
 
+  // The last egg opened on this shelf comes along to the cart.
+  await tap(await page.eval('locate(contents()[4])'));
+  await page.clickSel('.fridge-room a[href="#/play/44"]');
+  await wait('!!world.current.group.getObjectByName("cart-chick-4") && !!document.querySelector(".play-surface:not([aria-busy])")');
+  const chick=await page.eval('locate(world.current.group.getObjectByName("cart-chick-4"))');
+  assert.equal(chick.id,'chick');
+  await tap(chick);
+  await page.clickSel('.play-return');
+  await wait('!!document.querySelector(".fridge-room") && contents().length===9');
+  console.log('A hatched chick helps at the cart and returns to the egg shelf');
+
   await page.clickSel('.d-bonk');
   await wait('!!document.querySelector(".arena-room.pop-up") && !!world.current.sweep');
   for (const [w,h] of [[390,844],[568,320],[768,1024]]) {
@@ -119,6 +131,17 @@ try {
     const point=await page.eval('locate(world.current.pickables()['+(id-1)+'])');
     assert.equal(point.id,String(id));
     assert.ok(point.onCanvas);
+    if(id===14) {
+      const curtain='.book-show[href="#/play/show-14"]';
+      await page.clickSel(curtain);
+      await wait('document.querySelector(".play-room")?.dataset.toy==="48" && !!document.querySelector(".play-surface:not([aria-busy])")');
+      await page.clickSel('.play-return');
+      await wait(`
+        const pick=document.querySelector('.book .wcard.picked'),leaf=document.querySelector('.book-page');
+        if(pick?.dataset.toy!=='14'||!document.activeElement.matches('${curtain}'))return false;
+        const c=pick.getBoundingClientRect(),p=leaf.getBoundingClientRect();
+        return c.top>=p.top && c.bottom<=p.bottom;`);
+    }
   }
   await page.setViewport(320,568,{mobile:true});
   await page.eval('frame()');
@@ -147,8 +170,50 @@ try {
     await page.clickSel(row);
     await wait('!document.querySelector(".flow.telling") && world.current.pickables().length===22');
   }
+  // A child can take the reward on to the next row. Duck comes along
+  // on the wagon. The very last rock can start the whole thing again.
+  await page.eval(`window.storyPoint = name=>{
+    let item;
+    world.current.group.traverseVisible(o=>{if(o.name===name)item=o});
+    if(item)return locate(item);
+  }`);
+  const active=i=>'.flow:nth-child('+(i+1)+').telling';
+  const first=i=>wait('!!document.querySelector("'+active(i)+' > .playing:first-child")');
+  await page.clickSel('.flow');
+  await first(0);
+  for(const [i,item] of ['story-star','story-duck','story-stone'].entries()){
+    for(let k=0;k<3;k++){
+      await page.clickSel(active(i));
+      await wait('!!document.querySelector("'+active(i)+' > .playing:nth-child('+(2*k+3)+')")');
+    }
+    await wait('!!document.querySelector(".flow.invited")');
+    const [p,q]=await page.eval('return [storyPoint("'+item+'"),storyPoint("story-port")]');
+    assert.ok(p.onCanvas && q.onCanvas);
+    await touch('touchStart',p.x,p.y);
+    for(let j=1;j<=6;j++)await touch('touchMove',p.x+(q.x-p.x)*j/6,p.y+(q.y-p.y)*j/6);
+    await touch('touchEnd');
+    await first((i+1)%3);
+    if(i===1)assert.ok(await page.eval('storyPoint("story-passenger")?.onCanvas'));
+  }
   await page.emulateMedia({'prefers-reduced-motion':'no-preference'});
-  console.log('Book · carousel, all 22 pictures, five page swipes and three moving stories');
+  await rotate(375,667);
+  // The same horizontal swipe that turns a paper page must catch the
+  // stone above it, including a long hold or a cancelled gesture.
+  const stone=await wait('storyPoint("story-stone")');
+  await touch('touchStart',stone.x,stone.y);
+  await touch('touchMove',stone.x+52,stone.y-18);
+  const shift=await page.eval(`await frame();for(let i=0;i<180;i++)world.current.tick(0,.05);
+    return storyPoint("story-stone")?.x;`);
+  assert.ok(shift>stone.x+30);
+  await touch('touchMove',stone.x-20,stone.y);
+  await page.eval('frame()');
+  assert.ok(await page.eval('storyPoint("story-stone")?.x')<shift-30);
+  await touch('touchCancel');
+  await wait('!!document.querySelector(".flow.telling")');
+  await page.eval('for(let i=0;i<180;i++)world.current.tick(0,.05)');
+  await wait('!document.querySelector(".flow.telling") && world.current.pickables().length===22');
+  console.log('Book · carousel, Show and return, page swipes, three handoffs, hold, reverse and release');
+  await rotate(320,568);
 
   await page.clickSel('.d-toys');
   await wait('!!document.querySelector(".toy-strip")');

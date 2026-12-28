@@ -40,6 +40,7 @@ export interface Activity {
   /** Borrow Bear's crown for Duck's brief visit. */
   lendCrown?(borrowed: boolean): THREE.Object3D | undefined;
   /** A drag can reveal a new piece after touching a chest, pot or path.
+   * A tap on the pocket passes -1.
    * Leave the original hit alone so release and cancellation still work. */
   pocketKey?(finger: number): string | undefined;
   /** Colour of the piece in this hand, including loose and pooled pieces.
@@ -51,9 +52,15 @@ export interface Activity {
     to(out: THREE.Vector3, step: number): void;
     onLand?(step: number): void;
     action: 'ride' | 'bite' | 'bounce' | 'drop';
+    /** A borrowed treasure goes back to its stitching even if the room closes mid-flight. */
+    returnToPocket?: boolean;
+    /** The cart turns a delivered crop into a miniature of the current order. */
+    exchangeForCone?: boolean;
+    returnDelay?: number | (()=>number);
+    orient?(rotation: THREE.Euler): void;
     beats?: number;
     size?: number;
-  };
+  } | undefined;
   tick(t: number, dt: number): void;
   tap?(p: Touch): void;
   down?(p: Touch): void;

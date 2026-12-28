@@ -1,3 +1,4 @@
+import { pattern } from './pegs';
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { cast, turned } from '../world/craft';
@@ -434,6 +435,8 @@ export function parade(s:Scene): Activity {
   },'brass'));
   const hands=new Map<number,number>();
   let x=1.86,y=4.16,lead=0,phase=0,burst=0,march=0,wind=0;
+  const steps=pattern();
+  let column=-1;
   let showSalute=false;
   let clear:ReturnType<typeof confetti>|undefined;
   function steer(p:Touch){
@@ -444,12 +447,17 @@ export function parade(s:Scene): Activity {
     w.age=0;w.toy.squash(.4);
   }
   return {
+    receive:()=>({
+      action:'bounce',beats:3,size:.837,returnToPocket:true,
+      to(out,i){walkers[1+i].hat.localToWorld(out.set(0,.592,.085));},
+      onLand(i){march=16;salute(i+1);audio.material('wood',.74);},
+    }),
     hint:()=>showSalute ? [mark(drum)] : [mark(badge),at(flag.position.x>0?-1.83:1.83,4.09,.3)],
     down(p){
       showSalute=p.key==='flag';
       steer(p);
       hands.set(p.id,p.x);
-      if(march<=0)march=16;
+      if(march<=0){march=16;column=-1;}
       audio.material('wood',.56);
       const i=walkers.findIndex(w=>w.toy.root.userData.pick===p.key);
       if(i>=0)salute(i);
@@ -477,6 +485,14 @@ export function parade(s:Scene): Activity {
     tick(t,dt){
       const still=reducedMotion();
       march=Math.max(0,march-dt);
+      if(steps && march>0){
+        const now=Math.floor((16-march)/.321);
+        if(now!==column) {
+          column=now;
+          const row=steps[now%steps.length];
+          for(let i=0;i<5;i++)if(row&(1<<i))salute(i);
+        }
+      }
       const parade=lead>0||march>0||t%12>7.4;
       phase+=dt*(parade?TAU:4.2);
       if(parade && burst<=0){

@@ -131,12 +131,12 @@ function mobile(ctx: PlayContext): Activity {
   // The resting phase separates the near and far strings on narrow screens.
   wheel.rotation.y = visitor>=0 ? pets[visitor].angle - pi/2 + .045
     : still ? .045 : live.now() % (pi * 20) * .1;
-  function ripple(i: number, tapped: boolean) {
+  function ripple(i: number, tapped: boolean, burst = tapped) {
     wave = 0;
     start = i;
     selected = still && selected !== i ? i : -1;
     if (tapped || !still) audio.bell(445 + i * 56, tapped ? .2 : .065, .7);
-    if (!tapped || still) return;
+    if (!burst || still) return;
     stopBurst?.();
     pets[i].pet.getWorldPosition(point);
     root.worldToLocal(point);
@@ -159,6 +159,21 @@ function mobile(ctx: PlayContext): Activity {
   }
   const depth = (i: number) => Math.sin(pets[i].angle - wheel.rotation.y);
   return {
+    receive(kind) {
+      // Clip a little charm above the nearest face. Hold, spin and tug
+      // the string as usual while the charm dangles from it.
+      const i = nearest(), friend = pets[i];
+      return {
+        action:'ride', size:.841, returnToPocket:true, returnDelay:3.6,
+        to(out) { friend.pet.localToWorld(out.set(0, 1.133, .129)); },
+        orient(r) { r.z = friend.drop.rotation.z * 1.6; },
+        onLand() {
+          // The pocket has its own single star burst at the clipping point.
+          ripple(i, true, false);
+          if (!still && !friend.held) friend.velocity = kind==='bowling ball' ? 16 : 9;
+        },
+      };
+    },
     targets: () => [wheel, crown, hanger],
     hint() {
       const item = pets[nearest()].pet;

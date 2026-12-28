@@ -244,6 +244,21 @@ export function make(ctx:PlayContext):Activity {
     carry(f.item,p);
   }
   return s.finish({
+    receive:()=>({
+      action:'bounce',beats:3,size:.81,returnToPocket:true,
+      to(out,i){
+        if(i<2)stock[i?3:5].node.localToWorld(out.set(0,.641,.164));
+        else head.localToWorld(out.set(0,.693,.23));
+      },
+      onLand(i){
+        if(i<2){
+          const well=i?3:5;
+          if(arrived)tryColor(well);
+          else {stock[well].pulse=1;audio.material('wood',.62);}
+        }
+        else {flutter=1;ctx.sound('giggle');}
+      },
+    }),
     targets:()=>picks,down,move,
     pocketTint(finger) {
       if(finger===undefined)return colors[next];

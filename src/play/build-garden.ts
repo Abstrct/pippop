@@ -241,9 +241,20 @@ export function make(ctx: PlayContext): Activity {
   }
   return {
     pocketKey(id) {
+      if(id===-1) {
+        const picked=recall('harvest');
+        if ((picked===0 || picked===1 || picked===2) &&
+            pots.some(p=>p.saved===picked || p.lift>=0 && p.kind===picked)) return 'crop'+picked;
+        return;
+      }
       if(hand?.id!==id || hand.action==='pour')return;
       const plant=pots[hand.index];
-      return 'crop'+(hand.action==='pull' ? plant.kind : plant.saved);
+      const kind=hand.action==='pull' ? plant.kind : plant.saved;
+      // A tuck cancels the underlying drag. It still counts as picking
+      // a topping for the cart, without uprooting the original plant.
+      if(kind<0)return;
+      remember('harvest',kind);
+      return 'crop'+kind;
     },
     receive:kind=>{
       const i=dry()===-1?1:dry();

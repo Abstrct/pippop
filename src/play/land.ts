@@ -45,8 +45,14 @@ function shake(s: Scene): Activity {
       bead(0xc47b43,.19*d,1.32,.18,.124),bead(0xffdb9f,.19*d,1.32,.281,.071,.065,.036));
   }
   let roll = 0, speed = 0, grip = 0, chime = 0;
+  // There's a little space in front of Bear for a sixth passenger.
+  let ride=0,x=0,vx=0,y=0,vy=0,mass=1;
   const jerk = (dir: number) => {
     speed = clamp(speed + dir*4.2,-6,6); grip = 1;
+    if(ride){
+      vx=dir*3.45;
+      vy=Math.max(vy,Math.sqrt(36*Math.max(0,Math.min(3,1.6/mass)-y)));
+    }
     for (const b of toys) {
       // A repeated swipe can top up a jump, but never add velocity past
       // its apex and send a toy off the screen.
@@ -57,6 +63,19 @@ function shake(s: Scene): Activity {
     if (!chime) { audio.material('rattle',.42+Math.abs(speed)*.087); chime=.24; }
   };
   return {
+    receive(kind){
+      ride=x=y=vy=0;
+      return {
+        action:'ride',returnToPocket:true,returnDelay:3.5,size:1.06,
+        to(out){mat.localToWorld(out.set(x,.727+y,2.89));},
+        orient(r){r.z=mat.rotation.z-x*.8;},
+        onLand(){
+          ride=3.5;
+          mass=kind==='bowling ball'||kind==='brick'?2.76:kind==='balloon'||kind==='feather'?.48:1;
+          jerk(1);
+        },
+      };
+    },
     hint: () => [mark(mat,-3.82,.91,.94),mark(mat,-2.43,1.89,.94)],
     ...swipes(.49, p=>jerk(p.x>0 ? 1 : -1), (_p,dx,dy) => jerk(Math.sign(Math.abs(dx)>Math.abs(dy)?dx:dy))),
     tick(t,dt) {
@@ -69,6 +88,18 @@ function shake(s: Scene): Activity {
       }
       mat.rotation.z = reducedMotion() ? 0 : roll*.48;
       ctx.drum.rotation.z = mat.rotation.z;
+      if(ride){
+        ride=Math.max(0,ride-dt);
+        if(reducedMotion())x=y=vy=vx=0;
+        else{
+          vy-=18*dt;y+=vy*dt;
+          if(y<0){
+            if(vy< -3.1)audio.material('rubber',Math.abs(vy)*.058);
+            vy=vy< -1.8?-vy*.52:0;y=0;
+          }
+          x+=dt*vx;vx-=(x*8+vx*2.2+roll*7)*dt;
+        }
+      }
       handles.forEach((g,i)=>{
         const twist=mat.rotation.z*(i?1:-1);
         g.rotation.z=twist*2.6;

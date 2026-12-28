@@ -4,6 +4,7 @@ import * as T from 'three';
 import { audio } from '../core/audio';
 import { P, geo, plastic, reducedMotion } from '../world/kit';
 import { cab } from './express-cab';
+import { recall } from './memory';
 import { locomotive } from './express-engine';
 import { valley, type Stop } from './express-valley';
 import { Scene, at, clamp, colors, mark } from './land-kit';
@@ -41,6 +42,17 @@ export function make(ctx:PlayContext):Activity {
   const s=new Scene(ctx);
   const train=locomotive(s);
   const steam=pressure(s);
+  // Only request a model for an occupied seat. Boarding never waits for it.
+  let passenger:ReturnType<typeof import('./souvenir').miniature>|undefined;
+  if(recall('passenger')) void import('./souvenir').then(({savedTreasure,miniature})=>{
+    if(ctx.gone())return;
+    const recipe=savedTreasure('passenger');
+    if(!recipe)return;
+    passenger=miniature(recipe);
+    passenger.root.position.set(1.03,2.856,1.477);
+    passenger.root.scale.setScalar(1.17);
+    train.engine.add(passenger.root);
+  },()=>{ /* Duck still drives the train offline. */ });
   const hit=new T.Mesh(new T.BoxGeometry(7.94,5.163,1.11),new T.MeshBasicMaterial({visible:false}));
   hit.position.set(0,2.473,1.021);
   train.engine.add(hit);
@@ -267,6 +279,10 @@ export function make(ctx:PlayContext):Activity {
         // The whole engine is the boarding button, including the wheels.
         if(!still)step+=dt*(rider?3.36:stop?.619:.191);
         train.pose(t,offset,step+offset,!!stop,still,!!rider,call);
+        if(passenger) {
+          passenger.root.rotation.z=-.178+(still?0:.093*Math.sin(t*4));
+          passenger.root.position.y=2.856+(still?0:.064*Math.sin(t*5)+.24*call);
+        }
       }
       if(!aboard||!controls||!view)return;
       controls.dashboard.scale.setScalar(1+.018*swell);
@@ -289,6 +305,6 @@ export function make(ctx:PlayContext):Activity {
       if(cord!=null && pressureTime>1.063)pressureTime=0;
       steam(pressureTime,still);
     },
-    dispose(){view?.dispose();},
+    dispose(){passenger?.dispose();view?.dispose();},
   });
 }

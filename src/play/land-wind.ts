@@ -120,6 +120,20 @@ export function wind(s: Scene): Activity {
     return x*x+y*y<.045 ? undefined : Math.atan2(y,x);
   }
   return {
+    receive(kind){
+      // The empty half of the crank is exactly one little passenger
+      // wide. Taps, turns and holding Bear still control its ride.
+      return {
+        action:'ride',size:.68,returnToPocket:true,returnDelay:()=>hand!=null?Infinity:2.83,
+        to(out){key.localToWorld(out.set(-.748,0,.091));},
+        onLand(){
+          if(hand!=null)return;
+          loaded=Math.max(loaded,left/cap);
+          ratchet(direction*(kind==='key'||kind==='gear'?TAU:TAU*.54));
+          if(!hug)release();
+        },
+      };
+    },
     targets:()=>[chest],
     dispose(){clear?.();},
     hint() {

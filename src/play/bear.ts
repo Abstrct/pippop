@@ -10,7 +10,7 @@ import { P, blob, ease, felt, geo, glass, heartGeo, part, plastic, reducedMotion
 import { makeToy, type ToyCtl } from '../world/toys';
 import { plume } from './plume';
 import { cheeks } from './bear-cheeks';
-import { favouriteColour, recall, remember } from './memory';
+import { favouriteColour, finishedWings, recall, remember } from './memory';
 import { detail, turned } from './network-finish';
 import type { Activity, PlayContext, Point, Touch } from './types';
 
@@ -1017,13 +1017,15 @@ function sneeze(a: Theatre): Activity {
     for (const s of [-1,1]) g.add(part(geo.capsule(.02, .22), plastic(P.ink), .093*s,.425,.063).rotateZ(-s*.54),
       dot(P.sun,.166*s,.543,.06,.056));
   });
+  const beads = finishedWings();
+  const [top, tail] = beads ?? [0xff5697, 0xa76dfb];
   const wings = [-1, 1].map(s => {
     const wing = group(bug, '');
-    detail(wing, 'flutter:'+s, g=>{
-      g.add(dot(0xc32564,s*.366,.196,0,.343,.492,.135).rotateZ(-s*.75),
-        dot(0xff5697,s*.365,.196,.041,.307,.447,.119).rotateZ(-s*.75),
-        dot(0x7544ce,s*.321,-.243,-.033,.283,.304,.107),
-        dot(0xa76dfb,s*.327,-.249,.018,.247,.263,.098),
+    detail(wing, 'flutter:'+s+':'+top+':'+tail, g=>{
+      g.add(dot(beads ? 0x48215b : 0xc32564,s*.366,.196,0,.343,.492,.135).rotateZ(-s*.75),
+        dot(top,s*.365,.196,.041,.307,.447,.119).rotateZ(-s*.75),
+        dot(beads ? 0x48215b : 0x7544ce,s*.321,-.243,-.033,.283,.304,.107),
+        dot(tail,s*.327,-.249,.018,.247,.263,.098),
         dot(P.sun,s*.442,.319,.157,.157,.164,.047),
         dot(P.cream,s*.327,-.273,.119,.094,.095,.03),
         dot(P.cream,s*.594,.113,.121,.048),
@@ -1187,7 +1189,7 @@ function sneeze(a: Theatre): Activity {
 
       a.root.worldToLocal(nose.getWorldPosition(nostril));
       const docked = mode==='land' || near;
-      const flap = still ? 0 : sin(t*(docked ? 10 : 21));
+      const flap = still ? 0 : sin(t*(docked ? 10 : 21)) * (beads ? clamp(t * 1.5) : 1);
       wings[0].rotation.y = -(.31+.52*flap);
       wings[1].rotation.y = -wings[0].rotation.y;
       const pos = bug.position;
@@ -1575,6 +1577,12 @@ function pocket(a: Theatre): Activity {
   };
 }
 
+const rack = [2, 15, 8, 11, 22, 18, 12, 20, 6, 5, 3, 9, 1, 4, 10, 13, 7, 19, 14, 16, 17, 21];
+function favouriteHat() {
+  const type = recall('hat');
+  return typeof type === 'number' ? rack.indexOf(type) : -1;
+}
+
 function hats(a: Theatre): Activity {
   a.bear.root.scale.setScalar(1.93); a.rig.crown.visible = false;
   const grin = giggle(a);
@@ -1595,8 +1603,7 @@ function hats(a: Theatre): Activity {
     }).castShadow = true;
     return peg.position;
   });
-  const rack = [2, 15, 8, 11, 22, 18, 12, 20, 6, 5, 3, 9, 1, 4, 10, 13, 7, 19, 14, 16, 17, 21];
-  // Build only the six hats in view. New arrivals stay in the theatre
+  // Build only the hats in view. New arrivals stay in the theatre
   // for subsequent turns and share its normal animation and disposal.
   const toys: ToyCtl[] = [];
   const hatAt = (i: number) => toys[i] ??= a.toy(rack[i], 'hat' + i, 1);
@@ -1618,6 +1625,16 @@ function hats(a: Theatre): Activity {
     hatAt(id).root.visible = true;
     return id;
   };
+  // Bring back the very last choice, even if the tower fell before leaving.
+  // A deliberate pat on Bear takes the hat off in both rooms.
+  const favourite = favouriteHat();
+  if (favourite >= 0) {
+    const toy = hatAt(favourite);
+    stack.push({ id:favourite, at:-2, from:v(), size:1, seated:true });
+    const place = choices.indexOf(favourite);
+    if (place !== -1) choices[place] = next();
+    toy.root.name = 'favourite-hat';
+  }
   function slot(p: Touch) {
     if (p.key.startsWith('hat')) return choices.indexOf(Number(p.key.slice(3)));
     if (p.key.startsWith('slot')) return Number(p.key.slice(4));
@@ -1638,6 +1655,7 @@ function hats(a: Theatre): Activity {
   function place(i: number) {
     if (i < 0 || i >= choices.length || stack.length >= 5 || a.time - falling < 1.52) return;
     const id = choices[i], { root } = toys[id];
+    remember('hat',rack[id]);
     stack.push({ id, at: a.time, from: root.position.clone(), size: root.scale.x, seated: false });
     refill[i] = dropAt = a.time;
     choices[i] = next(); audio.chime('boop');
@@ -1668,7 +1686,10 @@ function hats(a: Theatre): Activity {
         audio.chime('whoosh'); return;
       }
       const i = slot(p);
-      if (i < 0 && stack.length) collapse(); else place(i < 0 ? 0 : i);
+      if (i < 0 && stack.length) {
+        remember('hat',null);
+        collapse();
+      } else place(i < 0 ? 0 : i);
     },
     tick(t, dt) {
       const still = reducedMotion(), age = t - falling;
@@ -1731,6 +1752,15 @@ function hats(a: Theatre): Activity {
 }
 
 function echo(a: Theatre): Activity {
+  // The hat is a passenger. A pat on it still plays the drum underneath.
+  const id = favouriteHat();
+  const hat = id < 0 ? undefined : a.toy(rack[id], 'hat', 1, 0, .353, 0, a.rig.head);
+  if (hat) {
+    a.rig.crown.visible = false;
+    hat.root.name = 'favourite-hat';
+    hat.root.scale.setScalar(min(.55, .443 / hat.height));
+    hat.root.rotation.y = .32;
+  }
   const drum = group(a.bear.body, 'belly', 0, .368, .339);
   drum.add(dot(0xff8d10, 0, 0, 0, .291, .264, .059), dot(P.cream, 0, 0, .024, .256, .235, .068));
   drum.add(part(geo.ring(.254,.014,40),plastic(yellow),0,0,.046,1,.927,1));
@@ -1810,6 +1840,11 @@ function echo(a: Theatre): Activity {
       a.rig.right.rotation.set(-.83 * rightHit, 0, .55 - rightHit * 1.45, 'ZXY');
       a.rig.head.rotation.x += .33 * shy + .17 * reach; a.rig.head.rotation.z += .29 * shy;
       a.rig.crown.rotation.z += .34 * shy;
+      if (hat) {
+        const still = reducedMotion();
+        hat.root.position.y = .353 + (still ? 0 : change * (play ? .169 : .067));
+        hat.root.rotation.z = still ? 0 : .23 * shy + (right ? -.21 : .21) * change;
+      }
       if (shy > .26) a.eyes(.16);
       drum.scale.setScalar(1 + change * .14);
       pads.forEach((d, i) => {

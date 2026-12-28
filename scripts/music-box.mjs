@@ -101,9 +101,14 @@ await playroom('music-box',30,async({p,ev,tap,touch,advance,at,resize,wait})=>{
   assert.deepEqual(await saved(),chain,'the passengers dance without changing the pattern');
   assert.equal(await ev('count()'),objects,'bounded effects');
   await open(29);await open(30);
+  // Brake before projecting the peg. A frame between measuring and
+  // touching a moving drum can put the adjacent row under the finger.
+  const brake=await at('grip');
+  await touch('Start',brake);
   const key=await middle(),expected=chain.slice();
   expected[key]^=8;
-  await tap(await peg(3,key));
+  await touch('Start',brake,await peg(3,key));
+  await touch('End');await advance(2);
   assert.deepEqual(await saved(),expected,'returning restores every row');
   console.log('Two-handed winding, passengers and saved creation');
 

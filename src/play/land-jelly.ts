@@ -215,6 +215,9 @@ function jelly(s: Scene): Activity {
   let age=3,first=0,spin=3,dirty=true,next=0,click=0,pose=0;
   let split=0,goal=0,hill=0,squeeze=0,span=0,paired=false;
   let duet=0,rounds=0;
+  let impact=0,weight=0,dent=0;
+  // Follow the same spot in front of Duck as the two moulds separate.
+  const landingX=()=>mix(-1.21,-2.24,split),landingZ=()=>mix(2.17,1.38,split);
   const tint=new T.Color(), strawberry=new T.Color(0xffb5ec), grape=new T.Color(0xb998ff);
   function wave(x:number,power:number){
     const site=clamp(Math.round(20+x*4.22),0,nodes);
@@ -244,6 +247,10 @@ function jelly(s: Scene): Activity {
       if(split>.6&&x*c.x<0)continue;
       const r=x-c.x;
       y-=c.press/(1+.86*(r*r+z*z));
+    }
+    if(dent && (split<.6||x<0)){
+      const dx=x-landingX(),dz=z-landingZ();
+      y-=dent/(1+1.46*(dx*dx+dz*dz));
     }
     return clamp(y,-.99,1.64);
   }
@@ -300,6 +307,24 @@ function jelly(s: Scene): Activity {
     if(!paired)squeeze=unit(.31-delta*.47);
   }
   return {
+    receive(kind){
+      // The pocket throws a real weight onto the spring surface. A feather
+      // barely tickles it. A bowling ball sinks deep enough to launch Duck.
+      const force=kind==='bowling ball'?1:
+        kind==='feather'||kind==='balloon'?.32:kind==='marble'||kind==='bead'?.84:.68;
+      return {
+        action:'bounce',returnToPocket:true,returnDelay:.54,size:1.17,
+        to(out){
+          const x=landingX(),z=landingZ();
+          plateTop.localToWorld(out.set(x,base+sample(x,z)+.44,z));
+        },
+        onLand(){
+          impact=.45;weight=force;
+          wave(landingX(),-7.5*weight);
+          audio.material('water',weight);
+        },
+      };
+    },
     targets:()=>split<.11?targets:bare,
     hint(){
       if(pose)return null;
@@ -388,6 +413,14 @@ function jelly(s: Scene): Activity {
     tick(t,dt){
       const still=reducedMotion(),ease=still?1:1-Math.exp(-dt*13);
       age+=dt;spin+=dt;click=max(0,click-dt);
+      if(impact){
+        impact=max(0,impact-dt);
+        dent=(still?.24:.68*sin(PI*impact/.45))*weight;
+        if(!impact){
+          dent=0;wave(landingX(),12*weight);
+          launch(1,weight);sound(weight);
+        }
+      }
       if(still)duet=0;
       if(age>.72&&age-dt<=.72)s.style('land-wobble',false);
       if(!still&&age<2.36)spring(dt);
@@ -450,7 +483,7 @@ function jelly(s: Scene): Activity {
       pivot.rotation.z=!still&&pose>.5?TAU-PI*blend:PI*blend;
       pivot.rotation.x=-.43*blend;
       pivot.scale.setScalar(1-.273*sin(PI*blend)**2-.139*blend);
-      const active=(!still&&age<2.39)||hands.size>0||split!==goal||hill!==squeeze;
+      const active=(!still&&age<2.39)||!!impact||hands.size>0||split!==goal||hill!==squeeze;
       // Leave the instanced icing on the GPU once the last cherry floats up.
       const ice=active||dirty||spin<1.36||fruit.some(b=>b.under>0);
       if(active||dirty){

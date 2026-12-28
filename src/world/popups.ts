@@ -2,6 +2,7 @@
  * opponents, timers to beat, points or moves to send. */
 import * as T from 'three';
 import { audio } from '../core/audio';
+import { recall, remember } from '../play/memory';
 import { band, cast, joint, oval, sides, tau, turned } from './craft';
 import { P, blob, confetti, geo, part, plastic, reducedMotion, starGeo } from './kit';
 
@@ -112,6 +113,27 @@ function features(name:Pet) {
   return {group,ears,eyes};
 }
 
+/** The pad in the toy machine uses the very same face and ear pivots.
+ * Only a local animal kind can cross over from the empty rug. */
+export function lastPopUp() {
+  const choice=recall('spring');
+  const name=casts.flat().find(n=>n===choice);
+  if (!name) return;
+  const pet=features(name);
+  pet.group.name='spring-'+name;
+  return {...pet, hands:paws()};
+}
+
+function paws() {
+  return cast('plunger-paws',g=>{
+    for(const d of sides){
+      g.add(oval(P.cream,d*.926,.847,1.137,.332,.238,.363,16).rotateY(.37*d));
+      for(const j of [-1,0,1])
+        g.add(oval(0xffbb95,d*.926+.113*j,.924,1.478-.041*abs(j),.038,.066,.022,9));
+    }
+  });
+}
+
 function plunger(i:number, color:number) {
   const base = cast('plunger-'+i,g=>{
     g.add(turned(color,[[0,.042],[1.826,.042],[1.9,.135],[1.874,.296],
@@ -138,14 +160,7 @@ function plunger(i:number, color:number) {
     }
     g.add(oval(P.sun,0,-.04,1.213,.136,.143,.116,14));
   });
-  const hands=cast('plunger-paws',g=>{
-    for(const d of sides){
-      g.add(oval(P.cream,d*.926,.847,1.137,.332,.238,.363,16).rotateY(.37*d));
-      for(const j of [-1,0,1])
-        g.add(oval(0xffbb95,d*.926+.113*j,.924,1.478-.041*abs(j),.038,.066,.022,9));
-    }
-  });
-  return {base,stem,hands,collar};
+  return {base,stem,hands:paws(),collar};
 }
 
 export function popUps() {
@@ -187,6 +202,7 @@ export function popUps() {
   function press(i:number) {
     const b=switches[i];
     if(!b)return;
+    remember('spring',casts[round][i]);
     b.kick=1;
     if(b.down) {
       b.speed=4.95;

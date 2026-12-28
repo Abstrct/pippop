@@ -10,8 +10,7 @@ import { P, geo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { Scene, clamp, TAU, mix, mark, shade, studs, cord, at as v } from './land-kit';
 import { at, orb, disc, ring, star, box } from './network-kit';
 import type { Activity, PlayContext, Touch } from './types';
-
-const bars = [261.63,293.66,329.63,392,440,523.25,587.33,659.25,783.99,880];
+import { bellColours, notes as bars, pattern, setPegs } from './pegs';
 const paint = [0xff304e,0xff8917,0xffce18,0x30d573,0x03ccdf,0x1371ee,0x8b43ff,0xff5baf];
 const {sin,cos,PI} = Math;
 
@@ -707,15 +706,10 @@ function dancers(s:Scene,hits:ReturnType<typeof controls>) {
   });
 }
 
-const SAVE='pippop.music.pegs';
 function musicBox(s:Scene):Activity {
   const root=at(s.root,0,0,-1.154);
   const length=12;
-  let score=[1,0,4,2,0,8,0,4,16,0,2,0];
-  try {
-    const saved=JSON.parse(localStorage.getItem(SAVE) || 'null');
-    if (Array.isArray(saved) && saved.length===length && saved.every(n=>Number.isInteger(n)&&n>=0&&n<32)) score=saved;
-  } catch { /* play without storage */ }
+  const score=pattern()??[1,0,4,2,0,8,0,4,16,0,2,0];
   const hits=controls();
   const centre=2.611,radius=1.81;
   const hub=at(root,0,centre);
@@ -777,7 +771,7 @@ function musicBox(s:Scene):Activity {
   for(const d of [-1,1])shade(root,1.108,d*3.09,.019,1.121);
   const slot=new T.BoxGeometry(1,1,1);
   const keys=Array.from({length:5},(_,i)=>{
-    const c=[0xff8309,0xf9274a,0x0db87a,0x8b43ff,0x1273ee][i],x=(i-2)*1.18;
+    const c=bellColours[i],x=(i-2)*1.18;
     const pivot=at(root,x,6.177,0,'bell'+i);
     hits.add(pivot,'bell'+i,0,-.769,0,.566,.626,.448);
     detail(pivot,'band-collar',p=>{
@@ -989,7 +983,7 @@ function musicBox(s:Scene):Activity {
       peg.life=1;
     }
     if(mode==='press'||mode==='paint'){
-      try {localStorage.setItem(SAVE,JSON.stringify(score));} catch { /* ephemeral */ }
+      setPegs(score);
       if(!hands.size)speed=dir*tempo;
     }else{
       if(mode==='wind')winding--;

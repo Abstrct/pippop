@@ -4,6 +4,9 @@ export { snow } from './snow';
 import { world } from '../world/world';
 import { P, felt, geo, glass, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { Scene, TAU, at, bead, clamp, group, handle, mark, plate, rim, star, studs, shade } from './land-kit';
+import { recall } from './memory';
+import { sailorCap } from './sailor-cap';
+import { thankYou } from './thank-you';
 import type { Activity, Touch } from './types';
 
 /** The rim of a splash opens into droplets. A ring follows the displaced
@@ -56,6 +59,11 @@ export function bath(s: Scene): Activity {
   const { root,ctx } = s;
   const bear = s.toy(1,1.93,-.38,.25,-.24);
   const duck = s.toy(11,1.65,1.64,.34,.82);
+  const sailor = recall('captain') === true ? sailorCap(duck.body) : undefined;
+  if (sailor) {
+    sailor.position.set(-.041,.947,.145);
+    sailor.scale.setScalar(.496);
+  }
   root.add(plate(0xfffbef,4.43,.22,.14),rim(0x6ce4fd,4.32,.24,.34));
   const tub = group(root,0,.21,0);
   // A pale liner and a clear side wall leave the tiny swimmer visible,
@@ -118,7 +126,7 @@ export function bath(s: Scene): Activity {
   for(const [x,y,z,r] of [[.214,.128,.185,.107],[-.12,.24,.19,.139],[.082,.357,.09,.079]]){
     s.bubble(cap,r).position.set(x,y,z);
   }
-  let full=false, depth=.38, swirl=0, puddle=0, suds=0;
+  let full=false, depth=.38, swirl=0, puddle=0, suds=0, salute=0;
   let leap=2, lead=0, fishX=0, duckX=1.72;
   const swimmers=[bear,duck].map(toy=>({toy,dip:0,speed:0}));
   const wait=new Map<number,number>();
@@ -131,6 +139,7 @@ export function bath(s: Scene): Activity {
     const {x,z}=b.toy.root.position;
     spray.splash(x,z,1);
     if(index===0)suds=5;
+    else salute=1;
     ctx.sound(index?'duck':'giggle');
   }
   function change(fill: boolean) {
@@ -142,11 +151,16 @@ export function bath(s: Scene): Activity {
   }
   const choose=(p: Touch)=>pats.set(p.id,p.key==='tap' || (p.key!=='plug' && !full));
   return {
-    receive:kind=>({
-      action:'ride',size:.89,
-      to(out) { duck.body.localToWorld(out.set(.17,.68,.605)); },
-      onLand(){ if (!full) change(true); bounce(1); if (kind==='duck') bounce(0); },
-    }),
+    receive(kind) {
+      // Hold it off one cheek so a large flower never hides both eyes.
+      const stem=kind==='flower'||kind==='feather';
+      return {
+        action:'ride', size:.86,
+        to(out) { duck.body.localToWorld(out.set(.324,.492,.55)); },
+        orient(r) { if (stem) r.z=-1.14; },
+        onLand(){ if (!full) change(true); bounce(1); if (kind==='duck') bounce(0); },
+      };
+    },
     hint:()=>full?[mark(plug,0,.64),mark(plug,0,1.92)]:[mark(knob,0,0,.369)],
     down(p) {
       if(!full){choose(p);audio.material('metal',.46);return;}
@@ -224,6 +238,13 @@ export function bath(s: Scene): Activity {
       if(!held[1])duckX=T.MathUtils.damp(duckX,1.53+.493*Math.cos(swirl),4.8,dt);
       duck.root.position.set(duckX,.21+depth*.91+.059*Math.sin(2*t)+swimmers[1].dip,.23+.84*Math.sin(swirl));
       duck.root.rotation.y=-.45-.34*Math.cos(t*1.5)+Math.sin(swirl)*.61;
+      if (sailor) {
+        // Duck dips out from under the cap. It catches up just after his splash.
+        salute=Math.max(0,salute-1.68*dt);
+        const hop=still?0:Math.sin(Math.PI*salute);
+        sailor.position.y=.947+hop*.232-Math.min(swimmers[1].dip,0)*.36;
+        sailor.rotation.z=.145-.392*hop+(held[1] ? .19 : 0);
+      }
       if(leap<.78 && leap+dt>=.78 && full)spray.splash(fish.root.position.x,fish.root.position.z,.86);
       leap+=dt;lead=Math.max(0,lead-dt);
       const jump=still||leap>=.78?0:Math.sin(Math.PI*leap/.78);
@@ -289,7 +310,17 @@ function blanket(s:Scene){
   }
   cloth.geometry.setAttribute('color',new T.BufferAttribute(rgb,3));
   const patch=group(quilt,0,1.2,1.593);
-  patch.add(bead(0x322191,0,0,0,.314,.313,.081),star(0,0,.091,.469));
+  if (recall('quilt') === true) {
+    const heart=group(patch,0,-.024,.09);
+    heart.name='quilt-heart';
+    thankYou(heart);
+    heart.scale.setScalar(.48);
+    patch.add(bead(0x322191,0,0,0,.433,.411,.081));
+    studs(s,patch,P.cream,16,i=>{
+      const a=i*TAU/16;
+      return [.374*Math.cos(a),.357*Math.sin(a),.043,.043,.015,.013,a+Math.PI/2];
+    });
+  } else patch.add(bead(0x322191,0,0,0,.314,.313,.081),star(0,0,.091,.469));
   handle(patch,0,0,.05,.48,.395,.14);
   let fold=.129,goal=.129,held:number|undefined,start=0,last=-1;
   return {

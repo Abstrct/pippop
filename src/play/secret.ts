@@ -160,7 +160,16 @@ export function inside(s: Scene): Activity {
     box(g,0x451934,0,-.48,.654,.048,.185,.037,.017);
     g.add(part(geo.smile(),plastic(0x451934),0,-.532,.642,.214).rotateZ(PI));
   });
+  // Repeat the same brass keyhole on both faces. The red heart still
+  // flips on its own, so finding the key is always optional.
+  const keyhole=(g:T.Group,z:number)=>{
+    disc(g,P.sun,0,0,z,.284,.064).rotateX(PI/2);
+    ring(g,P.cream,0,0,z+.031,.25,.026);
+    orb(g,P.ink,0,.059,z+.048,.104,.104,.022);
+    disc(g,P.ink,0,-.063,z+.049,.043,.185,.092).scale.z=.239;
+  };
   const heart = part(heartGeo(),plastic(P.red),0,-1.706,.18,.791);
+  detail(heart,'workshop-lock',g=>keyhole(g,.142));
   front.add(heart);
   detail(bear,'flip-crown',g=>{
     const cap=at(g,0,1.18,.297);
@@ -183,7 +192,8 @@ export function inside(s: Scene): Activity {
     detail(hub, 'worker-axle:'+i, p=>{
       ring(p,[0xff9b16,0xd53245,0x087ce5][i],0,0,.216,side?.25:.304,.029);
       orb(p,P.ink,0,0,.218,.223,.223,.122);
-      screw(p,0,0,.316,.172);
+      if(side)screw(p,0,0,.316,.172);
+      else keyhole(p,.315);
       const r=side?.393:.523;
       star(p,r*cos(PI*.6),r*sin(PI*.6),.225,side?.111:.162,P.cream);
     });
@@ -191,19 +201,21 @@ export function inside(s: Scene): Activity {
     if (!side) g.scale.setScalar(1.18);
     return { hub, g, ...helper(g,i), side, bounce:0 };
   });
-  for (let i=0; i<5; i++) {
+  const bulbs=Array.from({length:5},(_,i)=>{
     const x=(i-2)*.435;
-    orb(back,[P.red,P.peach,P.sun,P.mint,P.sky][i],x,-1.93+.22*x*x,.11,.119);
-  }
+    return orb(back,[P.red,P.peach,P.sun,P.mint,P.sky][i],x,-1.93+.22*x*x,.11,.119);
+  });
   studs(s,back,0x4477ae,43,i=>{
     const a=i*TAU/43;
     return [2.414*cos(a),2.414*sin(a),.064,.045];
   });
   const lamp = star(back,0,2.008,.413,.66);
+  crew[1].hub.name='workshop-hub';
   let flip=0, open=false, work=0, angle=0, speed=0, play=0;
   let finger: number | undefined, pulled=0, press=0, dragged=false;
   const wheels=new Map<number,{i:number;radians:number;age:number}>();
   const axle=new T.Vector3();
+  let winding=0, fanfare=0;
   function around(i:number,p:Touch){
     crew[i].hub.getWorldPosition(axle);
     return Math.atan2(p.y-axle.y+.099,p.x-axle.x);
@@ -220,6 +232,36 @@ export function inside(s: Scene): Activity {
     audio.material((['metal','wood','rubber'] as const)[i],.37+.057*speed);
   }
   return {
+    receive(kind) {
+      if(finger!=null)return;
+      if(!open)start();
+      if(kind!=='key')return {
+        action:'bounce',returnToPocket:true,beats:3,size:.84,returnDelay:.25,
+        to(out,i){
+          if(open)back.localToWorld(out.set(crew[i].hub.position.x,-.56,1.3));
+          else heart.localToWorld(out.set(0,0,.88));
+        },
+        onLand(i){if(open)run(i);},
+      };
+      // The miniature is the crank itself. Turn it with the hub, using the
+      // bit at its foot as the pivot. A finger can stop it or reverse it.
+      let origin:number|undefined;
+      return {
+        action:'ride',returnToPocket:true,size:1.07,
+        to(out){
+          if(!open){heart.localToWorld(out.set(0,0,.88));return;}
+          const a=angle-(origin??angle);
+          back.localToWorld(out.set(-.48*sin(a),-.56+.48*cos(a),1.27));
+        },
+        orient(r){r.set(mat.rotation.x+PI,0,angle-(origin??angle));},
+        onLand(){
+          if(!open)return;
+          origin=angle;winding=4;fanfare=0;
+          run(1);audio.material('metal',.61);
+        },
+        returnDelay:()=>open&&winding?Infinity:0,
+      };
+    },
     down(p) {
       if(finger!=null)return;
       const inside=abs(p.x)<2.32 && p.y>1.04 && p.y<4.72;
@@ -270,6 +312,22 @@ export function inside(s: Scene): Activity {
       for(const loop of loops)loop.scale.setScalar(still?1:1+.042*sin(4*t)-.058*press);
       heart.scale.setScalar(still?.79:.79+.064*sin(t*4)-.115*press);
       eyes.scale.y=still?1:.1+.9*min(1,abs((t+1)%3.8-.52)*12);
+      if(winding>0){
+        winding=open?max(wheels.size?.68:0,winding-dt):0;
+        // One chasing light per tooth. At the end the whole crew jump,
+        // including the sleepy mechanic at the opposite end of the panel.
+        const tooth=Math.floor(angle*12/TAU);
+        if(winding && fanfare!==tooth && tooth%5===0){
+          for(const helper of crew)helper.bounce=1;
+          audio.material('metal',.54);
+        }
+        fanfare=tooth;
+        for(let i=0;i<bulbs.length;i++){
+          const bulb=bulbs[i],lit=winding && i===(tooth%5+5)%5;
+          bulb.scale.setScalar(lit?.208:.119);
+          bulb.position.z=lit?.286:.11;
+        }
+      }
       if (!back.visible) return;
       if(!wheels.size) {
         work=max(0,work-dt);
@@ -397,6 +455,7 @@ export function cheese(s: Scene): Activity {
   const core=disc(moon,0xe77917,0,0,-.19,1.122,.08);
   core.rotation.x=PI/2;
   const mouse=moonMouse(s.root);
+  mouse.g.name='moon-mouse';
   const stars = Array.from({length:12},(_,i)=>{
     const a=TAU*i/12;
     const r=i%3===1?.76:.35;
@@ -414,7 +473,7 @@ export function cheese(s: Scene): Activity {
     rind.forEach((piece,i)=>{piece.visible=!eaten.has(i);});
     old.dispose();
   }
-  function bite(p: Touch) {
+  function bite(p: Pick<Touch,'x'|'y'>) {
     if (empty) {
       empty=false; eaten.clear(); rebuild(); reset=1; happy=0;
       audio.chime('boing');
@@ -444,6 +503,24 @@ export function cheese(s: Scene): Activity {
   const held=new Map<number,{x:number;y:number}>();
   return {
     targets:()=>[],
+    receive(){
+      // Take a bite out of the very slice the little visitor lands on.
+      // If a hand gets there first, the adjacent slice still tastes good.
+      let index=0;
+      while(index<count&&eaten.has(index))index++;
+      const x=1.88*cos(index*sector),y=1.88*sin(index*sector);
+      return {
+        action:'bounce',size:.91,returnToPocket:true,returnDelay:.26,
+        to(out){
+          if(index===count)mouse.head.localToWorld(out.set(0,-.34,1.37));
+          else moon.localToWorld(out.set(x,y,.93));
+        },
+        onLand(){
+          if(empty){recoil=1;audio.chime('squeak');return;}
+          bite({x,y:y+moon.position.y});
+        },
+      };
+    },
     down(p){ held.set(p.id,{x:p.x,y:p.y}); bite(p); },
     up(p){ held.delete(p.id); },
     move(p){

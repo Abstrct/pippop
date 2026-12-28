@@ -8,6 +8,7 @@ import { portrait, storyPortrait } from '../ui/portrait';
 import { world } from '../world/world';
 import { carousel } from '../world/book';
 import { reducedMotion } from '../world/kit';
+import { fromDrawer } from '../play/book-trip';
 import { audio } from '../core/audio';
 import { wallet } from '../wallet/wallet';
 import { TOYS, isMatToy } from '../lore';
@@ -16,8 +17,10 @@ import type { Ctx, Screen } from './types';
 
 const PAGE_KEY = 'pippop.book.page';
 const PICK_KEY = 'pippop.book.pick';
+let lastPage=0, lastPick='';
 
-export function book(_ctx: Ctx): Screen {
+export function book(ctx: Ctx): Screen {
+  const trip=fromDrawer(ctx.from);
   const stage = world.renderer ? carousel((id) => showToy(id)) : null;
   const pace = () => { if (stage) stage.idlePacing = wallet.state === 'empty'; };
   pace();
@@ -36,7 +39,7 @@ export function book(_ctx: Ctx): Screen {
     return icon(name,size);
   };
   // a card answers a tap: it wiggles, squeaks and says its word (unless the sound is off)
-  const w = (ic: string | Node, word: string, ...eq: string[]) => h('button', { type: 'button', class: 'wcard', 'aria-label': word, onclick: (e: Event) => poke(e.currentTarget as HTMLElement, word) },
+  const w = (ic: string | Node, word: string, ...eq: string[]) => h('button', { type: 'button', class: 'wcard', 'aria-label': word, onclick: (e: MouseEvent) => poke(e.currentTarget as HTMLElement, word, e.detail===0) },
     typeof ic==='string' ? picture(ic,56) : ic, h('b', null, word), eq.length ? h('span', { class: 'eq' }, ...eq.map((e) => bit(e, 22))) : null);
   // a flow reads left to right; "a+b" is two symbols that go together (bonk the Bear, grab rocks)
   const flow = (story:number,...xs: string[]) => h('button', { type: 'button', class: 'flow', 'aria-label': xs.filter((x) => x !== '>').join(' then ').replace(/\+/g, ' '),
@@ -46,10 +49,7 @@ export function book(_ctx: Ctx): Screen {
       const row = e.currentTarget as HTMLElement;
       row.classList.add('explored');
       if(stage && world.ok) {
-        stage.tell(story,n=>{
-          row.classList.toggle('telling',n>=0);
-          [...row.children].forEach((el,i)=>el.classList.toggle('playing',i===2*n));
-        });
+        stage.tell(story,showBeat);
         return;
       }
       audio.chime('pop');
@@ -85,9 +85,12 @@ export function book(_ctx: Ctx): Screen {
     { ic: 'sky', word: 'Up', color: '#C9B5F0', body: () => [grid(w('moon', 'Moon'), w('cloud', 'Sky'), w('grass', 'Grass'), w('tub', 'Tub'))] },
     { ic: 'bear', word: 'Toys', color: '#FFB3C7', body: () => [grid(...toyCards())] },
   ];
-  let at = 0, pendingToy = '';
+  let at = lastPage, pendingToy = '';
   let flip: Animation | undefined;
-  try { at = Math.max(0, Math.min(pages.length - 1, Math.trunc(Number(sessionStorage.getItem(PAGE_KEY))) || 0)); } catch { /* first page */ }
+  try {
+    at=Math.max(0,Math.min(pages.length-1,Math.trunc(Number(sessionStorage.getItem(PAGE_KEY)??lastPage))||0));
+    lastPick=sessionStorage.getItem(PICK_KEY)??lastPick;
+  } catch { /* use this tab's copy */ }
 
   const tabs = pages.map((pg, i) => h('button', { type: 'button', class: 'book-tab', role: 'tab', id: 'book-tab-'+i,
     'aria-label': pg.word, 'aria-controls': 'book-page', title: pg.word, style: { '--c': pg.color }, onclick: () => turn(i) }, icon(pg.ic, 32)));
@@ -98,17 +101,36 @@ export function book(_ctx: Ctx): Screen {
   const next2 = h('button', { type: 'button', class: 'round turn-next book-turn2', 'aria-label': 'Next', onclick: () => turn(at + 1) });
   const prev = h('button', { type: 'button', class: 'round turn-prev book-turn', 'aria-label': 'Back', onclick: () => turn(at - 1) });
   const next = h('button', { type: 'button', class: 'round turn-next book-turn', 'aria-label': 'Next', onclick: () => turn(at + 1) });
-  const body = h('div', { class: 'book-body' }, prev, h('div', { class: 'book-leaf' }, title, page, h('div', { class: 'book-foot' }, prev2, more, next2)), next);
-  const el = h('div', { class: 'book', role: 'region', 'aria-label': 'Book' }, h('div', { class: 'book-tabs', role: 'tablist' }, ...tabs), body);
+  const show=h('a',{class:'book-show',hidden:true,draggable:false});
+  const body = h('div', { class: 'book-body' }, prev, h('div', { class: 'book-leaf' }, title, page, h('div', { class: 'book-foot' }, prev2, more, show, next2)), next);
+  const drawer=trip ? h('button',{class:'round book-return',type:'button','aria-label':'Back to all toys',onclick:()=>ctx.go(trip.link)},
+    h('span',{class:'book-grid','aria-hidden':'true'},h('i'),h('i'),h('i'),h('i'))) : null;
+  const el = h('div', { class: 'book', role: 'region', 'aria-label': 'Book' }, h('div',{class:'book-spine'},drawer,h('div', { class: 'book-tabs', role: 'tablist' }, ...tabs)), body);
+
+  function showBeat(story:number,n:number,ready:boolean) {
+    const rows=page.querySelectorAll('.flow');
+    rows.forEach((row,j)=>{
+      const playing=j===story;
+      row.classList.toggle('telling',playing);
+      row.setAttribute('aria-pressed',String(playing));
+      row.classList.toggle('invited',ready && j===(story+1)%rows.length);
+      [...row.children].forEach((el,i)=>el.classList.toggle('playing',playing&&i===2*n));
+      if(playing && n===0)row.scrollIntoView({block:'nearest',behavior:'instant'});
+    });
+  }
 
   function fill() {
     const pg = pages[at];
     title.replaceChildren(icon(pg.ic, 40), pg.word);
     page.replaceChildren(...pg.body());
-    let picked = ''; try { picked = sessionStorage.getItem(PICK_KEY) || ''; } catch { /* none */ }
-    if (/^\d+$/.test(picked)) page.querySelector(`[data-toy="${picked}"]`)?.classList.add('picked');
+    lastPage=at;
+    show.hidden=true;
     page.scrollTop = 0;
     if (pendingToy) { highlight(pendingToy); pendingToy = ''; }
+    else if (TOYS[+lastPick]) {
+      highlight(lastPick,false);
+      if(!show.hidden)page.querySelector('.picked')?.scrollIntoView({block:'nearest',behavior:'instant'});
+    }
     el.style.setProperty('--c', pg.color);
     tabs.forEach((t, i) => { t.tabIndex = i === at ? 0 : -1; t.setAttribute('aria-selected', String(i === at)); });
     page.setAttribute('aria-labelledby', tabs[at].id);
@@ -182,10 +204,14 @@ export function book(_ctx: Ctx): Screen {
   window.addEventListener('keydown', keys);
 
   /** A card's tap: it wiggles and squeaks, and the Book says its word out loud. */
-  function poke(c: HTMLElement, word: string) {
+  function poke(c: HTMLElement, word: string, keyboard:boolean) {
     c.classList.remove('wiggle-once'); void c.offsetWidth; c.classList.add('wiggle-once');
     audio.chime('squeak');
-    if (c.dataset.toy) { stage?.poke(c.dataset.toy); highlight(c.dataset.toy, false); }
+    if (c.dataset.toy) {
+      stage?.poke(c.dataset.toy);
+      highlight(c.dataset.toy, false);
+      if(keyboard)show.focus({preventScroll:true});
+    }
     if (audio.quiet || !('speechSynthesis' in window)) return;
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(word.replace(/!$/, '')); u.rate = 0.85; u.pitch = 1.3; speechSynthesis.speak(u); } catch { /* no voice */ }
   }
@@ -205,6 +231,11 @@ export function book(_ctx: Ctx): Screen {
     c.classList.remove('pulse');
     c.classList.add('picked');
     if (reveal) { void c.offsetWidth; c.classList.add('pulse'); }
+    lastPick=id;
+    show.href='#/play/show-'+id;
+    show.setAttribute('aria-label','Play Show with '+TOYS[+id].word);
+    show.replaceChildren(portrait(+id,38),h('i',{class:'play-mark'}));
+    show.hidden=false;
     try { sessionStorage.setItem(PICK_KEY, id); } catch { /* fine */ }
   }
 
@@ -224,7 +255,7 @@ export function book(_ctx: Ctx): Screen {
     world.frameInset(top,side ? below+8 : innerHeight - book.top + 8);
     // A sideways phone may fit a single row. Carry the story and its
     // highlighted picture together through a change of orientation.
-    const row=page.querySelector('.flow.telling');
+    const row=page.querySelector('.flow.telling, .wcard.picked');
     if (row) {
       const r=row.getBoundingClientRect(), clip=page.getBoundingClientRect();
       if (r.top < clip.top || r.bottom > clip.bottom)
@@ -235,7 +266,14 @@ export function book(_ctx: Ctx): Screen {
   window.addEventListener('resize', frame);
   const observer = observeRoom(frame, el, page);
   fill();
-  queueMicrotask(frame);
+  queueMicrotask(()=>{
+    if(!el.isConnected)return;
+    frame();
+    if (!show.hidden) {
+      stage?.poke(lastPick);
+      if(ctx.from==='#/play/show-'+lastPick)show.focus({preventScroll:true});
+    }
+  });
   requestAnimationFrame(frame);
   return { el, title: 'Book', leave() {
     unwatch();

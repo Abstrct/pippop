@@ -47,6 +47,8 @@ The [play review](docs/PLAY-REVIEW.md) covers the strongest interactions, what c
 
 The red triangle opens the playroom at `#/play/4`. The pictures in the middle open six trays of toys. Arrows follow the pictures in order, including the ninth toy in each tray. The same blue and red arrows turn pages throughout the game. The die finds an unvisited one until you've seen all 54. Home returns a guest to the welcome screen and a player to their mat. A second picture returns to the room you came from. Each toy has a direct link at `#/play/1` through `#/play/54`. Changing toys replaces the link so a single Back returns to the previous room.
 
+Open the toy drawer to find the purple Book. Its four squares take you back to the same tray. Beside the Book, a little photograph suggests somewhere else to play. Try tucking away a key in Wind Up. The drawer handle shows a picture of Underneath and the matching picture in the open drawer leads straight there. A child can always ignore it and choose any toy.
+
 | Tray | Left to right, starting at the top |
 |---|---|
 | Bear · 1–8 and 54 | Pats and spins, blanket peekaboo, contagious yawns, feather tickles, follow my finger, butterfly sneeze, best friends, pocket surprises, Giant Behind the Glass |
@@ -90,7 +92,19 @@ On a guest’s Sky card, **Play** brings that kind of animal to the front of the
 
 Guests open the Fridge on nine eggs. Tap a shell to open or close it. Arrows and sideways swipes turn through the shelves. On the empty Bonk rug, sweep across the three spring toys and change casts to find all nine animals.
 
-On the Book’s first page, tap a picture row to open a pop-up story. Press the row or the little stage to advance. With reduced motion on, each tap shows one complete pose. On the last page a picture brings a toy forward on the ride, and a tap on the ride opens the matching card.
+On the Book’s first page, tap a picture row to open a pop-up story. Press the row or the little stage to advance. With reduced motion on, each tap shows one complete pose. Drag on the stage to take over, even halfway through. Swipe on the paper to turn pages. When a little round window appears, try moving the last prop into it. Give the star to the Fridge, let Duck ride the wagon, then send the rock back to Digger. Each story also works by itself.
+
+On the last page a picture brings a toy forward on the ride. Tap the ride to see its card. The little curtain puts that actor in Show. Returning to the Book brings the same card back into view.
+
+### Stories between toys
+
+- **Borrow and return.** Each of the 43 toys with a pocket has a way to play with a guest. Try winding the hidden gears with the key, dangling a charm on the zipper, letting the mouse nibble moon cheese or dropping a bowling ball on Jelly. Borrowed treasures bounce back into the stitching. Gifts that friends accept can stay with them.
+- **Take a ride.** Tap a passenger on Train or a treasure Duck is holding to collect it again. If your pocket is full they swap places. Duck can carry the same flower through Duck World, Bath and Duck Trip. The little Train and Pippop Express share a passenger.
+- **Carrot ice cream.** Pull a vegetable into the pocket in Grow and give it to the ice cream cart. A cone with that topping pops back into the pocket. Send it on Train. Go straight to Little Gifts and the passenger hops into your pocket. Anything already there can ride back. Offer it to Bear, wait for the thank-you and visit Night Night. Put Bear to bed and look for the same heart on the quilt.
+- **Old friends.** Pick a hat and visit Copy Me. Finish a bead string and look at the butterfly in Achoo. A chick you hatched can help with the sprinkles at the cart. A spring animal from Bonk can visit Bonk Machine.
+- **Put on a show.** An edited Music Box pattern can play back with the puppets. The footlights follow the peg colours even on mute. Tap to start Parade and see the marchers answer the same pattern.
+
+All of these visits are optional and local. The toys keep only small choices in the browser when storage is available. No shared action is needed to finish a story.
 
 ## Playing on the Mat
 
@@ -132,6 +146,9 @@ Tap a toy to lift it onto its own stand. Pat it again, spin it or use the arrows
 | `pnpm smoke:magic` | Two fingers, the helper paw, a hug, a cloud surprise and catching stars |
 | `pnpm smoke:mess` | Paint, jam, flour, ice cream, washing, bubbles, interruption and reduced motion |
 | `pnpm smoke:mischief` | Catching Duck in three disguises and releasing the two-finger rainbow |
+| `pnpm smoke:together` | A crop on both trains, the quilt, Duck’s changing seats, Book and Show round trip and the footlights |
+| `pnpm smoke:landings` | Borrowing the key, tumbles, bubbles, Jelly and the Touch and Surprises trays |
+| `pnpm smoke:familiar` | Hats, butterfly colours, sailor cap, the Bonk visitor, the quilt and four shared-world toys |
 | `pnpm smoke:pocket` | Carrying a keepsake across reloads and between toys, dragging, cancelling and tapping |
 | `pnpm smoke:bear` | Touching and stretching the cheeks, sleep, wake, Pocket and returning to a prize |
 | `pnpm smoke:keepsakes` | Restoring Make toys, carrying colours and harvests between rooms, malformed or unavailable storage |

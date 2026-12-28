@@ -36,13 +36,44 @@ export function stepToy(id: number, direction: 1 | -1) {
   return order[(order.indexOf(id) + direction + order.length) % order.length];
 }
 
-export function tray(select: (id: number) => void, dismiss: () => void) {
+// One invitation, illustrated by the very same photograph as its drawer
+// tile. A treasure gets first choice, otherwise follow the current toy.
+export function invitation(id:number,kind?:string,aboard?:string) {
+  if (aboard && id===35) return 50;
+  if (aboard && id===20) return 31;
+  if (aboard && id===31) return 38;
+  if (aboard && id===38) return 20;
+  if (id===18 && kind==='heart')return 33;
+  if (kind) {
+    if (kind==='cone') return id===35 || id===50 ? 18 : 35;
+    if (kind==='flower' || kind==='daisy') return id===20 ? 31 : 20;
+    if (kind==='marble' || kind==='bead') return id===28 ? 34 : 28;
+    if (kind==='key' && id!==19) return 19;
+    if (kind==='trumpet' && id!==1) return 1;
+    if (kind==='balloon' && id!==16) return 16;
+    if (kind==='bowling ball' && id!==34) return 34;
+    if (['carrot','radish','turnip'].includes(kind) && id!==44) return 44;
+    if (id!==18 && id!==44 && id!==19) return 18;
+  }
+  const neighbour:Record<number,number>={
+    3:33,6:46,10:19,11:48,12:34,13:47,16:31,18:33,19:10,20:31,21:47,22:27,23:34,
+    25:30,26:28,27:25,28:42,29:51,30:48,31:49,32:33,33:3,34:42,35:50,36:30,
+    38:31,39:40,40:53,41:50,42:28,43:19,44:35,45:51,46:6,47:44,48:51,49:32,
+    50:18,51:48,52:31,53:42,54:14,
+  };
+  return neighbour[id];
+}
+
+export function tray(select: (id: number) => void, dismiss: () => void, book:(page:number)=>void) {
   let current = 0, shelf = 0;
   const tabs = ['Bear','Touch','Surprises','Sounds','Worlds','Make'];
   const pages = h('div',{class:'play-pages'});
   const keys = h('div',{class:'play-keys'});
+  const read=h('button',{type:'button',class:'play-round play-book','aria-label':'Book',onclick:()=>book(shelf)},
+    h('i',{class:'room-art',style:{'--room':'83.3333%'}}));
+  const doors=h('div',{class:'play-doors'},read);
   const drawer = h('div',{class:'play-drawer live',hidden:true,role:'group','aria-label':'All toys'},
-    h('div',{class:'play-tray'},pages,keys));
+    h('div',{class:'play-tray'},pages,keys),doors);
   function page(n: number, direction = 0) {
     shelf = n;
     for (const [i,b] of [...pages.children].entries()) b.setAttribute('aria-pressed',String(i === n));
@@ -60,13 +91,19 @@ export function tray(select: (id: number) => void, dismiss: () => void) {
   function turn(step: number) {
     page((shelf + step + sets.length) % sets.length,step);
   }
-  function open(id: number) {
+  function open(id: number, pocket?:DOMStringMap, at=trayFor(id), back?:number) {
     current = id;
+    doors.replaceChildren(read);
+    const visit=back ?? invitation(id,pocket?.contains,pocket?.aboard);
+    if (visit && visit!==id) doors.append(h('button',{
+      type:'button',class:'play-round play-visit','data-visit':visit,'aria-label':toys[visit-1][0],
+      onclick:()=>select(visit),
+    },picture(visit)));
     if (!pages.children.length) sets.forEach((key,i) => pages.append(
       h('button',{type:'button',class:'play-round','aria-label':tabs[i],onclick:()=>page(i,Math.sign(i-shelf))},icon(key,42))));
-    page(trayFor(id));
+    page(at);
     drawer.hidden = false;
-    keys.querySelector<HTMLElement>('[aria-current=true]')?.focus({preventScroll:true});
+    (keys.querySelector<HTMLElement>('[aria-current=true]') ?? keys.querySelector('button'))?.focus({preventScroll:true});
   }
 
   // A swipe across the pictures turns the tray. Capture only once the gesture

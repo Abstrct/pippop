@@ -98,12 +98,16 @@ function red(s:Scene):Activity {
   let race=0,answer=false,showTiny=false,miniPress=0,running=2,side=1,won=1;
   let burst:ReturnType<typeof confetti>|undefined;
   const aim=v(0,0), down=v(0,-1);
-  function playTrick(bigPop:boolean) {
+  function playTrick(bigPop:boolean,guest=-1) {
     if(grab)return;
-    if(!bag.length)bag.push(0,1,2,3,4);
-    let i=Math.floor(Math.random()*bag.length);
-    if(bag[i]===trick)i=(i+1)%bag.length;
-    trick=bag.splice(i,1)[0]; age=0;
+    if(guest>=0)trick=guest;
+    else{
+      if(!bag.length)bag.push(0,1,2,3,4);
+      let i=Math.floor(Math.random()*bag.length);
+      if(bag[i]===trick)i=(i+1)%bag.length;
+      trick=bag.splice(i,1)[0];
+    }
+    age=0;
     bear.squash(bigPop ? .98 : .49);
     ctx.sound((['duck','giggle','train','sneeze','boing'] as const)[trick]);
     burst?.();
@@ -113,12 +117,12 @@ function red(s:Scene):Activity {
     air=0;compress=1;kick=1;
     ctx.sound('boing');
   }
-  function release() {
+  function release(guest=-1) {
     pats++;race=0;answer=true;
     if(pats===2)inviteTiny=true;
     if(pats>=2)showTiny=true;
     const full=air>.82;
-    playTrick(full);
+    playTrick(full,guest);
     if(full){air=.16;kick=1;}
     if(pats%3===0){running=0;side=-side;}
   }
@@ -156,6 +160,19 @@ function red(s:Scene):Activity {
   const destination=new T.Quaternion();
   const unit=(x:number)=>clamp(x,0,1);
   return {
+    receive(kind){
+      // Let the visitor take a turn. Some guests can ask for a favourite
+      // trick without using up any of the five surprises in Bear's bag.
+      const trick=['duck','marble','rocket','feather','balloon'].indexOf(kind);
+      return {
+        action:'bounce',size:1.06,returnToPocket:true,returnDelay:.36,
+        to(out){cap.localToWorld(out.set(0,.564,0));},
+        onLand(){
+          dip=1;audio.material('rubber',.6);
+          if(!hands.size&&!hugs.size&&!grab)release(trick);
+        },
+      };
+    },
     targets:()=>hits,
     hint(){
       if(inviteTiny&&little.visible)return [mark(smallKey)];

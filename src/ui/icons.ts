@@ -166,6 +166,7 @@ const I: Record<string, Layer[]> = {
   club: [[C.red, 'M5 4h12l-3 4 3 4H5z'], ['none', 'M5 21V3']],
   mat: [[C.leaf, 'M2 13c0-3 4.5-5 10-5s10 2 10 5-4.5 5-10 5S2 16 2 13z'], [C.red, 'M2 13c0 3 4.5 5 10 5s10-2 10-5v2c0 3-4.5 5-10 5S2 18 2 15z']],
   wagon: [[C.red, 'M3 9h16l-2 7H5z'], ['none', 'M19 9l3-4'], [C.sun, 'M5 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0']],
+  'wagon-home': [[C.blue, 'M15 11V9q0-2-2-2h-2v3L5 5l6-4v3h2q5 0 5 5v2z'], [C.red, 'M5 11h17l-2 6H7z'], ['none', 'M5 11L2 7'], [C.white, 'M7 20a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 20a2 2 0 1 0 4 0 2 2 0 1 0-4 0']],
   fridge: [[C.white, 'M6 2h12v20H6z'], ['none', 'M6 9h12M9 5v2M9 12v3']],
   cup: [[C.sky, 'M6 8h12l-2 13H8z'], ['none', 'M12 8V3h4']],
   moon: [[C.sun, 'M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z']],

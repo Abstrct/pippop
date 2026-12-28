@@ -6,7 +6,9 @@ import { clubColor } from '../lore';
 import { live } from '../chain/live';
 import { arc, at, bead, clamp, disc, orb, pi, ring, star, V } from './network-kit';
 import { duckTrip, listen } from './network-pulse';
-import { detail, printMap, turned } from './network-finish';
+import { detail, printMap } from './network-finish';
+import { sailorCap } from './sailor-cap';
+import { recall, remember } from './memory';
 import type { Activity, PlayContext } from './types';
 
 /** The visiting duck in the room and the bath captain share a complete rig. */
@@ -67,21 +69,12 @@ export function sailor(parent: THREE.Group) {
     orb(p, 0xed4b12, 0, -.005, .24, .378, .079, .32);
     orb(p, 0xff7e7a, 0, .046, .295, .193, .045, .192);
   });
-  const hat = at(head, -.115, .684, .025);
+  const hat = sailorCap(head);
+  hat.position.set(-.115, .684, .025);
   hat.rotation.z = .145;
-  detail(hat, 'duck-cap', p => {
-    p.add(turned(P.white, [[0, .05], [.447, .05], [.548, .16], [.569, .249], [.54, .314], [.447, .356], [.27, .378], [0, .393]]));
-    disc(p, P.ink, 0, .039, 0, .478, .174, .452);
-    disc(p, P.sun, 0, .086, 0, .489, .027);
-    orb(p, P.ink, 0, -.002, .381, .412, .048, .297).rotation.x = .116;
-    orb(p, P.red, 0, .396, 0, .084, .045, .084);
-    orb(p, P.ink, 0, .202, .529, .153, .153, .063);
-    star(p, 0, .205, .589, .226);
-    for (const s of [-1, 1]) bead(p, P.sun, .393 * s, .053, .274, .041);
-  }).castShadow = true;
   let chirp = 0;
   return {
-    root, body,
+    root, body, jaw,
     squeak() { chirp = .54; },
     tick(t: number, dt: number, held = false, salute = 0) {
       chirp = Math.max(0, chirp - dt);
@@ -292,7 +285,10 @@ export function duckBath(ctx: PlayContext): Activity {
   const friends = new Map<number, (typeof pads)[number]>();
   const position = duck.root.position;
   const clampTo = THREE.MathUtils.clamp;
+  let captain = recall('captain') === true;
   function respond(side: number) {
+    // Only a hand on the pond sends Duck to the bath with his cap.
+    if (!captain) { captain = true; remember('captain', true); }
     // A single frame can contain an entire tap. Leave a raised wing as an
     // answer when the splash and the bounce have been turned off.
     salute = reducedMotion() && salute !== side ? side : 0;
@@ -303,6 +299,21 @@ export function duckBath(ctx: PlayContext): Activity {
     pads.forEach(p => { if (!p.held) p.bob = .626; });
   }
   return {
+    receive(kind) {
+      // The bill is a moving hinge. Keep hold of the present as the
+      // captain steers, salutes and dives. The bath duck shares this seat.
+      const stem = kind==='flower' || kind==='feather';
+      return {
+        action:'ride', size:stem ? 1.18 : .964,
+        to(out) { duck.jaw.localToWorld(out.set(stem ? .387 : .23, -.022, .742)); },
+        orient(r) { if (stem) r.z = -1.14; },
+        onLand() {
+          respond(1);
+          paddle(position.x,position.z,.94);
+          ctx.sound('duck');
+        },
+      };
+    },
     targets: () => [duck.root, pads[0].g, pads[1].g, pool],
     hint() {
       if (turns % 3 === 2) {

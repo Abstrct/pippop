@@ -5,6 +5,7 @@ import { readBlow } from '../game/war';
 import { P, confetti, glass, reducedMotion } from '../world/kit';
 import { cord, cutout } from '../world/craft';
 import { makeToy } from '../world/toys';
+import { lastPopUp } from '../world/popups';
 import { arc, at, bead, box, button, clamp, disc, orb, pi, ring, star, V } from './network-kit';
 import { ricochet } from './network-track';
 import { dial, detail, maple, screw } from './network-finish';
@@ -140,6 +141,11 @@ export function bonkDemo(ctx: PlayContext): Activity {
   track.root.scale.setScalar(1.06);
   const { barrel, pressure, wood } = mounting(root);
   const keys = pads(root);
+  const pet = lastPopUp();
+  if (pet) {
+    pet.hands.scale.setScalar(.34);
+    keys[0].add(pet.group, pet.hands);
+  }
   function marble() {
     const ball = orb(root, 0xfe4266, 0, 0, 0, .336);
     ring(ball, P.cream, 0, 0, 0, .971, .063).rotation.x = 1.14;
@@ -214,6 +220,22 @@ export function bonkDemo(ctx: PlayContext): Activity {
     return play;
   }
   return {
+    receive(kind) {
+      // Hitch a ride on the marble, including one already in flight.
+      // Follow its centre in root coordinates so the stripe spins underneath.
+      const aim = ['bubble','heart','flower'].includes(kind) ? 'bubble'
+        : ['balloon','kite','feather','rocket'].includes(kind) ? 'miss' : 'bear';
+      return {
+        action:'ride', size:.796, returnToPocket:true,
+        to(out) {
+          out.copy(ball.position);
+          out.y += .65;
+          root.localToWorld(out);
+        },
+        onLand() { if (progress >= 1 && !queued) { dip[0] = 1; launch(aim); } },
+        returnDelay: () => still ? .81 : progress >= 1 ? 0 : 2.1,
+      };
+    },
     hint() {
       const i = [0, 1, 2, 0, 3][turns % 5];
       if (i === 3) return [bear.root.localToWorld(new V(0, .928, .363))];
@@ -260,6 +282,23 @@ export function bonkDemo(ctx: PlayContext): Activity {
         const k = still ? (dip[i] === 1 ? 1 : 0) : clamp(dip[i] * 1.29);
         keys[i].position.y = (i ? .233 : .18) - k * .161;
         dip[i] = Math.max(0, dip[i] - dt * 2.1);
+      }
+      if (pet) {
+        // A pat still fires the same launcher. Watch the marble leave,
+        // duck at the last bounce and spring up to see where it landed.
+        const press = clamp((.18 - keys[0].position.y) / .161);
+        const look = still ? 0 : arc(clamp(progress));
+        const duck = still ? 0 : arc(clamp((progress - .81) * 5.25));
+        const lift = still ? 0 : arc(clamp((progress - 1) * 3.1));
+        const crouch = Math.max(press, duck);
+        pet.group.position.y = .696 - .19 * crouch + .326 * lift;
+        pet.group.scale.set(.331 + .027 * crouch, .331 - .126 * crouch, .331);
+        pet.group.rotation.set(-.41 - .284 * look, .61 * Math.sin((progress - .49) * pi) * look + .38 * lift,
+          .046 * Math.sin(t * 2.72) + .15 * lift);
+        pet.hands.position.y = .078 + .174 * lift;
+        pet.eyes.scale.y = 1 - .87 * crouch;
+        pet.ears[0].rotation.z = .32 + .73 * crouch - .28 * lift;
+        pet.ears[1].rotation.z = -pet.ears[0].rotation.z;
       }
       trails.forEach((trail, i) => { trail.visible = landings[i] === aiming; });
       const preload = presses.size ? 1 : 0;

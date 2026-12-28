@@ -218,6 +218,17 @@ export function snow(s: Scene): Activity {
     }
   }
   return {
+    receive:()=>({
+      action:'bounce',beats:2,size:.91,returnToPocket:true,
+      to(out,i){globe.localToWorld(out.set(i?1.243:-1.211,i?1.43:2.28,1.34));},
+      onLand(i){
+        const x=i?1.243:-1.211;
+        poof(x,i?1.43:2.28,1.34);
+        wind=i?6.1:-4.6;rest=0;
+        if(i && depth===1)uncover();
+        else {sprinkle(.18);audio.material('plush',.83);}
+      },
+    }),
     targets:()=>[],
     hint(){
       if(depth===1)return [mark(mound,0,1.71,.89)];

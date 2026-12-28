@@ -5,8 +5,8 @@ import { thread, type Fingers } from './thread';
 import { pocket } from './pocket';
 
 export function antics(id:number,root:T.Group,layer:T.Group,head:HTMLElement,
-    camera:T.PerspectiveCamera,activity:Activity,wake:()=>void) {
-  const patch=pocket(id,root,layer,head,camera,activity,wake);
+    camera:T.PerspectiveCamera,activity:Activity,wake:()=>void,invite:()=>void,fromTrain:boolean) {
+  const patch=pocket(id,root,layer,head,camera,activity,wake,invite,fromTrain);
   const rainbow=thread(id,layer);
   const duck=mischief(id,layer,camera,activity.lendCrown);
   return {

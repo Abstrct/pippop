@@ -197,6 +197,7 @@ export function garden(s: Scene): Activity {
   const obstacles = [at(s.root,-1.93,3.86,-.065,'bump0'), at(s.root,2.11,3.81,-.065,'bump1')];
   cap(obstacles[0]); petals(obstacles[1]);
   const bugs = [0,1,2].map(i => visitor(s.root,i));
+  bugs[1].body.name='garden-snail';
   const dots = s.batch(144,geo.ball(8),plastic(P.white));
   const ink=[0xff3281,0x8b39ec,0x087be9].map(c=>new T.Color(c));
   const goals = bugs.map((b,i) => star(s.root,b.bug.position.x,0,.023,.51,[cherry,violet,pool][i]));
@@ -238,6 +239,23 @@ export function garden(s: Scene): Activity {
     touch.drawing=true;
   }
   return {
+    receive(){
+      // The snail offers a lift on its shell. A path the child is
+      // already tracing takes priority over our trip to the daisy.
+      const snail=bugs[1];
+      return {
+        action:'ride',size:.883,returnToPocket:true,returnDelay:2.85,
+        to(out){snail.body.localToWorld(out.set(-.24,.924,.54));},
+        orient(r){r.z=snail.body.rotation.z;},
+        onLand(){
+          snail.hop=0;
+          if(freeBug(1)!==1 || snail.index<snail.route.length)return;
+          const target=obstacles[Number(snail.bug.position.x<=0)].position;
+          start(1,target);
+          append(1,{x:target.x+(target.x>0?-1.46:1.46),y:target.y>2.61?1.35:3.72});
+        },
+      };
+    },
     dispose(){wood.map?.dispose();},
     targets:()=>[...obstacles,...bugs.map(b=>b.bug)],
     pocketKey(id) {
@@ -484,6 +502,7 @@ export function treasure(s: Scene): Activity {
   box(chest,brass,0,1.87,0,4.39,.259,2.222,.117);
   box(chest,0x55135d,0,1.993,0,4.006,.133,1.916,.064);
   const lid=at(chest,0,1.98,-.96);
+  lid.name='treasure-lid';
   box(lid,red,0,.467,.96,4.28,1.032,2.112,.487);
   box(lid,brass,0,.024,.96,4.42,.204,2.28,.097);
   const lining=at(lid,0,-.09,.96);
@@ -538,13 +557,15 @@ export function treasure(s: Scene): Activity {
     item.spin=direction*[1,-5,2.3,1,5.45][item.i];
     item.squashV=3;
   }
+  function surprise() {
+    if(toys.every(o=>o.held))return;
+    let item;
+    do {item=toys[order[turn++%order.length]];} while(item.held);
+    return item;
+  }
   function grab(p:Touch) {
     const fresh=!p.key.startsWith('piece');
-    let item=toys[+p.key.slice(5)];
-    if(fresh) {
-      if(toys.every(o=>o.held))return;
-      do {item=toys[order[turn++%order.length]];} while(item.held);
-    }
+    const item=fresh?surprise():toys[+p.key.slice(5)];
     if(!item || item.held)return;
     fingers.set(p.id,{item,x:p.x,y:p.y,age:0,moved:false,chest:fresh});
     item.held=true;
@@ -633,6 +654,19 @@ export function treasure(s: Scene): Activity {
     }
   }
   return {
+    receive(kind){
+      // A miniature wakes up its full-sized twin. Other keepsakes
+      // spring the latch for a surprise like a tap on the chest.
+      const twin=toys[['spring','bowling ball','cube','feather','banana peel'].indexOf(kind)];
+      return {
+        action:'bounce',size:1,returnToPocket:true,returnDelay:.27,
+        to(out){latch.localToWorld(out.set(0,0,.68));},
+        onLand(){
+          const item=twin&&!twin.held?twin:surprise();
+          if(item){pop(item,true);showLift=true;}
+        },
+      };
+    },
     targets:()=>picks, down:grab,move:tug,
     pocketKey(id) {
       const hold=fingers.get(id);

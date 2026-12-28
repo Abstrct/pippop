@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
-import { P, heartGeo, part, confetti, plastic, ease, reducedMotion } from '../world/kit';
+import { remember } from './memory';
+import { thankYou } from './thank-you';
+import { P, confetti, plastic, ease, reducedMotion } from '../world/kit';
 import { small } from '../world/small';
 import { world } from '../world/world';
 import { Scene, clamp, TAU, mix, shade, at as v, handle, mark } from './land-kit';
@@ -79,17 +81,7 @@ function prizes(s:Scene) {
   const toys=Array.from({length:2},()=>undefined as ReturnType<Scene['toy']>|undefined);
   const heart=at(s.root);heart.name='bear-heart';
   // Bear ties a bow on his own little thank-you, ready to give back.
-  detail(heart,'bear-heart',b=>{
-    b.add(part(heartGeo(),plastic(P.red),0,0,0,1.18));
-    b.add(part(heartGeo(),plastic(0xff6085),0,0,.087,.951));
-    for(const d of [-1,1]){
-      const loop=ring(b,P.sun,d*.211,.623,0,.172,.061);
-      loop.scale.set(1.34,.727,2.02);loop.rotation.z=d*.538;
-    }
-    orb(b,P.sun,0,.536,.04,.131);
-    orb(b,P.cream,-.32,.343,.22,.11,.043,.044).rotateZ(.481);
-  });
-  face(heart,-.034,.227,.44);
+  thankYou(heart);
   const prizes=[ball,flower,train,pig,heart];
   function unpack(i:number){
     if(i<2||toys[i-2])return;
@@ -173,6 +165,9 @@ function gifts(s:Scene):Activity {
   const bear=s.toy(1,1.736,2.851,.07,-.18);
   const rig=bear.bear!;
   const paw=rig.right.position.clone();
+  const tongue=orb(rig.head,0xff667f,0,-.181,.52,.062,.081,.036);
+  tongue.name='little-lick';tongue.visible=false;
+  let dessert=false;
   bear.body.traverse(o=>{if(o instanceof T.Mesh)o.geometry=small(o.geometry);});
   const mat=shade(g,1.34,2.84,.017,-.18);
   const peep=at(g);
@@ -215,7 +210,7 @@ function gifts(s:Scene):Activity {
   let owner:number|undefined,carrier:Touch|undefined;
   const ribbons=new Map<number,{lift:number;side:number;last:number;shake:boolean}>();
   let extra=0;
-  const pos=v(0,0),source=v(0,0),carry=v(0,0),pocketPoint=v(0,0),vault=v(0,.74,.08);
+  const pos=v(0,0),source=v(0,0),carry=v(0,0),pocketPoint=v(0,0),vault=v(0,.74,.08),mouth=v(0,0);
   let shower:ReturnType<typeof confetti>|undefined;
   function sparkle(y:number,n=19,x=0){
     shower?.();shower=confetti(g,v(x,y,.84),{n,power:2.39,stars:true});
@@ -262,12 +257,12 @@ function gifts(s:Scene):Activity {
   }
   return {
     targets:()=>hits,
-    receive(){
+    receive(kind){
       pocketPoint.set(0,2.32,2.26);
       return {
         action:'ride',size:.89,
         to(out){out.copy(pocketPoint);},
-        onLand(){give(true);},
+        onLand(){dessert=kind==='cone';give(true);},
       };
     },
     hint(){
@@ -337,6 +332,7 @@ function gifts(s:Scene):Activity {
       if(prev<2.31&&!wrapping){
         gift=sendBack?4:-1;
         if(sendBack){
+          remember('quilt',true);
           clue='present';prizeAge=0;toss=1;
           sparkle(1.5,12,2.45);audio.chime('pop');
         }
@@ -400,6 +396,15 @@ function gifts(s:Scene):Activity {
       bear.root.rotation.y=-.534+.48*handoff;
       rig.head.rotation.x=.071*Math.sin(t*3)+.149*hug;
       rig.head.rotation.z+=.166*open-.29*hug;
+      // Look at the unlikely topping, glance up at the child, try a lick.
+      const taste=delivery && dessert && wrapping;
+      tongue.visible=taste && wrap>1.24 && wrap<1.63;
+      if(taste) {
+        const turn=still?0:hop(unit((wrap-.47)/.78));
+        rig.head.rotation.y+=.45*turn;
+        rig.head.rotation.z+=.27*turn;
+        tongue.scale.y=.081*(still?1:.61+.78*hop(unit((wrap-1.24)/.39)));
+      }
       rig.left.position.set(-paw.x+.103*hug,paw.y,paw.z+.298*hug);
       rig.right.position.set(paw.x-.103*hug,paw.y,paw.z+.298*hug);
       rig.left.rotation.z=-.698+1.291*hug-.524*open;
@@ -414,6 +419,12 @@ function gifts(s:Scene):Activity {
       }else if(wrapping){
         vault.set(mix(centre,.74,pass),.771+pass*.204+hug*.436,.08+pass*1.01+hug*.53);
         pos.lerpVectors(source,vault,unit(wrap/.49));
+        if(taste){
+          const lift=ease.inOut(unit(wrap/.716))*(1-ease.inOut(unit((wrap-1.59)/.68)));
+          rig.head.localToWorld(mouth.set(-.067,-.424,.621));
+          mouth.x-=.326*(1-hug);
+          pos.lerp(mouth,lift);
+        }
         if(delivery)pocketPoint.copy(pos);
       }else if(gift>=0){
         const bounce=still?0:1.319*hop(k)+1.57*hop(toss)+.271*Math.abs(sin(4*t))*(gift===0?1:.26);
