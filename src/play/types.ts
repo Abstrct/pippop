@@ -11,7 +11,7 @@ export interface PlayContext {
   // Tint the background (night, underwater, etc). Omit colour to restore sky.
   sky(color?: number): void;
   // Play a Sound sample if loaded, with existing synthesized fallback
-  sound(name: 'giggle' | 'sneeze' | 'duck' | 'train' | 'boing' | 'pop' | 'cat' | 'moo' | 'roar'): void;
+  sound(name: 'giggle' | 'sneeze' | 'duck' | 'train' | 'boing' | 'pop' | 'cat' | 'moo' | 'roar', pitch?: number): void;
   // True after leaving this activity
   gone(): boolean;
   // Live listeners should be quiet while choosing a toy or in a hidden tab.

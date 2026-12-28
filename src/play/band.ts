@@ -5,7 +5,7 @@ import { world } from '../world/world';
 import { audio } from '../core/audio';
 import { cast, cutout, oval, sheet, turned } from '../world/craft';
 import { detail, maple, screw } from './network-finish';
-import { controls, note, slider } from './band-kit';
+import { castShadows, controls, note, slider } from './band-kit';
 import { P, geo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { Scene, clamp, TAU, mix, mark, shade, studs, cord, at as v } from './land-kit';
 import { at, orb, disc, ring, star, box } from './network-kit';
@@ -17,18 +17,9 @@ const {sin,cos,PI} = Math;
 
 export function band(ctx:PlayContext):Activity {
   const s = new Scene(ctx);
-  const make = ({25:orchestra,26:tower,28:piano,29:animals,30:musicBox})[ctx.id]!;
+  const make = ({25:orchestra,26:tower,28:piano,30:musicBox})[ctx.id]!;
   const game=make(s);
-  // Feet, muzzles and little moving handles catch the key light. Keep
-  // shadow passes on the large silhouettes that fall across the players.
-  const size=new T.Vector3();
-  for(const {body} of s.toys)body.traverse(o=>{
-    if(!o.castShadow||!(o instanceof T.Mesh))return;
-    const shape:T.BufferGeometry=o.geometry;
-    if(!shape.boundingBox)shape.computeBoundingBox();
-    shape.boundingBox!.getSize(size).multiply(o.scale);
-    if(size.x*size.y*size.z<.1)o.castShadow=false;
-  });
+  castShadows(s);
   return s.finish(game);
 }
 
@@ -569,159 +560,6 @@ function piano(s:Scene):Activity {
       });
     },
     hint:()=>marching&&!swept?[mark(keys[0].jewel),mark(keys[7].jewel)]:[button.hint()],
-  };
-}
-
-function animals(s:Scene):Activity {
-  const g=s.root,hits=controls();
-  const pals=[s.toy(11,2.04,-2.936,.319,.54),s.toy(1,2.684,0,.319,-.63),s.toy(9,1.96,2.936,.319,.54)];
-  const button=slider(g,hits,true);
-  let silly=false,which=0,heard=0;
-  const badges=pals.map((toy,i)=>{
-    const key='toy'+i;
-    const {x,z}=toy.root.position,r=i===1?1.478:1.189,c=paint[i*2];
-    const foot=at(g,x,0,z,key);
-    shade(foot,r*1.237,0,.017,0);
-    detail(foot,'band-seat-'+i,p=>{
-      p.add(turned(0x163479,[[0,0],[r-.108,0],[r-.014,.072],[r,.155],[r-.028,.184],[0,.184]],48));
-      disc(p,0xffc72a,0,.125,0,r+.008,.042);
-    });
-    const spring=at(foot,0,.223);
-    const pad=disc(spring,c,0,0,0,r-.089,.181);
-    pad.castShadow=false;
-    ring(spring,P.cream,0,.034,0,r-.106,.076).rotation.x=PI/2;
-    shade(spring,r*.955,0,.094,0);
-    hits.add(foot,key,0,.149,0,r,.381,r,geo.cyl(1,1,1,16));
-    hits.add(toy.root,key,0,toy.height*.505,0,.54,toy.height*.56,.521);
-
-    // The raised outlines match the seats below. A child can tap either
-    // the little animal in the thought bubble or the toy doing the talking.
-    const y=[3.643,5.494,3.313][i];
-    const tag=at(g,x,y,.02,key);
-    detail(tag,'band-thought-'+i,p=>{
-      // Only the outside half of each plaque is visible.
-      const rim=turned(c,[[.87,-.099],[.931,-.04],[.952,.012],[.933,.088],[.869,.19],[.788,.203]],48);
-      rim.scale.z=.908;
-      p.add(rim.rotateX(PI/2),oval(P.white,0,0,.095,.883,.797,.249,34));
-      orb(p,P.white,-.432,-.788,.01,.163);
-      orb(p,P.white,-.582,-1.024,.022,.087);
-    });
-    hits.add(tag,key,0,0,.229,.982,.94,.476);
-    const faceplate=at(tag,0,0,.356);
-    const color=[0x86de53,0xffb34a,P.cream][i];
-    detail(faceplate,'band-animal-'+i,p=>{
-      if(i===0){
-        for(let j=-2;j<=2;j++){
-          orb(p,0xff9b16,j*.271,.524-.075*j*j,-.012,.148,.237,.116).rotation.z=-.452*j;
-        }
-      }
-      for(const d of [-1,1]){
-        if(i===1){
-          const ear=at(p,d*.423,.434,.036);
-          ear.rotation.z=-d*.331;
-          const tip=(c:number)=>turned(c,[[.213,-.108],[.227,-.032],[.212,.068],
-            [.133,.221],[.089,.273],[.049,.307],[0,.317]],22);
-          const shell=tip(color),lining=tip(0xff9a88);
-          shell.scale.z=.711;
-          lining.scale.set(.54,.682,.315);
-          lining.position.set(0,.015,.108);
-          ear.add(shell,lining);
-          for(const j of [0,1]){
-            orb(p,0x78332a,d*.554,-.053-j*.103,.236,.134,.015,.018).rotation.z=d*(.217-j*.386);
-          }
-        }
-        if(i===2){
-          orb(p,0x36213a,d*.639,.271,.005,.226,.147,.112).rotation.z=d*.336;
-          orb(p,0xffb942,d*.388,.503,.037,.115,.218,.116).rotation.z=-d*.223;
-        }
-      }
-      p.add(oval(color,0,0,0,.678,.553,.288,34));
-      if(i===2){
-        // The spot is painted on the curved forehead, leaving the eye clear.
-        p.add(sheet(0x47354f,4,24,(u,v)=>{
-          const a=v*TAU,r=u*(1+.067*sin(3*a));
-          const x=-.31+.153*r*cos(a),y=.321+.108*r*sin(a);
-          return [x,y,.289*Math.sqrt(Math.max(0,1-(x/.678)**2-(y/.553)**2))+.007];
-        }));
-      }
-      for(const d of [-1,1]){
-        p.add(oval(0x211537,d*.28,.112,.268,.082,.098,.051,16));
-        orb(p,P.white,d*.28-.019,.142,.315,.022);
-        orb(p,0xff8775,d*.443,-.039,.224,.088,.054,.022);
-      }
-      if(i===1){
-        for(let j=-1;j<=1;j++){
-          orb(p,0xdf6826,.135*j,.43,.166,.041,.099,.032).rotation.z=-j*.177;
-        }
-        for(const d of [-1,1])orb(p,P.cream,d*.112,-.079,.284,.165,.104,.058);
-        orb(p,0xbb2c43,0,-.043,.342,.067,.048,.034);
-      } else {
-        const snout=i===0?0xe3f789:0xffadb5;
-        p.add(oval(snout,0,-.112,.276,.348,.165,.103,22));
-        for(const d of [-1,1])orb(p,0x633147,d*.137,-.091,.369,.042,.048,.026);
-      }
-    });
-    const mouth=at(faceplate,0,i===1?-.152:-.251,i===1?.286:.254);
-    detail(mouth,'band-mouth',p=>{
-      p.add(part(geo.smile(),plastic(0x451839),0,0,0,.113).rotateZ(PI));
-      orb(p,0x451839,0,-.066,0,.11,.061,.019);
-      orb(p,0xff6686,0,-.093,.016,.067,.021,.008);
-    });
-    const tune=note(tag,.034,-.285,c);
-    tune.position.z=.473;
-    const heading=[.228,0,-.414][i];
-    return {faceplate,tag,y,tune,heading,mouth,spring,pad,c,life:0};
-  });
-  function sing(i:number) {
-    badges[i].life=1;
-    heard|=1<<i;
-    pals[i].squash(.93);
-    if(silly) s.ctx.sound((['roar','cat','moo'] as const)[i]);
-    else s.ctx.sound((['duck','giggle','train'] as const)[i]);
-  }
-  return {
-    receive:kind=>({
-      action:'bounce',size:.794,beats:kind==='duck'?3:2,
-      to(out,i){pals[i].root.localToWorld(out.set(0,pals[i].height,.11));},
-      onLand:sing,
-    }),
-    targets:hits.targets,
-    down(p) {
-      if (p.key==='switch'||(!p.key&&p.y<.7)) {
-        silly=!silly;
-        heard=0;
-        sing(which); which=(which+1)%3;
-      } else sing(p.key.startsWith('toy') ? Number(p.key.slice(3)) : p.x<-1.48 ? 0 : p.x>1.48 ? 2:1);
-    },
-    tick(t,dt) {
-      const still=reducedMotion();
-      button.tick(silly,dt);
-      badges.forEach((badge,i)=>{
-        const {tag,faceplate,tune,y,mouth,spring,pad,c,heading}=badge;
-        const life=badge.life=Math.max(0,badge.life-dt*1.2);
-        const k=still?0:life;
-        const beat=sin(k*PI*3)*k;
-        const lift=Math.max(0,beat);
-        spring.position.y=.223-.101*k**9+.039*lift;
-        const toy=pals[i].root;
-        toy.position.y=spring.position.y+.095+.147*lift;
-        toy.rotation.y=heading+.177*beat;
-        toy.rotation.z=.072*beat;
-        pad.material=plastic(c,{glow:life>.41?.39:0});
-        faceplate.visible=silly; tune.visible=!silly;
-        tag.position.y=y+(i===1?.103:.243)*lift;
-        tag.scale.setScalar(.911+.166*sin(k*PI)+.079*lift);
-        tag.rotation.z=.057*sin(i+t*2)+.145*beat;
-        mouth.scale.y=.876+.784*lift;
-        faceplate.rotation.y=.286*beat;
-        tune.rotation.z=.297*beat;
-      });
-    },
-    hint() {
-      if(!heard||heard===7)return [button.hint()];
-      const i=pals.findIndex((_,index)=>!(heard&(1<<index)));
-      return [mark(pals[i].root,0,pals[i].height*.592,.075)];
-    },
   };
 }
 

@@ -6,12 +6,11 @@ import { bath, night, snow } from './land-worlds';
 import { bubbles } from './land-soap';
 import { ducks } from './land-ducks';
 import { wind } from './land-wind';
-import { jelly } from './land-jelly';
 import { parade, train } from './land-train';
 import type { Activity, PlayContext } from './types';
 
 const lands: Record<number, (s: Scene) => Activity> = {
-  10: wind, 12: shake, 16: bubbles, 20: ducks, 31: bath, 32: snow, 33: night, 34: jelly, 35: train, 36: parade,
+  10: wind, 12: shake, 16: bubbles, 20: ducks, 31: bath, 32: snow, 33: night, 35: train, 36: parade,
 };
 export function land(ctx: PlayContext): Activity {
   const s = new Scene(ctx);

@@ -60,11 +60,16 @@ Tap or drag anywhere on the stage. Pause to see a hand demonstrate the gesture. 
 
 Playroom gestures never spend, sign or send a move. Toys 37–40 listen to public activity and can also be played during quiet moments. The visiting Duck changes stops every eight blocks within the public roster window. When storage is available, this browser remembers Bear's pats, spins and pocket prize, the peg pattern and the last paint pot. It also saves your animal parts, machine pieces and arrangements from the first eight Make toys. The rhythm game listens to taps only. No microphone or motion sensors are needed.
 
+- **Big Yawn** at `#/play/3` starts with one sleepy pat. Steer the yawn to a friend, pull up a blanket by its heart or tickle a foot. Drag a dream to another pillow. Wait for Bear to snore, then lift the sun to wake everyone.
 - **Achoo!** at `#/play/6` starts with a butterfly. Bring it to Bear’s nose, wait for a breath and pull it away. Try that three times. Cover the nose with another finger or catch the flying bubbles.
 - **Wind Up** at `#/play/10` lets you tap, hold or turn the key either way. Fill all five stars and watch the crown. Grab Bear in the air and keep winding with your other hand.
+- **Red Button** at `#/play/17` lets you race Bear to the button. Hold to puff him up and squeeze him to send the air back. Catch the surprises or try Bear’s little button.
+- **Little Gifts** at `#/play/18` opens one layer per tap. Lift the lid for a peek, shake the box or pull either loop of the bow. Hand Bear a prize or a pocket treasure and wait for his thank-you. Squeeze the chicken to start again.
 - **Duck World** at `#/play/20` opens with three pats, a long squeeze or a two-finger stretch. Slide Bear or Truck through the spiral to change just that friend. Pass them through again to bring them back. Move the clouds to make it rain ducklings. Pull Duck down or pinch to bring the whole room back.
+- **Animal Noises** at `#/play/29` lets you give Duck’s voice to Bear. Drag a bubble to a mouth to trade or onto another bubble to mix. Stretch or squeeze it to change pitch. Brush the row, hold two friends together or tap the bubbles to restore their voices.
 - **Music Box** at `#/play/30` plays each coloured peg as it passes the arrows. Tap to add or remove a peg, brush sideways to fill a row, or hold a spot while turning the crank. Stop the barrel with your finger and roll it either way.
 - **Snow Globe** at `#/play/32` lets you roll and stack three snowballs, knock the snowman’s head loose and wipe the mist off the glass. Shake up a blizzard to bury Bear. Pat the blinking eyes to let him out.
+- **Jelly** at `#/play/34` turns Bear’s landing into Duck’s takeoff. Press deeply to keep them bouncing. Catch a friend, bury a berry or light all three stars to flip the plate. Hold the middle star for a mountain. Sweep across the jelly to split it and pat the gap to join it.
 - **Pippop Express** at `#/play/50` starts with a pat on the train. Drag across the window to drive and steer. Another hand can pull the whistle. Choose a picture stop to fly flags on the village, paint together on a copy of the easel or grow the flowers. Pat the engine between the arrows to ride again. A stamp on each picture shows where you played. The train badge returns you to the platform.
 - **Animal Factory** at `#/play/51` has four heads, four bodies and four pairs of feet. Tap any part or slide a neighbour out of a window. The old piece waits in the opposite window. Change all three parts for a performance or tap the red triangle whenever you like.
 - **Flood** at `#/play/52` starts with a squeeze of a cloud. Pat twice or hold to fill the tank. Push Duck underwater, lift the truck and let go. Pull or tap the red plug and see what falls from the cloud next.
@@ -106,6 +111,11 @@ Tap a toy to lift it onto its own stand. Pat it again, spin it or use the arrows
 | `pnpm smoke:player` | Wind, cancel and replay the Mat, page through all 22 toys, preview away toys, check timers and visit the Fridge with signing disabled |
 | `pnpm smoke:graphics` | A missed first download, interrupted paint, rotation, graphics recovery and the paper box with photos blocked and storage full |
 | `pnpm smoke:idle` | Ten quiet seconds on the guest welcome screen, Book and shelf, then input, rotation and graphics recovery |
+| `pnpm smoke:yawn` | Redirecting a yawn, pillow prank, blanket gestures, dream swaps and sunrise |
+| `pnpm smoke:button` | Inflating Bear, catching surprises, second button, two hands and turn-taking |
+| `pnpm smoke:gifts` | Shakes, ribbon pulls, wrapping, pocket delivery, the chicken and the egg |
+| `pnpm smoke:noises` | Trading, mixing and restoring voices, harmonising, fallback and decoded pitch |
+| `pnpm smoke:jelly` | Catching riders, fruit, sustained bouncing, splitting, joining and flipping |
 | `pnpm smoke:achoo` | Breaths, interrupted sneezes, nose cover, bubbles and catching the butterfly |
 | `pnpm smoke:wind` | Short and full winds, reverse, catching Bear, two hands and cancelled holds |
 | `pnpm smoke:ducks` | Individual changes, cloud showers, stretches, pinches and persistent transformations |

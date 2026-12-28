@@ -58,7 +58,7 @@ function load(file: keyof typeof banks) {
 /** Start the selected toy's recording alongside its code. No speaker is
  * opened here, and purely synthesised toys never need the voice bank. */
 export function primeSound(id: number) {
-  if ([3,12,19,21,22,23,26,27,28,30,33,34,37,39].includes(id)) return;
+  if ([12,19,21,22,23,26,27,28,30,33,37,39].includes(id)) return;
   const voices = load('friends');
   if (id === 36) void load('parade');
   return voices;
@@ -75,7 +75,7 @@ const calls: Record<Voice, [seconds: number, contour: number[]]> = {
   roar:   [.293, [202,282,215,259,189,223,138,183,106]],
   moo:    [.406, [184,245,309,320,302,321,297,218,166]],
 };
-function imitate(key: Voice, bus: NonNullable<ReturnType<typeof audio.output>>) {
+function imitate(key: Voice, bus: NonNullable<ReturnType<typeof audio.output>>, pitch: number) {
   const [duration,contour] = calls[key];
   if (key==='sneeze') audio.material('brush',.94);
   if (key==='train') audio.material('breath',.78);
@@ -83,7 +83,7 @@ function imitate(key: Voice, bus: NonNullable<ReturnType<typeof audio.output>>) 
   const c = bus.context, t = c.currentTime;
   const voice = c.createOscillator(), g = c.createGain();
   voice.type = key==='giggle' || key==='train' ? 'sine' : 'triangle';
-  voice.frequency.setValueCurveAtTime(Float32Array.from(contour),t,duration);
+  voice.frequency.setValueCurveAtTime(Float32Array.from(contour, hz=>hz*pitch),t,duration);
   g.gain.setValueAtTime(0,t);
   g.gain.linearRampToValueAtTime(.14,t+.006);
   if (key==='giggle') {
@@ -116,7 +116,7 @@ export function soundBox() {
   const hide = () => { if (document.hidden) stop(); };
   window.addEventListener('pippop:mute', stop);
   document.addEventListener('visibilitychange', hide);
-  async function play(key: Voice | 'parade') {
+  async function play(key: Voice | 'parade', pitch: number) {
     const bus = audio.output();
     if (!bus || document.hidden) return;
     const now = performance.now(), parade = key === 'parade', start = generation;
@@ -127,7 +127,7 @@ export function soundBox() {
     // local response while the sample loads for the next tap.
     if (!parade && voices.size >= 4) return;
     if (!parade && !banks.friends.buffer) {
-      const voice = imitate(key,bus);
+      const voice = imitate(key,bus,pitch);
       voices.add(voice);
       voice.onended = () => release(voice);
       void load('friends');
@@ -141,7 +141,8 @@ export function soundBox() {
     }
     const v = bus.context.createBufferSource();
     const gain = bus.context.createGain();
-    const [at, length, rate] = parade ? [0, buffer.duration, 1] : samples[key];
+    const [at, length, normal] = parade ? [0, buffer.duration, 1] : samples[key];
+    const rate = parade ? normal : normal*pitch;
     const skip = parade ? 0 : skips.get(key) ?? 0, duration = length - skip;
     v.buffer = buffer; v.playbackRate.value = rate;
     v.connect(gain); gain.connect(bus.out);
@@ -155,11 +156,11 @@ export function soundBox() {
   }
   return {
     stop,
-    sound: (key: Voice | 'boing' | 'pop' | 'parade') => {
+    sound: (key: Voice | 'boing' | 'pop' | 'parade', pitch = 1) => {
       if (key === 'pop' || key === 'boing') audio.chime(key);
       else {
         const start = generation;
-        audio.whenReady(() => { if (generation === start) void play(key); });
+        audio.whenReady(() => { if (generation === start) void play(key, Math.max(.64, Math.min(1.58, pitch))); });
       }
     },
     dispose() {

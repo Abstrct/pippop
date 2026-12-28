@@ -5,7 +5,20 @@ import { cast, turned } from '../world/craft';
 import { P, geo, plastic, part, reducedMotion } from '../world/kit';
 import { at, box, disc, orb, ring } from './network-kit';
 import { detail } from './network-finish';
-import { mark } from './land-kit';
+import { mark, type Scene } from './land-kit';
+
+export function castShadows(s:Scene){
+  // Feet, muzzles and little moving handles catch the key light. Keep
+  // shadow passes on the large silhouettes that fall across the players.
+  const size=new T.Vector3();
+  for(const {body} of s.toys)body.traverse(o=>{
+    if(!o.castShadow||!(o instanceof T.Mesh))return;
+    const shape:T.BufferGeometry=o.geometry;
+    if(!shape.boundingBox)shape.computeBoundingBox();
+    shape.boundingBox!.getSize(size).multiply(o.scale);
+    if(size.x*size.y*size.z<.1)o.castShadow=false;
+  });
+}
 
 export function controls() {
   const hit = new T.MeshBasicMaterial({ visible: false });

@@ -155,6 +155,7 @@ export function duck(body: T.Group, eyes: T.Object3D[]) {
   }));
   face(body, 0, .745, .406, .906, eyes, false, .138);
   const bill = joint(body, 0, .635, .387);
+  bill.name = 'duck-bill';
   bill.add(cast('duck-bill', g => {
     g.add(oval(tangerine, 0, .016, .071, .145, .051, .129, 28), oval(0x9f3425, 0, -.006, .083, .13, .024, .111, 22));
     for (const s of sides) g.add(oval(0xaf4016, s*.043, .064, .064, .009, .004, .015, 10));

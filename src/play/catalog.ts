@@ -24,6 +24,11 @@ const individual = ['blocks','marbles','gears','treat','face','beads','garden','
 export const sets = ['bear','bubble','gift','music','choo','make'];
 type Maker = (ctx: PlayContext) => Activity;
 export const factories: Record<string, () => Promise<Maker>> = {
+  yawn: () => import('./big-yawn').then(m => m.make),
+  red: () => import('./red-button').then(m => m.make),
+  gifts: () => import('./little-gifts').then(m => m.make),
+  voices: () => import('./animal-voices').then(m => m.make),
+  jelly: () => import('./land-jelly').then(m => m.make),
   express: () => import('./express').then(m => m.make),
   factory: () => import('./factory').then(m => m.make),
   flood: () => import('./flood').then(m => m.make),
@@ -46,6 +51,11 @@ export const factories: Record<string, () => Promise<Maker>> = {
   network: () => import('./network').then(m => m.network),
 };
 export function family(id: number) {
+  if (id === 3) return 'yawn';
+  if (id === 17) return 'red';
+  if (id === 18) return 'gifts';
+  if (id === 29) return 'voices';
+  if (id === 34) return 'jelly';
   if (id <= 8 || id === 22 || id === 27) return 'bear';
   if (id === 14) return 'magic';
   if (id >= 41) return individual[id-41];

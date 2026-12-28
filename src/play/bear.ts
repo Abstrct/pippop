@@ -173,7 +173,10 @@ class Theatre {
   }
 }
 
-export function bear(ctx: PlayContext): Activity {
+// Big Yawn shares the theatre but loads its own scenery only on a visit.
+export { badge, clamp, crescent, dot, group, pink, pulse, shade, smooth, snooze, v, type Inlay, type Theatre };
+
+export function bear(ctx: PlayContext, bedtime?: (a: Theatre) => Activity): Activity {
   const a = new Theatre(ctx);
   const play = ({
     1: pats, 2: peekaboo, 3: bedtime, 4: tickle, 5: follow, 6: sneeze,
@@ -564,102 +567,6 @@ function peekaboo(a: Theatre): Activity {
       } else { a.bear.root.rotation.y = 0; a.paws(1.53 + cover * .8 + .66 * jump); }
     },
     hint: () => target ? [a.pointOn(tab), { x: 0, y: .73, z: 1.94 }] : [a.pointOn(tab)],
-  };
-}
-
-function bedtime(a: Theatre): Activity {
-  const duck = a.toy(11, 'duck', 1.87, -2.65, .52, .38);
-  const pig = a.toy(18, 'pig', 1.82, 2.6, .52, .38);
-  const sun = a.toy(22, 'sun', 1.54, 2.63, 2.78, -1.33);
-  a.bear.root.scale.setScalar(2.25); a.bear.root.position.y = .48;
-  const friends = [a.bear, duck, pig, sun];
-  const bubble = snooze(a);
-  const lids = friends.map(c => c.eyes.map(eye => {
-    const { x, y, z } = eye.position, r = eye.scale.x;
-    const lid = part(geo.smile(), plastic(0x341832), x, y + .24 * r, z + .26 * r, r, .62 * r, r)
-      .rotateY(Math.sign(x) * .36).rotateZ(PI);
-    lid.visible = lid.castShadow = false; eye.parent!.add(lid); return lid;
-  }));
-  function sleepy(i: number, closed: boolean) {
-    friends[i].look({ sleep: closed });
-    lids[i].forEach((lid, j) => { lid.visible = closed; friends[i].eyes[j].visible = !closed; });
-  }
-  const moon=crescent(a.root,-2.76,4.38,-.78,1.075);
-  moon.userData.pick='moon';
-  const stars = Array.from({ length: 11 }, (_, i) => {
-    const m = badge('star', i % 2 ? P.sun : P.white, i * .74 - 3.7, 4.5 + .88 * sin(i * 2.11), -1.9, .32);
-    a.root.add(m); return m;
-  });
-  const pillows = [pink, blue, jade];
-  const cushion = new RoundedBoxGeometry(2.21,.56,1.94,4,.275);
-  const p = cushion.getAttribute('position');
-  for(let j=0;j<p.count;j++) {
-    const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
-    const dimples=.24*Math.pow(abs(x*z),2);
-    p.setY(j,y*(1-dimples)-.065*(1-min(1,x*x+z*z)));
-    p.setZ(j,z*(1+.054*x*x));
-  }
-  cushion.computeVertexNormals();
-  for (const [i, toy] of friends.entries()) {
-    const { x, z } = toy.root.position;
-    if (i === 3) {
-      a.inlay(a.root,Array.from({length:5},(_,j)=>[P.white,x+(j-2)*.443,2.72,z+.18,.479,.46-.119*abs(j-2),.55]),geo.ball(16));
-    } else {
-      const pillow = group(a.root, toy.root.userData.pick, x, .29, z);
-      pillow.add(part(cushion,felt(pillows[i])));
-      const seam=new THREE.CatmullRomCurve3([v(-1.06,0,-.93),v(-1.126,0,0),v(-1.06,0,.93),
-        v(-.74,0,1.02),v(0,0,.998),v(.74,0,1.02),v(1.06,0,.93),v(1.126,0,0),v(1.06,0,-.93),
-        v(.74,0,-1.02),v(0,0,-.972),v(-.74,0,-1.02)],true);
-      pillow.add(part(new THREE.TubeGeometry(seam,56,.035,6,true),felt(P.cream)));
-      a.inlay(pillow,Array.from({length:11},(_,j)=>{
-        const x=(j-5)*.166;return [P.cream,x,.125,.951+.043*x*x,.056,.017,.035];
-      }));
-      shade(a.root, x, 1.62, z);
-    }
-  }
-  let order: number[] = [], start = 0, index = 0, night = false, bearAsleep = false;
-  function wake() {
-    friends.forEach((c, i) => { sleepy(i, false); c.squash(.48); });
-    a.ctx.sky(); order = []; index = 0; night = bearAsleep = false;
-    audio.chime('wake'); a.burst(1, 3, .5);
-  }
-  function startYawning(p: Touch) {
-    if (night) return wake();
-    if (order.length) { start = min(start, a.time - .81); return; }
-    const pick = friends.findIndex(c => c.root.userData.pick === p.key);
-    const first = pick < 0 || pick === 3 ? 0 : pick;
-    order = [first, (first + 1) % 3, (first + 2) % 3, 3];
-    start = a.time; audio.chime('nap');
-  }
-  return {
-    down: startYawning,
-    tick(t) {
-      if (order.length && !night) {
-        const i = order[index], c = friends[i];
-        const k = pulse((t - start) / .98);
-        c.body.scale.y *= 1 + .12 * k;
-        c.body.rotation.z = -.12 * k;
-        for (const e of c.eyes) e.scale.y *= 1 - .89 * k;
-        if (c === a.bear) { a.mouth(k); a.paws(.52 + 1.58 * k); a.rig.head.rotation.x -= .21 * k; }
-        if (t - start >= .98) {
-          sleepy(i, true); c.body.rotation.z = .22;
-          if (c === a.bear) { a.mouth(0); a.paws(.55); bearAsleep = true; }
-          index++; start = t;
-          if (index === order.length) {
-            night = true; a.ctx.sky(0x364488); audio.chime('nap');
-          } else audio.chime('boop');
-        }
-      }
-      // Sleeping toys pause their idle animation so hold the head in its resting pose.
-      if (bearAsleep) a.rig.head.rotation.set(.06, -.12, .18);
-      bubble(bearAsleep ? 1 : 0, t);
-      stars.forEach((m, j) => {
-        m.visible = night || j < index * 2;
-        m.scale.setScalar(reducedMotion() ? .32 : .28 + .092 * sin(t * 2.9 + j));
-      });
-    },
-    hint: () => night ? [a.pointOn(sun.body, 0, .95)] : [a.pointOn(a.rig.tie, 0, -.06, .05)],
-    dispose() { a.ctx.sky(); },
   };
 }
 

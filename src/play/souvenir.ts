@@ -69,7 +69,8 @@ export function copyOf(id:number,key:string,root:T.Group):Treasure {
   // the room swaps its cast. A tap on the patch uses the room's emblem.
   if (key) root.traverseVisible(o=>{
     if (o.userData.pick!==key) return;
-    if (o.userData.playType) kind=names.get(o.userData.playType)??kind;
+    if (kinds.has(o.userData.keepsake)) kind=o.userData.keepsake;
+    else if (o.userData.playType) kind=names.get(o.userData.playType)??kind;
   });
   return {kind,tint};
 }

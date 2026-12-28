@@ -1,12 +1,13 @@
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { paint } from './paint';
-import { P, geo, part, plastic, felt, confetti, heartGeo, reducedMotion, ease } from '../world/kit';
+import { P, geo, part, plastic, felt, heartGeo, reducedMotion, ease } from '../world/kit';
 import { Scene, clamp, TAU, mix, shade, studs, cord, at as v } from './land-kit';
 import { detail } from './network-finish';
 import { at, orb, disc, ring, star, box, face } from './network-kit';
 import type { Activity, PlayContext, Touch } from './types';
 import { cheese, inside } from './secret';
+import { buzzer } from './buzzer';
 import { garden, treasure } from './visitors';
 
 const {sin,cos,PI,abs,max,min} = Math;
@@ -14,26 +15,8 @@ const candy = [0xfb2359,0xff9e11,0x18c983,0x207afb,0x853fdb,0xff699c];
 
 export function surprise(ctx:PlayContext):Activity {
   const s = new Scene(ctx);
-  const make = ({9:squish,11:paint,13:clouds,15:zip,17:red,18:gifts,19:inside,21:garden,23:treasure,24:cheese})[ctx.id]!;
+  const make = ({9:squish,11:paint,13:clouds,15:zip,19:inside,21:garden,23:treasure,24:cheese})[ctx.id]!;
   return s.finish(make(s));
-}
-
-function buzzer(s: Scene, p:T.Group, key:string) {
-  const g=at(p,0,0,0,key);
-  disc(g,0x152158,0,.075,0,.674,.14,.64);
-  ring(g,0x1677cf,0,.094,0,.658,.039).rotation.x=PI/2;
-  ring(g,P.sun,0,.164,0,.605,.061).rotation.x=PI/2;
-  ring(g,P.cream,0,.184,0,.541,.072).rotation.x=PI/2;
-  disc(g,P.ink,0,.177,0,.53,.094);
-  studs(s,g,P.cream,24,i=>[.667*sin(i*TAU/24),.058,.667*cos(i*TAU/24),.018]);
-  const cap=at(g,0,.18);
-  disc(cap,0xc81738,0,.121,0,.45,.25);
-  ring(cap,0xff3654,0,.224,0,.437,.037).rotation.x=PI/2;
-  orb(cap,P.red,0,.248,0,.456,.165,.456);
-  const mark=star(cap,0,.407,0,.319,P.white);
-  mark.scale.z=.045;
-  mark.rotation.x=-PI/2;
-  return cap;
 }
 
 // Squash along the contact normal. The plush, rubber, balloon and hard button have
@@ -446,208 +429,5 @@ function zip(s:Scene):Activity {
       const ring=loop.getWorldPosition(new T.Vector3());
       return [ring,{x:target>.5?-3.48:3.48,y:ring.y,z:ring.z}];
     },
-  };
-}
-
-function red(s:Scene):Activity {
-  const {root:g,ctx}=s;
-  const bear=s.toy(1,2.84,0,.029,-1.12);
-  const rig=bear.bear!;
-  const big=at(g,0,.012,1.63,'press');big.scale.setScalar(3.03);
-  const cap=buzzer(s,big,'press');
-  const glasses=at(rig.head,0,.056,.387);
-  box(glasses,0xffa41b,0,.025,0,.129,.057,.065,.027);
-  for(const d of [-1,1]) {
-    ring(glasses,P.red,d*.19,0,0,.166,.042);
-    orb(glasses,0x282852,d*.19,0,.01,.15,.15,.04);
-    orb(glasses,0x98eaff,d*.19-.035,.05,.052,.07,.017,.016).rotation.z=.5;
-    star(glasses,d*.19+.058,-.047,.052,.071,P.sun);
-  }
-  const flock=Array.from({length:5},()=>{
-    const duck=s.toy(11,.97);
-    duck.root.traverse(m=>{m.castShadow=false;});
-    return duck;
-  });
-  const whiskers=at(rig.head,0,-.139,.429);
-  for(const d of [-1,1]) {
-    orb(whiskers,P.ink,.16*d,0,0,.2,.077,.047).rotation.z=-.26*d;
-    orb(whiskers,P.ink,.345*d,-.008,0,.086,.042,.046).rotation.z=.53*d;
-  }
-  const caper=at(g);
-  const rocket=s.toy(2,1.55,0,0,0,caper);
-  const flare=at(caper);
-  orb(flare,P.peach,0,-.124,0,.227,.546,.22);
-  orb(flare,P.sun,0,-.099,.096,.168,.357,.173);
-  const held=new Set<number>(),bag:number[]=[];
-  let trick=-1,age=6,stop:ReturnType<typeof confetti>[]=[];
-  function press(p:Touch){
-    held.add(p.id);
-    if(age<.116)return;
-    // A full round gives every surprise once, including the two costumes.
-    if(!bag.length)bag.push(0,1,2,3,4);
-    let i=Math.floor(Math.random()*bag.length);
-    if(bag[i]===trick)i=(i+1)%bag.length;
-    age=0; trick=bag.splice(i,1)[0];
-    audio.chime('bonk');bear.squash(.8);
-    for(const clear of stop)clear();
-    stop=[-1,1].map(d=>confetti(g,v(2.56*d,.991,1.42),{stars:true,n:13,power:2.71}));
-  }
-  return {
-    down:press,
-    up(p){held.delete(p.id);},
-    tick(t,dt){
-      age+=dt;
-      const still=reducedMotion();
-      const k=still?+(age<4):min(ease.back(min(1,age*3.79)),max(0,4-age)*2);
-      cap.position.y=.18-.188*(held.size?1:max(0,1-age*2.75));
-      rig.head.rotation.y=age<.46?.232*sin(t*20):.161*sin(t*3)*k;
-      rig.head.rotation.x=.056*max(0,1-age/2.82);
-      glasses.visible=trick===1&&k>0; whiskers.visible=trick===3&&k>0;
-      glasses.scale.setScalar(max(.001,k));whiskers.scale.setScalar(max(.001,k));
-      bear.root.rotation.z=trick===4?sin(t*3)*.212*k:0;
-      rig.head.scale.setScalar(1+(trick===4?.74*k:0));
-      flock.forEach((d,i)=>{
-        d.root.visible=trick===0&&k>0;
-        const a=(i-2)*.853+.32*sin(2.94*t);
-        d.root.position.set(3.43*sin(a),1.97+2.72*cos(a)+.142*sin(t*7+i),.34);
-        d.root.scale.setScalar(max(.01,k));d.root.rotation.z=-.36*sin(a);
-      });
-      caper.visible=rocket.root.visible=trick===2&&k>0;
-      const a=t*3.61+1.08;
-      caper.position.set(3.26*sin(a),1.48+2.77*abs(cos(a)),.79);
-      caper.rotation.z=-1.14*cos(a);
-      caper.scale.setScalar(max(.001,k));
-      flare.scale.y=.946+.243*sin(t*23);
-      if(age-dt<.46&&age>=.46) ctx.sound((['duck','giggle','train','sneeze','boing'] as const)[trick]);
-    },
-    targets:()=>[],hint:()=>[cap.getWorldPosition(new T.Vector3()).add(v(0,1.204))],
-    dispose(){for(const clear of stop)clear();},
-  };
-}
-
-function gifts(s:Scene):Activity {
-  const g=s.root;
-  const shadow=shade(g,2.66,0,.02,0);
-  const boxes=candy.slice(0,5).map((color,i)=>{
-    const gift=at(g),top=at(gift,0,2.81);
-    box(gift,color,0,1.36,0,3.75,2.69,2.72,.25);
-    box(gift,P.sun,0,1.36,0,.59,2.7,2.8,.08);
-    box(gift,P.sun,0,1.36,0,3.81,2.7,.56,.053);
-    studs(s,gift,0xffddd9,24,j=>[(j%6-2.5)*.531,.38+Math.floor(j/6)*.611,1.36,.069,.069,.032]);
-    box(top,0xa51646,0,-.331,0,3.876,.132,2.909,.062);
-    box(top,color,0,0,0,4.04,.68,3.04,.19);
-    box(top,P.sun,0,0,0,.62,.735,3.15,.088);
-    box(top,P.sun,0,.025,0,4.103,.731,.594,.069);
-    for(const d of [-1,1]) {
-      const bow=ring(top,P.sun,.613*d,.888,0,.426,.105);
-      bow.scale.set(1.53,.874,2.78); bow.rotation.z=.44*d;
-      box(top,P.sun,d*.442,.422,.661,.361,.094,1.442,.041).rotation.y=.642*d;
-      box(top,P.cream,d*.198,-.01,1.589,.042,.665,.018,.008);
-      box(gift,P.cream,d*.198,1.25,1.411,.042,2.406,.018,.008);
-      star(gift,d*1.013,1.3,1.39,.64);
-    }
-    box(top,0xffaf12,0,.652,.063,.59,.622,.755,.216);
-    return {gift,top,size:1.17-i*.185};
-  });
-  const bird=at(g),head=at(bird,0,4.03),eyes=at(head);
-  detail(bird,'squeaker-belly',b=>{
-    orb(b,P.sun,0,1.55,0,1.38,1.343,1.122);
-    orb(b,0xffec88,0,1.36,.725,.997,.939,.528);
-    for(const d of [-1,1]) {
-      disc(b,P.peach,d*.592,.48,0,.131,.57);
-      for(const j of [-1,0,1])orb(b,0xff7422,d*.611+j*.215,.182,.308,.199,.181,.62-.12*j*j).rotation.y=j*.31;
-    }
-    ring(b,P.red,0,2.77,0,.577,.128).rotation.x=PI/2;
-    ring(b,P.peach,0,2.624,.754,.151,.031);
-    orb(b,0xff9617,0,2.44,.889,.204);
-    orb(b,P.sun,0,2.46,.919,.199,.19,.198);
-    orb(b,P.ink,0,2.397,1.112,.042,.061,.018);
-    orb(b,P.cream,-.067,2.534,1.086,.061,.031,.016).rotation.z=.361;
-  },'rubber');
-  const neck=disc(bird,P.sun,0,3.04,0,.493,1);
-  const wings=[-1,1].map(d=>{
-    const wing=at(bird,d*1.091,2.079,.297);
-    detail(wing,'squeaker-wing'+d,b=>{
-      orb(b,0xffad13,d*.129,-.304,0,.497,.713,.39);
-      for(let i=0;i<3;i++){
-        orb(b,0xffbd1e,d*(i*.23-.083),-.687+i*.121,.104,.207,.573-i*.049,.27);
-        orb(b,0xffed82,d*(i*.23-.083),-.721+i*.121,.357,.061,.129,.057);
-      }
-    });
-    return wing;
-  });
-  detail(head,'squeaker-head',b=>{
-    orb(b,P.sun,0,0,0,1.198,1.083,1.027);
-    for(let i=-1;i<=1;i++)orb(b,P.red,i*.341,.994,0,.233,.521-.14*i*i,.237).rotation.z=-i*.46;
-    for(const d of [-1,1]){
-      orb(b,0xff7e67,d*.801,-.185,.77,.222,.136,.069);
-      orb(b,P.red,d*.136,-.883,.608,.191,.432,.178);
-    }
-    orb(b,0xff7214,0,-.293,1.036,.481,.226,.552).rotation.x=.094;
-    for(const d of [-1,1])orb(b,0x8e3714,d*.152,-.121,1.31,.047,.029,.061);
-  });
-  for(const d of [-1,1]) {
-    orb(eyes,P.white,d*.426,.213,.848,.371,.447,.271);
-    orb(eyes,P.ink,d*.392,.184,1.076,.161,.208,.093);
-    orb(eyes,P.white,d*.392-.045,.267,1.154,.051);
-  }
-  const beak=at(head,0,-.33,.888);
-  orb(beak,0xa0232f,0,-.034,.233,.481,.077,.404);
-  orb(beak,P.peach,0,-.115,.228,.509,.122,.412);
-  orb(beak,P.pink,0,-.02,.436,.241,.056,.157);
-  let index=0,age=10,reset=0,squeeze=0,speed=0,stop:ReturnType<typeof confetti>|undefined;
-  let finger:number|undefined;
-  return {
-    down(p){
-      if(finger!=null || age<.089)return;
-      if(index===5) {
-        finger=p.id; speed=7; reset=0; audio.chime('squeak'); return;
-      }
-      index++; age=0;
-      if(index===5){s.ctx.sound('duck');audio.chime('yay');}
-      else audio.bell(392+index*170,.2,.71);
-      stop?.();stop=confetti(g,new T.Vector3(0,index===5?2.75:1.53,0),{n:index===5?48:14,stars:true,power:2.2});
-    },
-    up(p,cancelled) {
-      if(p.id!==finger)return;
-      finger=undefined;
-      if(!cancelled) {reset=1.29;audio.chime('boing');}
-    },
-    tick(t,dt){
-      age+=dt;
-      const still=reducedMotion();
-      if(reset>0 && (reset=max(0,reset-dt))===0){index=0;age=0;}
-      const k=still?1:min(1,age*2.15);
-      boxes.forEach(({gift,top,size},i)=>{
-        const opening=i===index-1;
-        gift.visible=i===index||(opening&&k<1);
-        if(!gift.visible)return;
-        gift.scale.setScalar(max(.001,size*(opening?1-k*k:ease.back(k))));
-        gift.position.y=opening?0:.026+1.72*sin(k*PI);
-        if(!opening) shadow.scale.set(6.33*size,4.11*size,1);
-        gift.rotation.y=sin(t*1.98)*.19;
-        top.position.x=opening?(i%2?-1:1)*k*5:0;
-        top.position.y=2.81+(opening?2.85*k:.084*abs(sin(t*4)));
-        top.rotation.z=opening?(i%2?1:-1)*k*1.53:0;
-      });
-      bird.visible=index===5;
-      if(!bird.visible)return;
-      for(let i=0;i<3;i++){
-        speed+=dt*((finger!=null?.926:0)*161-squeeze*161-speed*8)/3;
-        squeeze=clamp(squeeze+speed*dt/3,-.28,1);
-      }
-      const q=still?+(finger!=null)*.594:squeeze;
-      shadow.scale.set(3.8,2.92,1);
-      bird.scale.setScalar(max(.001,ease.back(k)*(still?1:min(1,(reset||1)*3))));
-      head.position.y=4.064+.109*sin(5*t)-.928*q;
-      head.rotation.z=.139*sin(t*4.89)+.19*q;
-      neck.position.y=(2.58+head.position.y)/2;
-      neck.scale.y=head.position.y-2.58;
-      eyes.scale.y=.12+.88*min(1,abs((t+1)%3.92-.273)*12);
-      beak.rotation.x=.432+.28*sin(t*9.51)+.39*q;
-      wings.forEach((wing,i)=>wing.rotation.z=(i?1:-1)*(.485+.17*sin(t*6.28)+1.48*q+.738*(1-k)));
-    },
-    targets:()=>[],hint:()=>[{x:0,y:index===5?3.74:1.85*boxes[index].size+.14}],
-    dispose(){stop?.();},
   };
 }
