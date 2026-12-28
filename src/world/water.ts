@@ -194,6 +194,7 @@ function paddle(parent:T.Group, length:number, depth:number, width:number, base:
 export function goldfish(body: T.Group, eyes: T.Object3D[]) {
   const coral = 0xff741a;
   const fish = joint(body,0,.425);
+  fish.name='goldfish-shell';
   fish.add(cast('goldfish', g => {
     for (const [top,bottom,color] of [[0,.619,coral],[.619,1,0xffde79]]) {
       const shell = new T.SphereGeometry(1, 40, top ? 10 : 16, 0,tau,pi*top,pi*(bottom-top));

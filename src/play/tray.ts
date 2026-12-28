@@ -26,9 +26,11 @@ const trays = [
   [33,34,35,36,37,38,39,40,50],
   [41,42,43,44,45,46,47,48,53],
 ];
-const order = trays.flat();
+// Bear’s bedroom has its own door on every shelf, beside the Book.
+const order = trays.flat().flatMap(n=>n===33 ? [33,55] : [n]);
 
 export function trayFor(id: number) {
+  if(id===55)return 4;
   return trays.findIndex(ids => ids.includes(id));
 }
 
@@ -47,6 +49,7 @@ export function invitation(id:number,kind?:string,aboard?:string) {
   if (kind) {
     if (kind==='cone') return id===35 || id===50 ? 18 : 35;
     if (kind==='flower' || kind==='daisy') return id===20 ? 31 : 20;
+    if (kind==='marble' && id===42) return 41;
     if (kind==='marble' || kind==='bead') return id===28 ? 34 : 28;
     if (kind==='key' && id!==19) return 19;
     if (kind==='trumpet' && id!==1) return 1;
@@ -59,12 +62,12 @@ export function invitation(id:number,kind?:string,aboard?:string) {
     3:33,6:46,10:19,11:48,12:34,13:47,16:31,18:33,19:10,20:31,21:47,22:27,23:34,
     25:30,26:28,27:25,28:42,29:51,30:48,31:49,32:33,33:3,34:42,35:50,36:30,
     38:31,39:40,40:53,41:50,42:28,43:19,44:35,45:51,46:6,47:44,48:51,49:32,
-    50:18,51:48,52:31,53:42,54:14,
+    50:18,51:48,52:31,53:42,54:14,55:33,
   };
   return neighbour[id];
 }
 
-export function tray(select: (id: number) => void, dismiss: () => void, book:(page:number)=>void) {
+export function tray(select: (id: number, invitedBy?:number) => void, dismiss: () => void, book:(page:number)=>void) {
   let current = 0, shelf = 0;
   const tabs = ['Bear','Touch','Surprises','Sounds','Worlds','Make'];
   const pages = h('div',{class:'play-pages'});
@@ -95,15 +98,22 @@ export function tray(select: (id: number) => void, dismiss: () => void, book:(pa
     current = id;
     doors.replaceChildren(read);
     const visit=back ?? invitation(id,pocket?.contains,pocket?.aboard);
-    if (visit && visit!==id) doors.append(h('button',{
+    const door=h('button',{
+      type:'button',class:'play-round play-bedroom'+(visit===55?' play-visit':''),
+      'aria-label':toys[54][0], 'aria-current':String(id===55),
+      onclick:()=>id===55 ? dismiss() : select(55,visit===55?id:undefined),
+    },picture(55));
+    if (visit===55) door.dataset.visit='55';
+    doors.append(door);
+    if (visit && visit!==id && visit!==55) doors.append(h('button',{
       type:'button',class:'play-round play-visit','data-visit':visit,'aria-label':toys[visit-1][0],
-      onclick:()=>select(visit),
+      onclick:()=>select(visit,id),
     },picture(visit)));
     if (!pages.children.length) sets.forEach((key,i) => pages.append(
       h('button',{type:'button',class:'play-round','aria-label':tabs[i],onclick:()=>page(i,Math.sign(i-shelf))},icon(key,42))));
     page(at);
     drawer.hidden = false;
-    (keys.querySelector<HTMLElement>('[aria-current=true]') ?? keys.querySelector('button'))?.focus({preventScroll:true});
+    (id===55 ? door : keys.querySelector<HTMLElement>('[aria-current=true]') ?? keys.querySelector('button'))?.focus({preventScroll:true});
   }
 
   // A swipe across the pictures turns the tray. Capture only once the gesture

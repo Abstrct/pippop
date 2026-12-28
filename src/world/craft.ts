@@ -39,28 +39,37 @@ export function cutout(c: number, coords: [number, number][], d: number, bevel =
 /** A reusable patch for bent paper, cloth and folded ribbons. */
 export function sheet(c: number, w: number, h: number, at: (u: number, v: number) => Point) {
   const xyz: number[] = [], index: number[] = [];
+  const uv = new Float32Array(2*(w+1)*(h+1));
   for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) {
     xyz.push(...at(i / w, j / h));
     const k = j * (w + 1) + i;
+    uv[k*2] = i/w; uv[k*2+1] = j/h;
     if (j && i) index.push(k - w - 2, k - w - 1, k, k - w - 2, k, k - 1);
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+  g.setAttribute('uv', new T.BufferAttribute(uv,2));
   g.setIndex(index); g.computeVertexNormals();
   return part(g, plastic(c));
 }
 
-function nap() {
-  const n = 256, data = new Uint8Array(n * n * 4);
+// All bears share one tile of flocking. On turned metal, stretch the
+// grain around the rim and let it break up just the specular highlight.
+function grain(n:number) {
+  const data = new Uint8Array(n * n * 4);
   let seed = 9531;
   for (let i = 0; i < data.length; i += 4) {
     seed = Math.imul(seed, 1664525) + 1013904223 | 0;
     data[i] = data[i + 1] = data[i + 2] = 163 + (seed >>> 24) * .36;
     data[i + 3] = 255;
   }
+  return data;
+}
+function tile(data: Uint8Array, x = 4, y = 2) {
+  const n = Math.sqrt(data.length/4);
   const tex = new T.DataTexture(data, n, n);
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.repeat.set(4, 2);
+  tex.repeat.set(x, y);
   tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter;
   tex.generateMipmaps = true; tex.needsUpdate = true;
   return tex;
@@ -72,14 +81,23 @@ function finish(kind: Finish) {
     const common = { vertexColors: true };
     switch (kind) {
       case 'plush': {
-        const map = nap();
-        return new T.MeshPhysicalMaterial({ ...common, map, roughness: 1, sheen: .82, sheenColor: 0xffddbd,
-          sheenRoughness: .73, bumpMap: map, bumpScale: .035 });
+        const n=256, stride=n*4, pile=grain(n), map=tile(pile);
+        const normals = new Uint8Array(pile.length);
+        // Wrapped differences keep the seams of each tiny tuft continuous.
+        for (let i=0; i<pile.length; i+=4) {
+          const col=i%stride, row=i-col, wrap=pile.length-1;
+          normals[i] = 128 + pile[row+(col+stride-4)%stride] - pile[row+(col+4)%stride];
+          normals[i+1] = 128 + pile[(i-stride)&wrap] - pile[(i+stride)&wrap];
+          normals[i+2] = normals[i+3] = 255;
+        }
+        return new T.MeshPhysicalMaterial({ ...common, map, roughnessMap: map, roughness: 1,
+          sheen: .82, sheenColor: 0xffddbd, sheenRoughness: .73,
+          normalMap: tile(normals), normalScale: new T.Vector2(.38,.38) });
       }
       case 'rubber': return new T.MeshStandardMaterial({ ...common, roughness: .61 });
       case 'paper': return new T.MeshStandardMaterial({ ...common, side: T.DoubleSide, roughness: .76 });
       case 'silk': return new T.MeshPhysicalMaterial({ ...common, side: T.DoubleSide, roughness: .38, sheen: .6, sheenColor: 0xffb779 });
-      case 'brass': return new T.MeshStandardMaterial({ ...common, metalness: .48, roughness: .23 });
+      case 'brass': return new T.MeshStandardMaterial({ ...common, metalness: .51, roughness: .3, roughnessMap: tile(grain(64),.5,4) });
       default: return new T.MeshPhysicalMaterial({ ...common, roughness: .31, clearcoat: .39, clearcoatRoughness: .21 });
     }
   });
@@ -128,7 +146,7 @@ export function cast(id: string, build: (g: T.Group) => void, kind: Finish = 'en
     });
     const points = new Float32Array(vertices * 3), normals = new Float32Array(points.length);
     const rgb = new Float32Array(points.length);
-    const uv = kind === 'plush' ? new Float32Array(vertices * 2) : null;
+    const uv = kind === 'plush' || kind === 'brass' ? new Float32Array(vertices * 2) : null;
     const faces = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
     const normal = new T.Matrix3();
     const surfaces: Patch[] = [];
@@ -154,7 +172,7 @@ export function cast(id: string, build: (g: T.Group) => void, kind: Finish = 'en
         normals[j] = u*scale; normals[j+1] = v*scale; normals[j+2] = w*scale;
         rgb[j] = r; rgb[j+1] = g; rgb[j+2] = b;
       }
-      if (uv) uv.set(piece.geometry.attributes.uv.array, 2*begin);
+      if (uv && piece.geometry.attributes.uv) uv.set(piece.geometry.attributes.uv.array, 2*begin);
       const index = piece.geometry.index?.array;
       if (index) for (let i=0; i<index.length; i++) faces[next++] = begin+index[i];
       else for (let i=0; i<position.count; i++) faces[next++] = begin+i;

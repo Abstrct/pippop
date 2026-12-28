@@ -43,7 +43,7 @@ try {
     await p.setViewport(w,h,{mobile:true,scale:2});
     await p.emulateMedia({'prefers-reduced-motion':n%3===2?'reduce':'no-preference'});
     const seen = new Set();
-    for (let step=0;step<54;step++) {
+    for (let step=0;step<55;step++) {
       const begin=Date.now();
       await p.clickSel('.play-next');
       const id=await p.eval('Number(document.querySelector(".play-room").dataset.toy)');

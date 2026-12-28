@@ -2,6 +2,33 @@
  * fitting a room can't bring a cloud in front of a toy. All the moving glints share one draw. */
 import * as THREE from 'three';
 
+let rays:HTMLCanvasElement | undefined;
+function sunbeams(){
+  if(rays)return rays;
+  const c=document.createElement('canvas'),r=192;
+  c.width=2*r; c.height=r;
+  const g=c.getContext('2d')!;
+  // Soft-edged shafts between clouds with a single warm pool of light.
+  // A low resolution keeps the edge slightly diffused even on large displays.
+  const mist=g.createRadialGradient(r,0,0,r,0,r);
+  mist.addColorStop(0,'#ffefd8');mist.addColorStop(.46,'#fff5d78c');mist.addColorStop(1,'#fffce300');
+  g.fillStyle=mist;g.fillRect(0,0,2*r,r);
+  g.globalCompositeOperation='destination-in';
+  if(g.createConicGradient){
+    const fan=g.createConicGradient(0,r,0);
+    const edge=(slope:number,opacity:number)=>fan.addColorStop(
+      Math.atan2(1,slope)/(2*Math.PI),'rgba(255,255,255,'+opacity+')');
+    for(const [slope,width,strength] of [[.18,.09,.49],[.37,.035,.55],[.55,.138,.68],[.763,.058,.51],[1.026,.188,.48]]){
+      edge(slope-width,.28);edge(slope-width*.31,strength);
+      edge(slope+width*.4,strength);edge(slope+width,.28);
+    }
+    g.fillStyle=fan;
+  }else g.fillStyle='#ffffff48';
+  g.fillRect(0,0,2*r,r);
+  rays=c;
+  return rays;
+}
+
 export function paintSky(x: CanvasRenderingContext2D, w: number, h: number) {
   x.canvas.width = w; x.canvas.height = h;
   const u = Math.min(w, h);
@@ -43,12 +70,22 @@ export function paintSky(x: CanvasRenderingContext2D, w: number, h: number) {
     light(-.38,-.075,.32); light(.18,.033,.328); light(.72,-.005,.22);
     x.restore();
   }
-  puff(.033,.292,.203,.94);
-  puff(.987,.204,.203,.92,true);
-  puff(.129,.386,.092,.62,true);
-  puff(.86,.327,.078,.68);
-  puff(.985,.516,.225,.75,true);
-  puff(.024,.56,.143,.68);
+  // Keep the far bank out of focus. Blur only two little silhouettes at
+  // bake time. A browser without canvas filters just gets the pale shapes.
+  x.save();
+  x.filter = 'blur('+Math.min(7,u*.005)+'px)';
+  puff(.129,.386,.092,.47,true);
+  puff(.86,.327,.078,.52);
+  x.restore();
+
+  // Resize stretches a single painted light mask. There is no extra
+  // 3D pass, or transparent layer to draw again while a toy is moving.
+  const reach=.78*h;
+  x.drawImage(sunbeams(),.12*w-reach,-.14*h,2*reach,reach);
+  puff(.985,.516,.225,.74,true);
+  puff(.024,.56,.143,.66);
+  puff(.033,.292,.203,.95);
+  puff(.987,.204,.203,.94,true);
   // Scalloped drifts frame the stage, in three increasingly bright planes.
   function bank(y: number, radius: number, phase: number, light: string, shade: string) {
     const r = Math.min(.21*h, Math.max(.85*u,.85*h) * radius);

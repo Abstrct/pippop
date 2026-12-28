@@ -46,9 +46,16 @@ function postcard(g:CanvasRenderingContext2D) {
     dot(x,y,r*1.53,.72*r); dot(x,y-.523*r,r*.811);
     dot(x-r,y-.2*r,.628*r); dot(x+r,y-.167*r,.73*r);
   }
-  g.fillStyle='#63c989';
+  // Distant, cool foothills recede behind the richer green foreground.
+  // Soften just the printed scenery, before the child can paint on it.
+  g.save();
+  g.filter='blur(2px)';
+  g.fillStyle='#b6dfef';
+  dot(3.24,3.54,2.87,2.26);dot(6.81,3.43,2.69,2.33);
+  g.fillStyle='#79d1c1';
   dot(2.28,3.97,3.36,2.21);dot(6.33,3.862,3.99,2.294);
-  g.fillStyle='#21b585';
+  g.restore();
+  g.fillStyle='#3cb999';
   dot(.645,4.32,4.538,2.673);dot(6.35,4.061,3.788,2.1);
   g.fillStyle='#a4e959';
   dot(4.131,4.364,5.679,1.96);

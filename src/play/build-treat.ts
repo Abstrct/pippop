@@ -224,7 +224,34 @@ export function make(ctx:PlayContext):Activity {
   });
   const love=part(heartGeo(),plastic(favouriteColour(pink)),3.018,4.239,.467,.614);
   g.add(love);
-  const picks:T.Object3D[]=[...pots.map(p=>p.tub),cone,jar,bear.root];
+  // A passing customer perches on the awning. His picture and his beak
+  // both accept a single tap. Any flavour is delicious.
+  const duck=s.toy(11,1.56,-2.412,5.677,-.932);
+  duck.root.userData.pick='customer';
+  duck.root.name='cart-duck';
+  const wish=at(g,-.548,6.663,-.439,'customer');
+  wish.name='duck-order';
+  detail(wish,'duck-thought',p=>{
+    orb(p,0x39bfed,0,0,0,.809,.835,.172);
+    orb(p,P.cream,0,.014,.052,.754,.774,.211);
+    orb(p,P.cream,-.709,-.241,0,.211,.188,.139);
+    orb(p,P.white,-.989,-.434,0,.103,.11,.089);
+  });
+  const wafer=detail(wish,'duck-wafer',p=>{
+    p.add(turned(0xed8d1a,[[0,-.556],[.051,-.568],[.318,.091],[0,.092]],16));
+    ring(p,0xffc14a,0,-.019,0,.27,.033).rotation.x=PI/2;
+  });
+  wafer.position.z=.23;
+  const dream=pots[1].ice.clone();
+  dream.scale.setScalar(.512);
+  dream.position.set(0,.216,.288);
+  wish.add(dream);
+  const thanks=love.clone();
+  thanks.position.set(0,0,.211);
+  wish.add(thanks);
+  let ask=1, happy=3, same=false, arrival=0, hint=0;
+  dream.name='duck-wants-1';
+  const picks:T.Object3D[]=[...pots.map(p=>p.tub),cone,jar,bear.root,duck.root,wish];
   if (guest) picks.push(guest);
   // Three scoops fit on the cone. Four children can drag different flavours
   // even while Bear is finishing the previous mouthfuls.
@@ -238,7 +265,7 @@ export function make(ctx:PlayContext):Activity {
     node.add(top);
     top.visible=false;
     picks.push(node);
-    return {node,ice,top,from:v(0,0),size:1,age:0,feeding:false,flavour:0,garnish:cherry};
+    return {node,ice,top,from:v(0,0),size:1,age:0,feeding:false,customer:false,flavour:0,garnish:cherry};
   });
   type Scoop=typeof scoops[number];
   const tower:Scoop[]=[];
@@ -273,7 +300,8 @@ export function make(ctx:PlayContext):Activity {
     const topping=last && (last.top.visible || last===decorated) ? last.garnish : null;
     remember('treat',{next:next%4,scoops:cone.map(b=>b.flavour),topping} satisfies Recipe);
   }
-  function taste(b:Scoop){
+  function taste(b:Scoop,customer=false){
+    b.customer=customer;
     b.from.copy(b.node.position); b.size=b.node.scale.x; b.feeding=true; b.age=0;
     if(decorated===b)decorated=undefined;
     audio.chime('whoosh');
@@ -297,7 +325,7 @@ export function make(ctx:PlayContext):Activity {
     const f=fingers.get(p.id);
     if(!f || Math.hypot(p.dx,p.dy)<.163)return;
     const {node}=f.scoop;
-    node.position.set(clamp(p.x*.92,-3.49,3.49),clamp(p.y+.424,.961,5.16),1.86);
+    node.position.set(clamp(p.x*.92,-3.49,3.49),clamp(p.y+.424,.961,6.619),1.86);
     // A little bite nestles against Bear's cheek when a finger reaches
     // his face. Leave both eyes clear so the child can see him react.
     const {x,y}=node.position;
@@ -334,6 +362,11 @@ export function make(ctx:PlayContext):Activity {
     },
     targets:()=>picks,
     down(p){
+      if(p.key==='customer') {
+        taste(tower.pop() ?? take(ask),true);
+        save();
+        return;
+      }
       if(p.key==='chick'){ctx.sound('duck',1.46);shake();return;}
       if(p.key==='sprinkle'){shake();return;}
       if(p.key==='serve'||p.key==='cone'){
@@ -367,6 +400,7 @@ export function make(ctx:PlayContext):Activity {
         if(f.i<0 && tower.length<3)stack(f.scoop);
         else f.scoop.node.visible=false;
       }
+      else if(p.y>5.11 && p.x<.55 && Math.hypot(p.dx,p.dy)>.457)taste(f.scoop,true);
       else if(f.i<0)taste(f.scoop);
       else if(p.y>2.146 && p.x>1.531 && Math.hypot(p.dx,p.dy)>.698)taste(f.scoop);
       else stack(f.scoop);
@@ -376,6 +410,7 @@ export function make(ctx:PlayContext):Activity {
       }
     },
     hint(){
+      if(++hint%3===2 && happy>=1.19 && wish.visible)return [mark(pots[ask].tub,0,.13),mark(duck.root,0,.56,.45)];
       const top=tower[tower.length-1];
       if(crop(harvest) && top?.garnish!==harvest && pour>1.37)return [mark(jar)];
       if(!top || tower.length===1)return [mark(pots[next%4].tub,0,.11,0),v(0,height(tower.length))];
@@ -389,6 +424,21 @@ export function make(ctx:PlayContext):Activity {
       span=still?width:span+(width-span)*(1-Math.exp(-14*dt));
       canopies[0].scale.x=canopies[1].scale.x=span;
       pour+=dt;lick+=dt;
+      arrival+=dt; happy+=dt;
+      const joy=happy<1.19;
+      const hop=still ? 0 : sin(PI*min(1,happy*(same?3.6:2.7)))*(same?.46:.237);
+      const rise=still ? 1 : ease.out(clamp((arrival-.476)*2,0,1));
+      duck.root.visible=rise>0;
+      duck.root.position.y=5.677+hop;
+      duck.root.scale.setScalar(1.56*rise);
+      duck.root.rotation.set(joy ? .14*sin(t*14) : .038,.394+.134*sin(t*3),.22*hop);
+      wish.visible=arrival>.917;
+      wish.scale.setScalar(still?1:.001+clamp((arrival-.917)*4,0,1)*(1+.052*sin(t*5)));
+      wish.rotation.z=.08*sin(t*3);
+      thanks.visible=joy;
+      thanks.scale.setScalar(.88+hop*.35);
+      wafer.visible=dream.visible=!joy;
+
       if(guest) {
         peck+=dt;
         const hop=still?0:sin(PI*min(1,peck*1.53));
@@ -450,13 +500,27 @@ export function make(ctx:PlayContext):Activity {
         const k=still?1:min(1,b.age/.39);
         const jump=sin(k*PI);
         if(b.feeding){
-          hungry=max(hungry,min(1,k*3));
-          g.worldToLocal(rig.head.localToWorld(goal.set(0,-.14,.451)));
+          if(b.customer)goal.set(-2.218,duck.root.position.y+.839,-.227);
+          else {
+            hungry=max(hungry,min(1,k*3));
+            g.worldToLocal(rig.head.localToWorld(goal.set(0,-.14,.451)));
+          }
           b.node.position.lerpVectors(b.from,goal,ease.inOut(k));
           b.node.position.y+=jump*.487;
           b.node.scale.setScalar(max(.001,b.size*(1-k*k)));
           if(k===1) {
-            b.node.visible=false; lick=0; bear.squash(.638); ctx.sound('giggle');
+            b.node.visible=false;
+            if(b.customer){
+              if(!joy && happy>0){
+                same=b.flavour===ask;
+                ask=(ask+1)%flavors.length;
+                dream.geometry=pots[ask].ice.geometry;
+                dream.name='duck-wants-'+ask;
+              }
+              happy=0; duck.squash(.72); ctx.sound('duck',same?1.43:1.1);
+            } else {
+              lick=0; bear.squash(.638); ctx.sound('giggle');
+            }
           }
         }else{
           const wobble=still?0:.041*sin(t*3.26)*(i+1);

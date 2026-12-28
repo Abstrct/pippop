@@ -655,3 +655,20 @@ body[data-room="hi"]:has(.welcome-actions) > .hand .hand-img { rotate: 28deg; sc
   .hello-top .steps .st { width:35px; height:35px; }
   .hello-top .steps .ic { width:27px; height:27px; }
 }
+
+/* A postcard of the last toy touched, beside the familiar red triangle.
+   Keep the shortcuts large enough even in a narrow split window. */
+.hello-again {
+  display:block; flex:none; pointer-events:auto; padding:0;
+  font-size:clamp(35px,5dvh,48px); border:4px solid #fff; border-radius:35%;
+  transform:rotate(6deg); box-shadow:0 6px #268bd7,0 11px #14539525;
+}
+.hello-again:active {transform:translateY(4px) rotate(0deg); box-shadow:0 2px #268bd7;}
+.hello-again .play-photo {background:linear-gradient(#fffdf6,#99efff);}
+.welcome-actions:has(.hello-again) {gap:clamp(10px,2.65vw,24px);}
+@media (max-width:860px), (max-height:440px) {
+  .hello-again {font-size:clamp(26px,8vw,35px); border-width:3px;}
+  .welcome-actions:has(.hello-again) .start-btn {font-size:clamp(25px,7.5vw,36px); min-width:4.5em; padding:7px 14px;}
+  .welcome-actions:has(.hello-again) :is(.new-btn,.look-btn).pill {width:clamp(45px,13vw,56px); min-height:clamp(45px,13vw,56px); padding:0;gap:0;}
+  .welcome-actions:has(.hello-again) :is(.new-btn,.look-btn) span {display:none;}
+}

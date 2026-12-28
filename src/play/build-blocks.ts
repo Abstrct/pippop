@@ -85,7 +85,7 @@ export function make(ctx:PlayContext):Activity {
     return {node,life:0};
   });
   const all=new Map<string,Brick>();
-  let seq=0, next=0, lastLand=-1, clock=0;
+  let seq=0, next=0, lastLand=-1, clock=0, tunnel=0;
   const held=new Map<number,Hold>();
   function spawn(kind:number) {
     const id='brick'+seq++;
@@ -256,7 +256,33 @@ export function make(ctx:PlayContext):Activity {
     save();
   }
   return {
-    receive(){
+    receive(kind){
+      if(kind==='marble' || kind==='bead'){
+        // The blue arch really is open. Roll from behind the cutout to
+        // the near edge of its shelf. Follow the brick if a second hand
+        // lifts it. Never rearrange the child's building for the trick.
+        const arches=piles.flat().filter(b=>b.kind===0 && b.grip==='free');
+        if(arches.length){
+          const arch=arches[tunnel++%arches.length];
+          let start=Infinity;
+          const progress=()=>reducedMotion()?1:clamp((clock-start)/.88,0,1);
+          return {
+            action:'ride',size:.736,returnToPocket:true,returnDelay:1.17,
+            to(out){
+              const f=progress();
+              out.copy(arch.node.position);
+              out.y-=.311;
+              out.z+=-1.27+2.108*(f*f*(3-2*f));
+            },
+            orient(r){r.x=6.79*progress();},
+            onLand(){start=clock;arch.jolt=1;audio.material('glass');},
+          };
+        }
+        // Even a flat bench or a town with no arches doubles as a run.
+        return {action:'bounce',beats:columns,size:.84,returnToPocket:true,
+          to(out,i){out.set(x(i),y(piles[i].length)-.219,back);},
+          onLand(i){const top=piles[i].at(-1);if(top)top.jolt=1;audio.material('wood');}};
+      }
       const i=nearest(2);
       return {action:'ride',size:.92,
         to(out){out.set(x(i),y(piles[i].length)-.081,back);},

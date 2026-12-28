@@ -4,7 +4,8 @@ import { P, geo, part, reducedMotion, ease } from '../world/kit';
 import { Scene, clamp, TAU, shade } from './land-kit';
 import { at, orb, box, disc, star, ring } from './network-kit';
 import { maple, detail, printMap, screw, turned } from './network-finish';
-import { putAway, unroll } from './paper';
+import { putAway, unroll, type Drawing } from './paper';
+import { easelPin } from './easel-pin';
 import { doodles, Stroke } from './doodles';
 import { dyes, favouriteColour, remember } from './memory';
 import type { Activity, Touch } from './types';
@@ -127,7 +128,8 @@ export function paint(s: Scene):Activity {
   const clean=ink.createPattern(blank,'no-repeat')!;
   const roll=unroll();
   let painted=!!roll && !roll.washed;
-  let undo=roll?.washed ? roll.sheet : undefined;
+  let colour=roll?.colour;
+  let undo:Drawing|undefined=roll?.washed ? roll : roll?.draft;
   if (roll && painted) ink.drawImage(roll.sheet,0,0);
   const rainbow=detail(sponge,'easel-memory',g=>{
     dyes.forEach((color,i)=>{
@@ -155,6 +157,34 @@ export function paint(s: Scene):Activity {
   });
   const favourite=dyes.indexOf(favouriteColour(-1));
   let count=0,chosen=max(0,favourite),dipped=favourite>=0,elapsed=0,last=-1,washed=-1;
+  function clearPets() {
+    pets.clear();
+    for(const m of marks)m.trio[m.active].visible=false;
+  }
+  // Duck also rescues the working drawing if the child opens a print
+  // over it. Only one step back, and only until the next brush stroke.
+  function rememberPage() {
+    const sheet=document.createElement('canvas');
+    sheet.width=blank.width; sheet.height=blank.height;
+    sheet.getContext('2d')!.drawImage(ink.canvas,0,0);
+    undo={sheet,colour,pinned:clip.matched};
+  }
+  function restorePage(drawing:Drawing) {
+    ink.drawImage(drawing.sheet,0,0);
+    map.needsUpdate=true;
+    colour=drawing.colour;
+    clip.matched=!!drawing.pinned;
+    painted=true; undo=undefined; rainbow.visible=false;
+  }
+  const clip=easelPin(s,ink.canvas,!!roll?.pinned,!roll,card=>{
+    clearPets();
+    if(painted)rememberPage();
+    else if(undo?.pinned){restorePage(undo);return;}
+    ink.drawImage(card,0,0,blank.width,blank.height);
+    painted=true; washed=-1; colour=undefined;
+    map.needsUpdate=true;
+  });
+  picks.push(clip.pin,clip.frame);
   function print(u:number,v:number,fresh=false) {
     const j=v<2.49?0:v<3.6?1:2;
     const m=marks[count++%marks.length];
@@ -179,6 +209,7 @@ export function paint(s: Scene):Activity {
     const x=clamp(p.x+width/2,0,width),y=clamp(floor+height-p.y,0,height);
     const dist=hypot(x-b.x,y-b.y);
     if(b.painting && dist<.018)return;
+    clip.matched=false;
     const color=b.color<0?clean:paintColors[b.color];
     const size=(b.color<0?.878:b.painting?.227:.386)*px;
     ink.beginPath();
@@ -218,6 +249,7 @@ export function paint(s: Scene):Activity {
     targets:()=>picks,
     down(p) {
       if(washed>=0)wash(1);
+      if(clip.down(p))return;
       const dip=p.key.startsWith('paint');
       const wipe=p.key==='toy0'||p.key==='wash';
       if(!dip && !wipe && pets.grab(p))return;
@@ -239,25 +271,26 @@ export function paint(s: Scene):Activity {
     move:draw,
     hover:p=>pets.watch(p),
     up(p,cancelled) {
+      if(clip.up(p,cancelled,!!brushes.size,painted))return;
       const b=brushes.get(p.id);
       if(!b){pets.release(p,cancelled);return;}
       if(!cancelled && hypot(p.dx,p.dy)>.16)draw(p);
       brushes.delete(p.id);
-      if(!cancelled && b.stroke && scrubber==null)pets.hatch(b.stroke,dyes[b.color]);
+      if(!cancelled && b.stroke && scrubber==null) {
+        colour=dyes[b.color];
+        pets.hatch(b.stroke,colour);
+        s.ctx.invite?.(48);
+      }
       if(scrubber===p.id)scrubber=undefined;
       if(!cancelled && b.color<0 && !b.painting && !brushes.size && hypot(p.dx,p.dy)<.37) {
-        pets.clear();
-        for(const m of marks)m.trio[m.active].visible=false;
+        clearPets();
         if(undo) {
-          ink.drawImage(undo,0,0); map.needsUpdate=true;
-          painted=true; undo=undefined; rainbow.visible=false;
+          restorePage(undo);
           audio.chime('boing');
           return;
         }
         if(painted) {
-          undo=document.createElement('canvas');
-          undo.width=blank.width; undo.height=blank.height;
-          undo.getContext('2d')!.drawImage(ink.canvas,0,0);
+          rememberPage();
           painted=false;
         }
         washed=0; dipped=false; audio.material('brush',.96);
@@ -266,6 +299,7 @@ export function paint(s: Scene):Activity {
     tick(t,dt) {
       const still=reducedMotion();
       elapsed+=dt;
+      clip.tick(t,dt,still,painted);
       pets.tick(t,dt,still);
       if(washed>=0) {
         const prev=washed;
@@ -299,12 +333,13 @@ export function paint(s: Scene):Activity {
         if(!still)toy.position.y=m.y+m.age*(m.active===2?1.43:.33);
       });
     },
-    hint:()=>pets.hint(elapsed),
+    hint:()=>painted && !clip.matched && Math.floor(elapsed/5)%5===3 ? clip.hint():pets.hint(elapsed),
     dispose(){
       // Release the erase pattern and its pristine backing sheet.
       ink.strokeStyle=ink.fillStyle='#000';
-      if(undo) putAway({sheet:undo,washed:true});
-      else if(painted) putAway({sheet:ink.canvas,washed:false});
+      if(painted)putAway({sheet:ink.canvas,colour,pinned:clip.matched,washed:false,draft:undo});
+      else if(undo)putAway({...undo,washed:true});
+      clip.dispose();
       map.dispose();wood.map?.dispose();
     },
   };

@@ -82,7 +82,8 @@ export function make(ctx: PlayContext): Activity {
     root.add(hit); targets.push(hit); return hit;
   }
   handle('play',0,.103,4.967,.917,.811);
-  const selected = factoryChoice() ?? [0,0,0];
+  let partner = factoryChoice();
+  const selected = partner?.slice() ?? [0,0,0];
   const rows = [head,middle,feet].map((build,i) => {
     const parts = [0,1,2,3].map(k => {
       const piece = build(k);
@@ -137,10 +138,19 @@ export function make(ctx: PlayContext): Activity {
   }
   function perform(assembled=false) {
     show=time; beat=0; sung=true; changed=0; next=assembled ? 3 : 0;
+    partner=selected.slice();
+    remember('factory',selected);
+    ctx.invite?.(48);
     for (const m of sparks) m.geometry=emblems[selected[1]];
     ctx.sound(voices[selected[0]]);
   }
   function change(i: number, dir: number) {
+    // Keep the last complete animal for a duet. Spinning through several
+    // parts on the way to the new one shouldn't keep replacing its friend.
+    if(partner) {
+      remember('factory.friend',partner);
+      partner=undefined;
+    }
     rows[i].start = rows[i].slide = time; rows[i].dir = dir;
     selected[i] = (selected[i]+dir+4)%4;
     setSlots(i); remember('factory',selected);

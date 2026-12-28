@@ -4,7 +4,10 @@ import type * as THREE from 'three';
 // a flat top at y=0 and radius 4.65 is supplied. Keep the main action within
 // x = -4.3 to 4.3, y = 0 to 6, z = -2.2 to 2.2 (nearer = larger).
 export interface PlayContext {
-  id: number; // 1..54
+  id: number; // 1..55
+  /** Put a related toy's picture on the handle and in the open drawer. */
+  invite?(toy:number):void;
+  invitedBy?:number; // Set only for an explicit tap on the arrow photo.
   lead?: number; // One-based visiting toy in Show or pet on the mobile.
   root: THREE.Group; // attach all your content here, auto disposed on exit
   drum: THREE.Group; // optional .visible = false if replacing entirely

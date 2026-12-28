@@ -1,6 +1,6 @@
 # Pip Pop
 
-> Pip Pop is a free browser toy box. Play opens 54 toys without setting up a pet. The optional shared game connects real players through their pets.
+> Pip Pop is a free browser toy box. Play opens 55 toys without setting up a pet. The optional shared game connects real players through their pets.
 
 ## Play before setup
 - Tap the gift for a surprise or press the red triangle to [play with Bear](https://pippop.pet/#/play/4).
@@ -8,6 +8,7 @@
 - Board the [Pippop Express](https://pippop.pet/#/play/50) to ride through your village and painting. Try an animal with wheels, fill the toy box with rain, launch Duck or share a high five with a giant bear.
 - Draw with several fingers, stack blocks into a village or put on a puppet show. The show replays the puppets' movements without recording sound or video.
 - Look opens the Sky. You can also visit the shelf, listen to picture cards in the Book, hatch eggs in the Fridge and pat the pop-up animals on the Bonk rug.
+- Tap the heart at the easel to keep one small picture in this browser. Visit [Bear's bedroom](https://pippop.pet/#/play/55) to see it on the wall.
 - Local play leaves the shared world unchanged. A few toys respond to activity in that world.
 
 ## The shared game

@@ -283,6 +283,9 @@
 }
 .choosing .play-exits {visibility:hidden;}
 .play-doors .play-round {--size:clamp(44px,6.4dvh,50px);}
+.play-bedroom {background-color:#fff2e4; --lip:#fe8264;}
+.play-bedroom .play-art {width:105%;}
+.play-bedroom[aria-current=true] {border-color:#ffbd14;}
 .play-book {background-color:#954eef; --lip:#6031b5;}
 .play-book .room-art {width:90%;}
 .play-visit {background-color:#fff5c6; --lip:#f99a2e;}
@@ -295,13 +298,14 @@
 @media (prefers-reduced-motion:no-preference) {
   .play-visit .play-art {animation:tray-toy .32s ease-out .2s backwards;}
 }
-@media (max-width:410px) {
-  .choosing .play-head img {width:min(34vw,calc(100vw - 248px));}
+@media (max-width:560px) {
+  .choosing .play-head img {visibility:hidden;}
+  .play-doors {gap:10px;}
 }
 @media (orientation:landscape) and (max-height:530px), (max-height:370px) {
   .play-doors {flex-direction:column; gap:9px;top:max(5px,env(safe-area-inset-top));left:max(4px,env(safe-area-inset-left));}
   .play-room.choosing .play-head .play-pocket {
-    position:fixed;top:max(122px,min(43dvh,160px));left:max(3px,env(safe-area-inset-left));
+    position:fixed;top:max(154px,min(52dvh,194px));left:max(3px,env(safe-area-inset-left));
   }
   .play-doors .play-round {--size:clamp(42px,13dvh,52px);}
 }

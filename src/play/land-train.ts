@@ -1,4 +1,4 @@
-import { pattern } from './pegs';
+import { bellColours, pattern } from './pegs';
 import * as T from 'three';
 import { audio } from '../core/audio';
 import { cast, turned } from '../world/craft';
@@ -400,14 +400,19 @@ export function parade(s:Scene): Activity {
       g.add(part(geo.cyl(.247,.223,.304,24),plastic(P.red),0,.087),
         rim(P.sun,.231,.031,.034),rim(0xf97710,.24,.017,.224),
         bead(P.ink,0,-.07,.172,.222,.038,.138),star(0,.133,.224,.14),
-        bead(P.sun,0,.256,0,.068),bead(P.white,.082,.395,0,.089,.175,.092).rotateZ(-.57));
+        bead(P.sun,0,.256,0,.079));
       for(const d of [-1,1]){
         g.add(bead(P.sun,.216*d,.035,.116,.035));
         cord(g,P.sun,.013,[at(.218*d,.042,.116),at(.142*d,.011,.204),at(0,-.017,.231)],7);
       }
     }));
     const shadow=shade(root,.84,0,.022,0);
-    return {toy,hat,y,shadow,age:2};
+    // Each plume is the colour of its own row in the music box.
+    const plume=bead(bellColours[i],.082,.398,0,.134,.203,.125).rotateZ(-.57);
+    plume.name='parade-plume-'+i;
+    plume.castShadow=false;
+    hat.add(plume);
+    return {toy,hat,plume,y,shadow,age:2};
   });
   // Keep the drum harness under Bear's arms even during a squash.
   const bear=walkers[2].toy;
@@ -535,6 +540,8 @@ export function parade(s:Scene): Activity {
         toy.root.rotation.y=lateral+.19*Math.sin(a);
         toy.root.rotation.z=[.32,-.28,.16,.36,-.42][i]*Math.sin(a);
         if(i===3||i===0)toy.root.rotation.x=.24*Math.cos(a*2);
+        const accent=still||w.age<0?0:Math.sin(Math.PI*clamp(w.age/.336,0,1));
+        w.plume.scale.set(.134+.075*accent,.203+.086*accent,.125+.046*accent);
         hat.position.y=w.y+air*(i===2?.315:.52);
         hat.rotation.z=.17*Math.sin(a*2)+air*.57*(i%2?1:-1);
         shadow.position.set(pos.x,.024,pos.z);

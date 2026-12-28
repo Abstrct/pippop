@@ -5,6 +5,7 @@ import { block, cast, cord, oval, sides } from '../world/craft';
 import { P, geo, part, plastic, reducedMotion } from '../world/kit';
 import { Scene, group, mark, shade, star } from './land-kit';
 import { tank, shower, floor, full } from './flood-water';
+import { swimmer } from './water-play';
 import type { Activity, PlayContext, Touch } from './types';
 
 const { abs, sin, cos, min, max, exp, PI }=Math;
@@ -139,6 +140,9 @@ export function make(ctx:PlayContext):Activity {
     return {toy,x,y:floor,vx:0,vy:0,half,draft,shadow,angle:0,hand:-1,startX:x,startY:floor,wet:false};
   });
   type Rider=typeof friends[number];
+  const fish=swimmer(scene);
+  target(fish.root,fish.key,.4,.548,.43,.09);
+  const fishTarget=targets[targets.length-1];
   let water=0,goal=0,rain=0,drain=0,mode=0,cycle=0,show=0,press=0,played=false,age=0;
   let pluck=0,sound=0;
   const pearls=scene.batch(22,geo.ball(9),plastic(0xb2fbff,{glow:.26}));
@@ -161,6 +165,7 @@ export function make(ctx:PlayContext):Activity {
   const squeezing=new Set<number>();
   const ripples=new Map<number,number>();
   function fill(){
+    fish.fill();
     goal=min(full,goal+1.18);
     drain=0;rain=.75;press=1;
     audio.material(mode===0?'water':mode===1?'brush':'glass',.93);
@@ -169,6 +174,7 @@ export function make(ctx:PlayContext):Activity {
   function empty() {
     squeezing.clear();
     if(goal>0){
+      fish.send();
       cycle++;mode=cycle%3;played=false;
       audio.chime('pop');
     }
@@ -177,7 +183,10 @@ export function make(ctx:PlayContext):Activity {
   }
   function splash(x:number,force:number) {
     sea.push(x,-force);
-    if(!reducedMotion())spray.splash(x,water+floor,force);
+    if(!reducedMotion()){
+      sea.ripple(x,0);
+      spray.splash(x,water+floor,force);
+    }
     audio.material('water',min(1,force*.21));
   }
   function pat(f:Rider,p:Touch) {
@@ -191,6 +200,13 @@ export function make(ctx:PlayContext):Activity {
   }
   function down(p:Touch){
     if(p.key==='plug'){empty();return}
+    if(p.key===fish.key){
+      if(fish.peeking)fill();
+      else if(fish.swimming){
+        fish.pat(p);splash(fish.root.position.x,3.2);played=true;
+      }
+      return;
+    }
     const f=friends.find(r=>r.toy.root.name===p.key);
     if(f){pat(f,p);return}
     if(p.key==='cloud'||p.y>3.47 || (!water && !goal)){
@@ -200,6 +216,7 @@ export function make(ctx:PlayContext):Activity {
     splash(p.x,4.29);
   }
   function move(p:Touch){
+    if(p.key===fish.key){fish.move(p);return;}
     if(squeezing.has(p.id)){
       sky.cloud.position.x=clamp(p.x,-2.18,2.18);
       return;
@@ -215,6 +232,7 @@ export function make(ctx:PlayContext):Activity {
     }
   }
   function up(p:Touch,cancelled:boolean){
+    fish.release(p);
     squeezing.delete(p.id);ripples.delete(p.id);
     const f=friends.find(r=>r.hand===p.id);
     if(!f)return;
@@ -275,6 +293,11 @@ export function make(ctx:PlayContext):Activity {
       if(b.hand<0)b.x=clamp(b.x+shove,-3.16,3.16);
     }
     for(const f of friends)advance(f,t,dt,still);
+    if(fish.tick(t,dt,water,still,sky.cloud.position.x))splash(fish.root.position.x,2.5);
+    // Let the little swimmer yield to a hand reaching for a heavy toy.
+    fishTarget.visible=fish.peeking || (fish.swimming && water>.79 &&
+      !friends.some(f=>Math.abs(f.x-fish.root.position.x)<.93 && f.y<.68));
+    sea.reflect(still?0:t,dt,water,friends[1].toy.root,friends[0].toy.root);
     bubbles(t,still);
     sky.tick(t,still?0:squeezing.size?.73:press,mode,still,water>1.54);
     stem.position.y=(still?0:.86*sin(pluck*PI))+(high&&!still?.101*(1+sin(t*5.64)):0);

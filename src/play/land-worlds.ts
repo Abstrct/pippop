@@ -2,11 +2,12 @@ import * as T from 'three';
 import { audio } from '../core/audio';
 export { snow } from './snow';
 import { world } from '../world/world';
-import { P, felt, geo, glass, part, plastic, reducedMotion, starGeo } from '../world/kit';
+import { P, felt, geo, heartGeo, part, plastic, reducedMotion, starGeo } from '../world/kit';
 import { Scene, TAU, at, bead, clamp, group, handle, mark, plate, rim, star, studs, shade } from './land-kit';
 import { recall } from './memory';
 import { sailorCap } from './sailor-cap';
 import { thankYou } from './thank-you';
+import { reflectedWater, swimmer } from './water-play';
 import type { Activity, Touch } from './types';
 
 /** The rim of a splash opens into droplets. A ring follows the displaced
@@ -69,8 +70,10 @@ export function bath(s: Scene): Activity {
   // A pale liner and a clear side wall leave the tiny swimmer visible,
   // while the denser blue surface still covers a submerged paw.
   root.add(plate(0x91eafb,4.15,.034,.247));
-  const pool=part(new T.CylinderGeometry(4.15,4.15,1,72,1,true),glass(0x8be4fd,.215),0,.5);
-  const surface=part(geo.disc(4.15,72),glass(0x1ccfff,.48),0,1).rotateX(-Math.PI/2);
+  const mirror=reflectedWater('bath'), side=reflectedWater('wall');
+  const pool=part(new T.CylinderGeometry(4.15,4.15,1,72,1,true),side.material,0,.5);
+  const surface=part(geo.disc(4.15,72),mirror.material,0,1).rotateX(-Math.PI/2);
+  surface.name='bath-mirror';surface.renderOrder=1;pool.renderOrder=2;
   pool.castShadow=surface.castShadow=false;
   tub.add(pool,surface);
   const foam = rim(0x9bf2ff,4.09,.093,1);
@@ -113,10 +116,7 @@ export function bath(s: Scene): Activity {
   const dots = s.batch(42, geo.ball(12), plastic(0xedffff),root);
   const dot = new T.Object3D();
   const spray=splashes(s);
-  // The last bit of water reveals a surprise beneath the rubber duck.
-  const fish=s.toy(13,1.38,0,.28,2.43);
-  fish.root.visible=false;
-  handle(fish.root,0,.431,0,.679,.551,.713);
+  const fish=swimmer(s);
   const trail=[.121,.093,.071].map(r=>s.bubble(root,r));
   const cap=group(bear.bear!.head,0,.334,.081);
   studs(s,cap,P.white,32,i=>{
@@ -127,9 +127,55 @@ export function bath(s: Scene): Activity {
     s.bubble(cap,r).position.set(x,y,z);
   }
   let full=false, depth=.38, swirl=0, puddle=0, suds=0, salute=0;
-  let leap=2, lead=0, fishX=0, duckX=1.72;
+  let duckX=1.72;
   const swimmers=[bear,duck].map(toy=>({toy,dip:0,speed:0}));
   const wait=new Map<number,number>();
+  // Reach across the bath with one hand, take turns, or press both friends
+  // together. Duck blows a crown of suds over Bear, then gets one in return.
+  const froth=s.batch(32,geo.ball(10),plastic(P.white,{rough:.153,glow:.2}));
+  froth.name='foam-toss';
+  const tint=new T.Color();
+  for(let i=0;i<32;i++)froth.setColorAt(i,tint.setHex([0xd5faff,0xffe2ff,0x8fe7ff,0xfff7b6][i%4]));
+  const tuft=group(duck.body,0,1.01,.18);
+  tuft.name='duck-suds';
+  studs(s,tuft,0xe9fdff,21,i=>{
+    const r=.237*(1-i/22),a=i*2.4;
+    return [r*Math.sin(a),i*.011,r*Math.cos(a),.064+(i%5)*.018];
+  });
+  let last=-1, echo=0, volley=0, bubbles=0;
+  function toss(){
+    if(volley>1)return;
+    volley=2.22;
+    audio.material('water',.48);
+  }
+  function foamGame(dt:number,still:boolean){
+    echo=Math.max(0,echo-dt);
+    const age=2.22-volley;
+    if(volley>0){
+      if(age<.57 && age+dt>=.57){suds=5;bear.squash(.49);ctx.sound('giggle',1.2);}
+      if(age<1.56 && age+dt>=1.56){bubbles=4;duck.squash(.57);ctx.sound('duck',1.17);}
+      volley=Math.max(0,volley-dt);
+    }
+    bubbles=Math.max(0,bubbles-dt);
+    tuft.visible=bubbles>0;
+    tuft.scale.setScalar(still?1:Math.min(1,bubbles*2.5));
+    if(sailor)sailor.visible=!tuft.visible;
+    froth.visible=volley>0 && !still;
+    if(!froth.visible)return;
+    const back=age>=1, d=duck.root.position, b=bear.root.position;
+    for(let i=0;i<32;i++){
+      const u=clamp((age-(back?1:0)-i*.011)/.638,0,1);
+      const k=back?1-u:u;
+      const high=Math.sin(Math.PI*u);
+      dot.position.lerpVectors(d,b,k);
+      dot.position.x+=.133*Math.sin(i*4.5)*high;
+      dot.position.y+=(1-k)*(back?1.71:1.051)+k*(back?1.52:2.74)+high*(1.58+.256*Math.cos(i*2.336));
+      dot.position.z+=.84+.14*Math.sin(i*1.7);
+      dot.scale.setScalar((.068+.029*(i%4))*Math.min(1,high*4.7));dot.updateMatrix();
+      froth.setMatrixAt(i,dot.matrix);
+    }
+    froth.instanceMatrix.needsUpdate=true;
+  }
   // Two fingers that land together should agree on which way the water goes.
   const pats=new Map<number,boolean>();
   function bounce(index:number){
@@ -138,16 +184,19 @@ export function bath(s: Scene): Activity {
     b.toy.squash(.55);
     const {x,z}=b.toy.root.position;
     spray.splash(x,z,1);
+    if(!reducedMotion())mirror.ripple(x,z);
     if(index===0)suds=5;
     else salute=1;
     ctx.sound(index?'duck':'giggle');
   }
   function change(fill: boolean) {
+    if(full&&!fill)fish.send();
+    if(fill)fish.fill();
     full=fill; knob.rotation.z+=Math.PI/2;
     if(fill)ctx.sound('giggle'); else audio.material('water',.94);
     bear.squash(.7);duck.squash();
     if(fill)spray.splash(-1.92,-.67,.75);
-    else {spray.splash(2.52,1.19,.61);suds=0;}
+    else {spray.splash(2.52,1.19,.61);suds=volley=bubbles=echo=0;}
   }
   const choose=(p: Touch)=>pats.set(p.id,p.key==='tap' || (p.key!=='plug' && !full));
   return {
@@ -162,25 +211,32 @@ export function bath(s: Scene): Activity {
       };
     },
     hint:()=>full?[mark(plug,0,.64),mark(plug,0,1.92)]:[mark(knob,0,0,.369)],
+    cheekHint:()=>full?[mark(bear.root,0,.91),mark(duck.root,0,.62)]:undefined,
     down(p) {
       if(!full){choose(p);audio.material('metal',.46);return;}
       const index=swimmers.findIndex(b=>b.toy.root.userData.pick===p.key);
-      if(index>=0){wait.set(p.id,index);audio.material('water',.48);return;}
-      if(p.key===fish.root.userData.pick){
-        leap=0;lead=2;fishX=fish.root.position.x;
-        fish.squash(.62);audio.material('water',.81);
-        spray.splash(fishX,fish.root.position.z,.91);
+      if(index>=0){
+        if((echo>0 && index!==last)||[...wait.values()].includes(1-index))toss();
+        last=index;echo=1.45;
+        wait.set(p.id,index);audio.material('water',.48);return;
+      }
+      if(p.key===fish.key){
+        fish.pat(p);
+        spray.splash(fish.root.position.x,fish.root.position.z,.91);
         return;
       }
       choose(p);audio.material(p.key==='plug'?'rubber':'metal',.48);
     },
     move(p) {
       if(wait.has(p.id)){
-        if(wait.get(p.id)===1)duckX=clamp(p.x,.91,2.18);
+        if(wait.get(p.id)===1){
+          duckX=clamp(p.x,.91,2.18);
+          if(p.dx< -1.11 && full)toss();
+        }else if(p.dx>1.11 && full)toss();
         return;
       }
-      if(full && p.key===fish.root.userData.pick){
-        fishX=clamp(p.x,-2.26,2.26);lead=2;
+      if(full && p.key===fish.key){
+        fish.move(p);
         return;
       }
       if(Math.abs(p.dy)>.7){
@@ -190,6 +246,7 @@ export function bath(s: Scene): Activity {
       }
     },
     up(p,cancelled){
+      fish.release(p);
       const fill=pats.get(p.id);
       pats.delete(p.id);
       if(!cancelled && fill!==undefined)change(fill);
@@ -208,7 +265,7 @@ export function bath(s: Scene): Activity {
       tub.scale.y=depth;
       spray.tick(dt,depth+.21);
       water.visible=flow;water.scale.y=2.8-depth; water.position.y=(3.01+.21+depth)/2;
-      drop.visible=!flow;
+      drop.visible=!flow&&!fish.peeking;
       drop.scale.y=.126+Math.sin(t*3)*.048;
       drop.position.y=-.133-drop.scale.y*.61;
       rings.forEach((ring,i)=>{
@@ -245,22 +302,17 @@ export function bath(s: Scene): Activity {
         sailor.position.y=.947+hop*.232-Math.min(swimmers[1].dip,0)*.36;
         sailor.rotation.z=.145-.392*hop+(held[1] ? .19 : 0);
       }
-      if(leap<.78 && leap+dt>=.78 && full)spray.splash(fish.root.position.x,fish.root.position.z,.86);
-      leap+=dt;lead=Math.max(0,lead-dt);
-      const jump=still||leap>=.78?0:Math.sin(Math.PI*leap/.78);
-      const size=T.MathUtils.smoothstep(depth,.58,1.58);
+      foamGame(dt,still);
+      mirror.tick(t,dt,depth,bear.root,duck.root);
+      side.tick(t,dt,depth,bear.root,duck.root);
       const f=fish.root.position;
-      const aim=lead?fishX:2.03*Math.sin(t*1.02);
-      f.x=T.MathUtils.damp(f.x,aim,lead?12:5,dt);
-      f.y=.274+.057*depth+.071*Math.sin(t*3.6)+jump*2.38;
-      f.z=3.16-.126*f.x*f.x;
-      fish.root.scale.setScalar(size*1.39);
-      fish.root.rotation.y=T.MathUtils.damp(fish.root.rotation.y,clamp((aim-f.x)*3,-.957,.957),7,dt);
-      fish.root.rotation.z=jump*Math.cos(leap*4)*1.35;
-      fish.root.visible=size>.01;
+      if(fish.tick(t,dt,depth,still) && full){
+        spray.splash(f.x,f.z,.86);
+        mirror.ripple(f.x,f.z);
+      }
       trail.forEach((bubble,i)=>{
         const u=(i/3+t*.73)%1;
-        bubble.visible=size>.27 && !jump;
+        bubble.visible=fish.underwater && fish.root.scale.x>.36;
         bubble.position.set(f.x+.67*Math.sin(fish.root.rotation.y)+u*.23,f.y+.62+u,f.z+.34);
       });
       drain.position.y=.27+depth;
@@ -325,6 +377,7 @@ function blanket(s:Scene){
   let fold=.129,goal=.129,held:number|undefined,start=0,last=-1;
   return {
     quilt,patch,
+    tuck(){if(held===undefined)goal=.88;},
     drag(p:Touch){
       if(held===p.id)goal=clamp(start+p.dy,.05,1);
     },
@@ -336,6 +389,7 @@ function blanket(s:Scene){
       else {
         goal=Math.abs(p.dy)<.23?Number(start<.72):Number(goal>.51);
         audio.material(goal?'breath':'brush',.76);
+        return goal===1;
       }
     },
     tick(visible:boolean,dt:number){
@@ -367,6 +421,8 @@ export function night(s: Scene): Activity {
   // Lift the smiling disk off its tabletop stand.
   sun.body.getObjectByName('stand')!.visible = false;
   const moon=group(root,-2.65,1,-1.52,'moon');
+  moon.name='crescent';
+  handle(moon,-.227,.032,0,1.07,1.103,.344);
   const shape=new T.Shape();
   shape.moveTo(.31,1.03);
   shape.bezierCurveTo(-1.6,.99,-1.31,-1.64,.72,-.77);
@@ -435,11 +491,25 @@ export function night(s: Scene): Activity {
   });
   let amount=0, target=0, dim=false;
   const tint=new T.Color(), day=new T.Color(0x72dbff), nightColor=new T.Color(0x171656);
-  const pats=new Map<number,number>();
-  let previous=-1;
+  const pats=new Map<number,'pat'|'sleep'|'wake'>();
+  const kiss=part(heartGeo(),plastic(0xff6e9a,{glow:.27}));
+  kiss.name='goodnight-kiss';
+  root.add(kiss);
+  let previous=-1,age=3;
+  function settle(x:number,tucked=false) {
+    // One extra pat feels like tucking in, even if a hand lands wide.
+    // The moon and a big upward sweep are the two ways back to morning.
+    if(!tucked){
+      cover.tuck();
+      if(age>.37)audio.material('breath',.51);
+    }
+    age=0;
+    kiss.position.x=x>.56?1.35:-1.324;
+  }
   function set(next:number) {
     if(target!==next)audio.chime(next?'nap':'wake');
     target=next;
+    if(!next)age=3;
     bear.look({sleep:!!next});duck.look({sleep:!!next});
   }
   return {
@@ -448,11 +518,11 @@ export function night(s: Scene): Activity {
       if(target && p.key==='quilt')cover.hold(p);
       else if(target && p.key.startsWith('star'))twinkle(p);
       else if(target && p.key==='lamp'){dim=!dim;audio.material('metal',dim?.36:.58);}
-      else pats.set(p.id,1-target);
+      else pats.set(p.id,target?(p.key==='moon'?'wake':'pat'):'sleep');
     },
     move(p){
       if(p.key==='quilt')cover.drag(p);
-      else if(!p.key.startsWith('star') && Math.abs(p.dy)>.73) {
+      else if(!p.key.startsWith('star') && (p.dy<-.73||p.dy>1.12)) {
         pats.delete(p.id);
         set(p.dy<0?1:0);
       }
@@ -460,8 +530,11 @@ export function night(s: Scene): Activity {
     up(p,cancelled){
       const next=pats.get(p.id);
       pats.delete(p.id);
-      if(!cancelled && next!==undefined)set(next);
-      if(p.key==='quilt')cover.release(p,cancelled);
+      if(!cancelled && next!==undefined){
+        if(next!=='pat')set(Number(next==='sleep'));
+        else if(target)settle(p.x);
+      }
+      if(p.key==='quilt'&&cover.release(p,cancelled)&&target)settle(p.x,true);
     },
     tick(t,dt){
       amount=reducedMotion()?target:T.MathUtils.damp(amount,target,3.7,dt);
@@ -475,6 +548,17 @@ export function night(s: Scene): Activity {
       cover.tick(lamp.visible,dt);
       shoot+=dt;
       const still=reducedMotion();
+      age+=dt;
+      kiss.visible=!!target && age<1.52;
+      if(kiss.visible) {
+        const u=still?.47:age/1.52;
+        kiss.position.set(kiss.position.x,(kiss.position.x>0?3.27:4.038)+u*.787,.81);
+        kiss.scale.setScalar(.456*Math.min(1,u*5,(1-u)*4));
+        kiss.rotation.z=.27*Math.sin(u*TAU);
+      }
+      const nestle=still||age>.93?0:Math.sin(Math.PI*age/.93);
+      duck.root.position.y=.913-.118*nestle;
+      bear.root.position.y=.914-.109*nestle;
       trail.visible=lamp.visible && !still && shoot<1.12;
       if(trail.visible){
         for(let i=0;i<trail.count;i++){

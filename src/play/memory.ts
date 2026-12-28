@@ -1,5 +1,6 @@
-/* A few choices and positions, local to this browser. Never store drawings,
- * gestures or times. Keep the most recent change playable even when storage
+/* A few choices and positions, local to this browser. The pin in the art room
+ * separately keeps one picture on request. Never record gestures
+ * or times. Keep the most recent change playable even when storage
  * is disabled or full, and combine a flurry of changes into one small write. */
 const prefix = 'pippop.play.';
 const limit = 512;

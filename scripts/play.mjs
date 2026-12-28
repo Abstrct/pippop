@@ -86,7 +86,8 @@ try {
     await pictures();
     const ids = await page.eval('[...document.querySelectorAll(".play-key")].map(b=>Number(b.dataset.toy))');
     assert.deepEqual(ids,n===3?[25,26,27,28,29,30,31,49,32]:[...Array.from({length:8},(_,i)=>8*n+i+1),[54,52,51,49,50,53][n]]);
-    order.push(...ids);
+    order.push(...ids.flatMap(id=>id===33 ? [33,55] : [id]));
+    assert.ok(await page.eval('!!document.querySelector(".play-bedroom")'));
     await targets('.play-key, .play-pages button');
   }
   await page.clickSel('.play-key[data-toy="41"]');
@@ -144,7 +145,7 @@ try {
   await page.clickSel('.play-next');
   // The arrows must walk pictures in tray order, not link-number order.
   const last=order.at(-1);
-  assert.equal(new Set(order).size,54);
+  assert.equal(new Set(order).size,55);
   await ready(last);
   const keys = '.play-nav button,.play-head button,button[aria-label=Sound]';
   for (const [w,h,mobile] of [[1280,800,false],[390,844,true]]) {
@@ -245,7 +246,7 @@ try {
       assert.deepEqual(errors.slice(0,3),[], 'toy '+id+' '+JSON.stringify(errors.slice(0,3)));
     }
     stats.sort((a,b)=>a-b);
-    console.log(w+'×'+h+' · 54 scenes · '+stats.length+' intervals · median '+stats[stats.length>>1].toFixed(1)+'ms · p95 '+stats[Math.floor(.95*stats.length)].toFixed(1)+'ms');
+    console.log(w+'×'+h+' · 55 scenes · '+stats.length+' intervals · median '+stats[stats.length>>1].toFixed(1)+'ms · p95 '+stats[Math.floor(.95*stats.length)].toFixed(1)+'ms');
   }
   await page.emulateMedia({'prefers-reduced-motion':'reduce'});
   // Allow for the address bar and tab strip. At these short heights
@@ -273,16 +274,16 @@ try {
     if (id!==30) document.querySelector('.play-surface').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   } return true;`,{timeout:30000});
   assert.equal(await page.eval('localStorage.getItem("pippop.music.pegs")'),saved);
-  await page.eval('for (let n=0;n<54;n++) document.querySelector(".play-next").click(); return true;');
+  await page.eval('for (let n=0;n<55;n++) document.querySelector(".play-next").click(); return true;');
   await ready(last);
   assert.ok(await page.eval('!document.body.classList.contains("land-ducks") && !document.querySelector(".play-drawer:not([hidden])")'));
   assert.deepEqual(page.errors(allowed).slice(0,3),[]);
   await page.key('ArrowRight'); await ready(1);
   await page.key('ArrowLeft'); await ready(last);
   // After the complete pass above the die starts a new round. Rapid
-  // rolls must still visit each of the 53 other toys exactly once.
+  // rolls must still visit each of the 54 other toys exactly once.
   const rolls=await page.eval(`const picks=[];
-    for(let i=0;i<53;i++){
+    for(let i=0;i<54;i++){
       document.querySelector('.play-dice').click();
       picks.push(Number(document.querySelector('.play-room').dataset.toy));
     }

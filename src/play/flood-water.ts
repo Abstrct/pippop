@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { geo, plastic, starGeo } from '../world/kit';
 import { Scene, clamp } from './land-kit';
+import { reflectedWater } from './water-play';
 
 const { abs, sin, max, min, round, sqrt, random } = Math;
 const half = 4.09, segments = 42, dx = 2*half/segments;
@@ -8,32 +9,30 @@ export const floor = .25;
 export const full = 2.36;
 
 /** A little wave tank. One line of springs drives the meniscus, the two
- * faces of the water and the floating toys. No reflections or screen reads. */
+ * faces of the water and the floating toys. */
 export function tank(scene: Scene) {
   const h = new Float32Array(segments+1), v = h.slice();
-  const rows = [0x0064eb,0x0baeff,0x18dfef,0xeeffff,0x64ffff,0x00c4ef,0xc1ffff];
+  const rows = [0,.38,.95,1,2,3,4];
   const points = new T.BufferAttribute(new Float32Array((segments+1)*rows.length*3),3);
   points.setUsage(T.DynamicDrawUsage);
-  const colors = new T.BufferAttribute(new Float32Array(points.array.length),3);
+  const uv = new T.BufferAttribute(new Float32Array(points.count*2),2);
   const index:number[]=[];
-  const dye=new T.Color();
   const depth = h.slice();
   for(let i=0;i<=segments;i++) {
     const x=i*dx-half, z=depth[i]=1.45*sqrt(max(0,1-(x/half)**8));
     for(let j=0;j<rows.length;j++) {
       const a=i*rows.length+j;
       points.setXYZ(a,x,0,j<4 ? z : j===4 ? z*.94 : j===5 ? -z*.8 : -z);
-      dye.setHex(rows[j]);colors.setXYZ(a,dye.r,dye.g,dye.b);
+      uv.setXY(a,i/segments,rows[j]);
       if(i<segments && j<rows.length-1) {
         const b=a+rows.length;
         index.push(a,b,b+1,a,b+1,a+1);
       }
     }
   }
-  const water=new T.BufferGeometry().setAttribute('position',points).setAttribute('color',colors).setIndex(index);
-  const volume=new T.Mesh(water,new T.MeshBasicMaterial({
-    vertexColors:true, transparent:true, depthWrite:false, opacity:.53, side:T.DoubleSide, forceSinglePass:true,
-  }));
+  const water=new T.BufferGeometry().setAttribute('position',points).setAttribute('uv',uv).setIndex(index);
+  const surface=reflectedWater('tank');
+  const volume=new T.Mesh(water,surface.material);
   volume.name='high-tide'; volume.frustumCulled=false; volume.renderOrder=2;
   scene.root.add(volume);
   const sample=(x:number)=>clamp(round((x+half)/dx),0,segments);
@@ -64,7 +63,7 @@ export function tank(scene: Scene) {
     }
     points.needsUpdate=true;
   }
-  return {draw,push,at:(x:number)=>h[sample(x)]};
+  return {draw,push,reflect:surface.tick,ripple:surface.ripple,at:(x:number)=>h[sample(x)]};
 }
 
 /** Three kinds of weather. Rain, snow and little golden stars share a

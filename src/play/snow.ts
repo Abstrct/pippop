@@ -4,6 +4,7 @@ import { cast, oval } from '../world/craft';
 import { world } from '../world/world';
 import { P, felt, geo, part, plastic, reducedMotion } from '../world/kit';
 import { Scene, TAU, at, bead, clamp, group, mark, mix, plate, rim, star, studs } from './land-kit';
+import { recall, remember } from './memory';
 import type { Activity, Touch } from './types';
 
 const size=1.09, white=0xf6fcff;
@@ -30,6 +31,19 @@ export function snow(s: Scene): Activity {
   const shell=s.bubble(globe,3.03); shell.position.y=2.71;
   const bear=s.toy(1,1.98,-.05,.94,.51,globe);
   const rig=bear.bear!;
+  // A bubble tossed off Jelly fits inside this much bigger bubble.
+  // Land on the treetops, out of the way of the rolling snowballs.
+  const guest=recall('snowGuest');
+  const rider=guest===1||guest===11||guest===18 ? group(globe,0,0,0,'snow-guest') : undefined;
+  let sail=0, side=-1;
+  if(rider && typeof guest==='number'){
+    rider.name='snow-guest-'+guest;
+    const friend=s.toy(guest,.927,0,-.476,0,rider);
+    friend.root.userData.pick='snow-guest';
+    const orb=s.bubble(rider,.672);
+    orb.userData.pick='snow-guest';
+    remember('snowGuest',null);
+  }
   const scarf=rim(0xef264b,.295,.087,.62);
   const scarfEnd=group(bear.body,-.15,.433,.32);
   scarfEnd.rotation.z=-.21;
@@ -229,7 +243,7 @@ export function snow(s: Scene): Activity {
         else {sprinkle(.18);audio.material('plush',.83);}
       },
     }),
-    targets:()=>[],
+    targets:()=>rider?[rider]:[],
     hint(){
       if(depth===1)return [mark(mound,0,1.71,.89)];
       if(packed<3)return [mark(snowballs[packed].ball),mark(globe,home,seats[packed],1.14)];
@@ -239,6 +253,12 @@ export function snow(s: Scene): Activity {
       return [mark(head)];
     },
     down(p){
+      if(rider && p.key==='snow-guest'){
+        if(sail>=1){side=-side;sail=0;}
+        ctx.sound('boing');ctx.invite?.(34);
+        sprinkle(.14);
+        return;
+      }
       follow(p);rest=0;
       const {x,y}=hand;
       // The hand at the loose ball has priority over hands stirring the
@@ -288,6 +308,14 @@ export function snow(s: Scene): Activity {
       const gust=unit(Math.abs(wind)/7);
       if(!still){fall+=dt*(1-3.77*gust);spin+=dt*(wind+.065);}
       weather.tick(dt,fall,spin,gust,fingers.size>0);
+      if(rider){
+        const flying=sail<1;
+        sail=still?1:unit(sail+dt*1.09);
+        const f=ease(sail),arc=Math.sin(Math.PI*f);
+        rider.position.set(side*1.414*(f*2-1),mix(3.9-side*.286,3.9+side*.286,f)+.904*arc,.036+.532*arc);
+        rider.rotation.set(0,-side*.255,still?0:.093*Math.sin(t*3)+arc*side*.452);
+        if(flying && sail===1)poof(rider.position.x,rider.position.y-.461,.19);
+      }
       globe.rotation.z=still?0:Math.sin(t*8)*.041*gust;
 
       rest=fingers.size?0:rest+dt;

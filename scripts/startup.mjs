@@ -57,7 +57,7 @@ function clean(p) {
 
 try {
   const rates = (process.env.STARTUP_CPU || '4').split(',').map(Number);
-  for (const rate of rates) for (const hash of ['', '#/play/3', '#/play/4', '#/play/6', '#/play/10', '#/play/11', '#/play/14', '#/play/17', '#/play/18', '#/play/20', '#/play/29', '#/play/30', '#/play/32', '#/play/34', '#/play/49', '#/play/50', '#/play/51', '#/play/52', '#/play/53', '#/play/54', '#/play/show-8']) {
+  for (const rate of rates) for (const hash of ['', '#/play/3', '#/play/4', '#/play/6', '#/play/10', '#/play/11', '#/play/14', '#/play/17', '#/play/18', '#/play/20', '#/play/29', '#/play/30', '#/play/31', '#/play/32', '#/play/34', '#/play/41', '#/play/44', '#/play/49', '#/play/50', '#/play/51', '#/play/52', '#/play/53', '#/play/54', '#/play/55', '#/play/show-8']) {
     const p = await page();
     await p.send('Emulation.setCPUThrottlingRate',{rate});
     if (rate > 1) await p.send('Network.emulateNetworkConditions',{
@@ -86,7 +86,7 @@ try {
     `);
     const { files, ...timing } = stats;
     assert.equal(new Set(files).size,files.length,'duplicate startup request');
-    if (!hash) assert.ok(!files.some(f=>/^(antics|big-yawn|red-button|little-gifts|animal-voices|land-jelly|magic|mess|express|factory|flood|machine|giant)-/.test(f)),'optional play delayed the parcel');
+    if (!hash) assert.ok(!files.some(f=>/^(antics|big-yawn|red-button|little-gifts|animal-voices|land-jelly|magic|mess|express|factory|flood|machine|giant|bedroom|water-play|build-treat|easel-pin)-/.test(f)),'optional play delayed the parcel');
     if (!hash) {
       // Give the parcel a moment on screen, then measure the actual
       // Play tap including any preparation still unfinished at that time.

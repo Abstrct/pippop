@@ -45,10 +45,11 @@ if (first === 'play') {
   void loadToy(family(num)).catch(() => {});
 }
 
-/** Only the red Play button's destination, after the parcel is on screen. */
-export function preparePlay() {
+/** Warm the red Play button after the parcel appears. Other toys only
+ * get a head start once the returning child reaches for their picture. */
+export function preparePlay(id=4) {
   const network = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   if (network?.saveData || document.hidden) return;
   void loadRoom('play').catch(() => {});
-  void loadToy('bear').catch(() => {});
+  void loadToy(family(id)).catch(() => {});
 }

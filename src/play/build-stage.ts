@@ -42,10 +42,16 @@ interface Player {
   elapsed:number;
   duration:number;
 }
-function pose(p:Player,t:number) {
+function pose(p:Player,t:number,duet:boolean) {
   const moves=p.routine;
   if(!moves.length) {
     const phase=PI*2*t;
+    // The two hand-built performers turn in for a kiss, then spring apart.
+    if(duet && p.i<2) {
+      const inward=p.i===0?1:-1;
+      const meet=sin(phase*.5)**4;
+      return {x:seat(p.i)+inward*(.52*meet-.13*sin(phase)),y:rest+.57*Math.abs(sin(phase))};
+    }
     return {x:seat(p.i)+.31*sin(phase),y:rest+.675*Math.abs(sin(phase))};
   }
   const step=t*moves.at(-1)!.time;
@@ -67,18 +73,27 @@ export function make(ctx:PlayContext):Activity {
   // old choices keep their meanings and a shelf visit never loses its lead.
   const troupes=regular.slice();
   const animal=ctx.lead ? undefined : factoryChoice();
-  let guest:(()=>Puppet)|undefined;
+  let guest:((type:number)=>Puppet)|undefined;
+  let duet=false;
   if(animal) {
     // Open immediately, even if these optional parts take a long time.
     void import('./factory-puppet').then(({puppet})=>{
-      guest=()=>puppet(animal);
+      const friend=recall('factory.friend');
+      duet=Array.isArray(friend) && friend.length===3 &&
+        friend.every(k=>Number.isInteger(k) && k>=0 && k<4) && friend.some((k,i)=>k!==animal[i]);
+      guest=type=>{
+        const other=type===-1 && Array.isArray(friend);
+        const toy=puppet(other?friend:animal);
+        if(other)toy.root.name='animal-friend';
+        return toy;
+      };
     },()=>{ /* The original eight troupes still work offline. */ });
   }
   const rack=new Map<number,Puppet>();
   function puppet(type:number,parent:T.Group) {
     let toy=rack.get(type);
     if(!toy) {
-      toy=type===0 && guest ? guest() : makeToy(type);
+      toy=type<=0 && guest ? guest(type) : makeToy(type);
       rack.set(type,toy);
     }
     parent.add(toy.root);
@@ -89,7 +104,9 @@ export function make(ctx:PlayContext):Activity {
     return toy;
   }
   const saved=recall('cast'), lead=ctx.lead;
-  const regularCast=typeof saved==='number' && Number.isInteger(saved) && !!regular[saved];
+  // Following the Factory photograph is a request to see that animal.
+  // An ordinary visit still opens the child's chosen cast.
+  const regularCast=ctx.invitedBy!==51 && typeof saved==='number' && Number.isInteger(saved) && !!regular[saved];
   let set=regularCast ? saved : 0;
   if(lead)set=Math.max(0,troupes.findIndex(group=>group.includes(lead)));
   let opening=set;
@@ -218,7 +235,7 @@ export function make(ctx:PlayContext):Activity {
       // Never swap a puppet under a finger, during a curtain change, or
       // after the first demonstration. Late guests join the next rotation.
       if(guest && troupes.length===regular.length && !change) {
-        troupes.push([11,0,1]);
+        troupes.push([duet?-1:11,0,1]);
         if(!regularCast && !touched && t<2.2) {
           centre=true;
           opening=regular.length;
@@ -258,11 +275,13 @@ export function make(ctx:PlayContext):Activity {
           confetti(root,new T.Vector3(0,4.232,1.533),{n:23,stars:true,power:2.14});
         }
       }
+      const pair=duet && set===regular.length && playing>0 &&
+        !players.some(a=>a.i<2 && (a.take || a.routine.length));
       for(const actor of players) {
         const {i,stage:stand,toy,rod,shadow}=actor;
         const v=stand.position;
         actor.bounce=Math.max(0,actor.bounce-dt*2.21);
-        let tilt=0;
+        let tilt=0, turnIn=0;
         if(!actor.take){
           let x=seat(i), y=rest;
           if(actor.duration){
@@ -271,7 +290,8 @@ export function make(ctx:PlayContext):Activity {
             if(prev<=0 && actor.elapsed>0 && playing>0)call(actor);
             const progress=clamp(actor.elapsed/actor.duration,0,1);
             if(!still) {
-              const now=pose(actor,progress);
+              const now=pose(actor,progress,pair);
+              if(pair && i<2)turnIn=(i===0?.48:-.71)*sin(PI*progress)**2;
               x=now.x;y=now.y;
             } else if(progress>.2 && progress<.8) y=rest+.198;
             if(progress>=1) actor.duration=0;
@@ -284,7 +304,7 @@ export function make(ctx:PlayContext):Activity {
           v.z+=k*((i===1?.226:-.166)-v.z);
         }
         toy.tick(t,dt);
-        toy.root.rotation.set(0,-v.x*.153,still?0:tilt+.061*cos(t*2.221+i));
+        toy.root.rotation.set(0,-v.x*.153+turnIn,still?0:tilt+.061*cos(t*2.221+i));
         // The flying toys bob above their origins. Seat the stick inside
         // each body rather than leaving a gap under a kite or saucer.
         const reach=toy.typeId===6?.809:Math.min(.449,actor.height*.351);

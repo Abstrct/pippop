@@ -97,8 +97,15 @@ export function pocket(id:number, root:T.Group, layer:T.Group, head:HTMLElement,
     const scale=stored?.topping==null ? .516 : .405;
     return under(sample,r.x+r.width*(.5+scale),r.y+r.height*.148).distanceTo(lip);
   }
-  function over(x:number,y:number) {
-    const r=rect(), d=Math.max(39,r.width*.84);
+  // A thumb often rolls a few pixels as it lifts. Once the seam has
+  // lit up, give that same finger a little extra room for the release.
+  let nearUntil=0, nearFinger:number|undefined;
+  function clearTracking(){
+    nearFinger=undefined;
+    button.classList.remove('hungry');
+  }
+  function over(x:number,y:number,grace=0) {
+    const r=rect(), d=Math.max(39,r.width*.84)+grace;
     return Math.hypot(x-(r.x+r.width/2),y-(r.y+r.height/2))<d;
   }
   function pulse() {
@@ -170,7 +177,7 @@ export function pocket(id:number, root:T.Group, layer:T.Group, head:HTMLElement,
     returning=undefined;
     if (grip&&phase==='held') phase=stored?'peek':'empty';
     grip=undefined;
-    button.classList.remove('hungry');
+    clearTracking();
     frame=undefined;
   }
   button.onpointerdown=e=>{
@@ -349,12 +356,16 @@ export function pocket(id:number, root:T.Group, layer:T.Group, head:HTMLElement,
       if (cancelled || !rider) return;
       if (stored) drop(); else reclaim();
     },
-    tracking(x:number,y:number) {
-      button.classList.toggle('hungry',over(x,y));
+    clearTracking,
+    tracking(id:number,x:number,y:number) {
+      const inside=over(x,y), now=performance.now();
+      if(inside){nearFinger=id;nearUntil=now+115;}
+      button.classList.toggle('hungry',inside || (nearFinger===id && now<nearUntil && over(x,y,14)));
     },
     tuck(p:Touch,x:number,y:number,sx:number,sy:number) {
-      button.classList.remove('hungry');
-      if (grip || liftingRider!==undefined || !over(x,y)) return false;
+      const grace=nearFinger===p.id && performance.now()<nearUntil ? 14 : 0;
+      clearTracking();
+      if (grip || liftingRider!==undefined || !over(x,y,grace)) return false;
       if(returning===p.id && stored) {
         if(phase!=='peek')returnHome();
         returning=undefined;

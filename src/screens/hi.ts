@@ -3,6 +3,10 @@
 import { h, clear, bubble } from '../core/dom';
 import { icon } from '../ui/icons';
 import { world } from '../world/world';
+import { preparePlay } from '../launch';
+import { recall } from '../play/memory';
+import { choice, toys } from '../play/catalog';
+import { playPhoto } from '../ui/play-photo';
 import { helloStage } from '../world/hello';
 import logo from '../ui/wordmark.svg';
 import { loadPlayer, player } from '../session';
@@ -52,6 +56,16 @@ export function hi(ctx: Ctx): Screen {
           h('span', { class: 'play-mark', 'aria-hidden': 'true' }), 'Play'),
         h('a', { class: 'pill big look-btn', href: '#/sky', 'aria-label': 'Look' },
           h('i',{class:'ic room-art','aria-hidden':'true',style:{'--room':'33.3333%'}}), h('span', null, 'Look'))));
+    const last=recall('lastToy');
+    if (!resume && typeof last==='string') {
+      const {num,lead}=choice(last);
+      if (num!==4 && (lead || last===String(num))) {
+        const again=h('a',{class:'hello-again', href:'#/play/'+last,
+          'aria-label':'Play again · '+toys[num-1][0]},playPhoto(num));
+        again.onpointerdown=again.onfocus=()=>preparePlay(num);
+        bottom.querySelector('.start-btn')?.after(again);
+      }
+    }
     if (!resume) bottom.append(h('button', { type: 'button', class: 'pill return-btn', disabled: busy, 'aria-label': 'Words (I have a pet)', onclick: back }, icon('words', 30), 'Words'));
   }
 

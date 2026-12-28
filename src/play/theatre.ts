@@ -6,7 +6,7 @@ import { P, geo, part, plastic, reducedMotion, sharedGeometry, sharedMaterial, s
 import { block, cast, cutout, joint, oval, pi, sheet, tau } from '../world/craft';
 import { group } from './land-kit';
 import { printMap } from './network-finish';
-import { scenery } from './paper';
+import { stagePicture } from './paper';
 
 const gold = 0xffba28, pine = 0x008898, ruby = 0xbb0638;
 const {sin,cos} = Math;
@@ -180,11 +180,15 @@ function backdrop(root:T.Group, drawing:HTMLCanvasElement) {
   // A little bleed behind the curtains keeps the top of a rainbow in view.
   map.offset.set(-.04,-.074);
   map.repeat.x=1.08;
-  const fabric=new T.PlaneGeometry(7.75,4.46);
-  // Fall off towards the footlights so the performers read against the paint.
-  fabric.setAttribute('color',new T.Float32BufferAttribute([
-    .98,.95,1, .98,.95,1, .23,.21,.38, .23,.21,.38,
-  ],3));
+  const fabric=new T.PlaneGeometry(7.75,4.46,18,4);
+  // A little shade cast by the folds at each edge, deepening at the
+  // footlights. Leave enough headroom for the spotlights over pale skies.
+  const tint=[];
+  for(let j=0;j<=4;j++)for(let i=0;i<=18;i++) {
+    const falloff=1-.46*((i-9)/9)**4, y=1-j/4;
+    tint.push((.17+.52*y)*falloff,(.161+.509*y)*falloff,(.293+.487*y)*falloff);
+  }
+  fabric.setAttribute('color',new T.Float32BufferAttribute(tint,3));
   const paper=part(fabric,new T.MeshBasicMaterial({map,vertexColors:true}),0,0,-1.122);
   const rail=cast('stage:roller',g=>{
     g.add(part(geo.cyl(.089,.089,7.66,24),plastic(gold)).rotateZ(pi/2));
@@ -213,14 +217,68 @@ function backdrop(root:T.Group, drawing:HTMLCanvasElement) {
   };
 }
 
+// A tiny winged paint puff in the last dab's colour flies out from behind
+// the paper for the opening number. No stroke data leaves the easel.
+function encore(root:T.Group, colour:number) {
+  const puff=joint(root);
+  puff.name='paint-puff';
+  puff.visible=false;
+  const face=cast('stage:puff:'+colour,g=>{
+    const icing=new T.Color(colour).lerp(new T.Color(P.cream),.29).getHex();
+    for(let i=0;i<10;i++) {
+      const a=i*tau/10;
+      g.add(oval(i%2?colour:icing,.44*cos(a),.38*sin(a),-.05,.17,.171,.15,8));
+    }
+    g.add(oval(colour,0,0,0,.493,.445,.311),
+      oval(P.ink,0,-.146,.301,.099,.083,.024,10),
+      oval(0xff6788,0,-.18,.326,.06,.032,.012,8));
+    for(const d of [-1,1]) {
+      const x=d*.179;
+      g.add(oval(icing,.103*d,.493,-.04,.082,.198,.083,10).rotateZ(-d*.41),
+        oval(P.white,x,.078,.273,.135,.155,.086,10),
+        oval(P.ink,x,.052,.342,.095,.112,.05,10),
+        oval(P.white,x-.033,.093,.388,.031,.034,.017,8),
+        oval(P.pink,d*.312,-.101,.237,.082,.05,.037,8));
+    }
+  });
+  face.castShadow=false;
+  puff.add(face);
+  const wings=[-1,1].map(d=>{
+    const wing=cast('stage:wing',g=>{
+      g.add(oval(P.cream,.127,0,0,.218,.104,.099,10),oval(P.cream,.111,-.105,0,.169,.088,.082,10));
+    });
+    wing.castShadow=false;
+    wing.position.set(.411*d,-.034,.105);
+    wing.scale.x=d;
+    puff.add(wing);
+    return wing;
+  });
+  let start=0;
+  return (t:number,playing:number)=>{
+    if(!playing){puff.visible=false;return;}
+    if(!puff.visible)start=t;
+    puff.visible=true;
+    const still=reducedMotion(), age=still?0:t-start;
+    const k=still?1:T.MathUtils.smootherstep(Math.min(age,playing),0,.266);
+    const x=still?0:1.044*sin(age*3.31);
+    puff.position.set(x,4.18+.147*sin(age*8),-.617);
+    puff.rotation.z=-.14*x;
+    puff.scale.setScalar(.666*k);
+    for(const wing of wings)wing.rotation.z=wing.scale.x*(.32+.482*sin(age*21));
+  };
+}
+
 export function theatre(root:T.Group) {
   const top=cabinet(root);
   const screen = part(sharedGeometry('stage:flat',()=>new T.PlaneGeometry(8.019,4.84)),
     sharedMaterial('stage:sky:0',()=>print(0)),0,3.009,-1.133);
   screen.castShadow=screen.receiveShadow=false;
   root.add(screen);
-  const drawing=scenery();
-  const painting=drawing && backdrop(root,drawing);
+  let painting:ReturnType<typeof backdrop>|undefined, puff:ReturnType<typeof encore>|undefined;
+  const stop=stagePicture((drawing,colour)=>{
+    painting=backdrop(root,drawing);
+    if(colour!==undefined)puff=encore(root,colour);
+  });
   const panels=[drape(root,-1),drape(root,1)];
   const play=group(root,0,.71,1.408,'play');
   play.add(cast('stage:go',g=>{
@@ -249,12 +307,30 @@ export function theatre(root:T.Group) {
       fill.addColorStop(1,'#fff9b900');
       x.fillStyle=fill;x.fillRect(0,0,96,96);
     });
-    return new T.MeshBasicMaterial({map,blending:T.AdditiveBlending,transparent:true,depthWrite:false,opacity:.55});
+    return new T.MeshBasicMaterial({map,blending:T.AdditiveBlending,transparent:true,depthWrite:false,opacity:.384});
   });
-  const spots=Array.from({length:3},()=>{
+  // Soft cones cast on the flat. The lamp stays attached to the valance
+  // as the child sweeps the pool around with the puppet. No extra passes.
+  const beam=sharedMaterial('stage:lamp',()=>{
+    const map=printMap(96,128,x=>{
+      for(let y=0;y<128;y++) {
+        const t=y/128, r=9+39*t;
+        const g=x.createLinearGradient(48-r,0,48+r,0);
+        g.addColorStop(0,'#fff4ca00');g.addColorStop(.21,'#fff4caad');
+        g.addColorStop(.5,'#fff4caee');g.addColorStop(.79,'#fff4caad');g.addColorStop(1,'#fff4ca00');
+        x.globalAlpha=(1-t)**.72;
+        x.fillStyle=g; x.fillRect(0,y,96,1);
+      }
+    });
+    return new T.MeshBasicMaterial({map,blending:T.AdditiveBlending,transparent:true,depthWrite:false,opacity:.207});
+  });
+  const spots=Array.from({length:3},(_,i)=>{
     const light=part(sharedGeometry('stage:pool',()=>new T.PlaneGeometry(3.28,3.28)),glow);
     light.castShadow=light.receiveShadow=false;root.add(light);
-    return light;
+    const cone=part(sharedGeometry('stage:cone',()=>new T.PlaneGeometry(3.29,4.41).translate(0,-2.205,0)),
+      beam,(i-1)*2.53,5.23,-1.104);
+    cone.castShadow=cone.receiveShadow=false;root.add(cone);
+    return {light,cone};
   });
   return {play,top,
     targets:[play,top,...panels.map(p=>p.curtain)],
@@ -262,13 +338,17 @@ export function theatre(root:T.Group) {
       screen.material=sharedMaterial('stage:sky:'+theme,()=>print(theme));
     },
     spot(i:number,v:T.Vector3,on:boolean) {
-      const light=spots[i];
-      light.visible=on;
+      const {light,cone}=spots[i];
+      light.visible=cone.visible=on;
       light.position.set(v.x,Math.min(3.854,v.y+.883),-1.112);
+      const dx=v.x-cone.position.x, dy=cone.position.y-light.position.y;
+      cone.rotation.z=Math.atan2(dx,dy);
+      cone.scale.y=Math.max(1,Math.hypot(dx,dy)/3.14);
     },
-    dispose(){painting?.dispose();},
+    dispose(){stop();painting?.dispose();},
     tick(t:number,closed:number,playing:number,cue:number,first:boolean,mask:number) {
       painting?.tick(t,first);
+      puff?.(t,first?playing:0);
       for(const {curtain,cloth,tieback,fringe} of panels) {
         cloth.morphTargetInfluences![0]=closed;
         fringe.scale.x=1+2.4176*closed;

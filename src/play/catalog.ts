@@ -16,6 +16,7 @@ export const toys = [
   ['Glorious mess','tub','paint'],
   ['Pippop Express','choo','paint'], ['Animal factory','funny','duck'], ['Flood','cloud','tub'],
   ['Everything machine','cog','marbles'], ['Giant behind the glass','bear','cloud'],
+  ['Bear’s bedroom','moon','bear'],
 ];
 // Clockwise around the hoop. The cub is the hanging charm, distinct from Bear.
 export const mobilePets = ['fox','mouse','frog','bunny','kitten','chick','panda','cub'] as const;
@@ -24,6 +25,7 @@ const individual = ['blocks','marbles','gears','treat','face','beads','garden','
 export const sets = ['bear','bubble','gift','music','choo','make'];
 type Maker = (ctx: PlayContext) => Activity;
 export const factories: Record<string, () => Promise<Maker>> = {
+  bedroom: () => import('./bedroom').then(m => m.make),
   yawn: () => import('./big-yawn').then(m => m.make),
   red: () => import('./red-button').then(m => m.make),
   gifts: () => import('./little-gifts').then(m => m.make),
@@ -51,6 +53,7 @@ export const factories: Record<string, () => Promise<Maker>> = {
   network: () => import('./network').then(m => m.network),
 };
 export function family(id: number) {
+  if (id === 55) return 'bedroom';
   if (id === 3) return 'yawn';
   if (id === 17) return 'red';
   if (id === 18) return 'gifts';

@@ -4,6 +4,7 @@ import { cast, turned } from '../world/craft';
 import { small } from '../world/small';
 import { P, geo, glass, part, plastic, reducedMotion } from '../world/kit';
 import { Scene, TAU, bead, clamp, group, handle, mark, mix, plate, rim, shade, star } from './land-kit';
+import { remember } from './memory';
 import type { PlayContext, Activity } from './types';
 
 function topping(index:number){
@@ -163,7 +164,7 @@ function jelly(s: Scene): Activity {
     const pad=group(badge,0,0,.063,'badge'+i);
     handle(pad,0,0,0,.53,.466,.18);
     const shadow=shade(plateTop,1.12,home,base,.18);
-    return {home,toy,podium,grip,glow,badge,pad,shadow,x:home,offset:0,lift:0,vy:0,vx:0,press:0,held:false,
+    return {id,home,toy,podium,grip,glow,badge,pad,shadow,x:home,offset:0,lift:0,vy:0,vx:0,press:0,held:false,
       energy:0,flash:0,lit:false};
   });
   const bright=plastic(0xffc918,{glow:.51}),pale=plastic(0xfff4ec);
@@ -408,6 +409,12 @@ function jelly(s: Scene): Activity {
       if(!h.grouped&&!goal&&!reducedMotion()&&push>.93)duet=h.index||1;
       c.vx=p.age-h.time<.114?h.vx:0;
       const flick=p.age-h.time<.114?abs(h.vy)/9:0;
+      // Only a child's own big spring or toss sends a bubble to the
+      // snow globe. A rally or the idle demonstration never posts one.
+      if(!h.grouped && (push>.93 || p.dy>1.12)){
+        remember('snowGuest',c.id);
+        ctx.invite?.(32);
+      }
       launch(h.index,max(.61,push,flick));
     },
     tick(t,dt){

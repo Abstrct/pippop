@@ -15,6 +15,7 @@ import logo from '../ui/wordmark.svg';
 import { primeSound, soundBox } from '../play/sound';
 import { travellingFriends } from '../play/travellers';
 import { showGesture, touchFeedback } from '../play/gesture';
+import { remember } from '../play/memory';
 import { visitBook, backFromBook } from '../play/book-trip';
 import { tray, invitation, picture, stepToy, trayFor } from '../play/tray';
 import { toys, family, choice, mobilePets } from '../play/catalog';
@@ -76,7 +77,7 @@ export function play(ctx: Ctx): Screen {
   const prev = button('Previous toy','play-prev turn-prev',() => turn(-1));
   const surprise = button('Surprise','play-dice',roll,icon('dice',40));
   const nav = h('nav',{class:'play-nav','aria-label':'Playroom'},prev,choose,next,surprise);
-  const picker = tray(n => { void select(n); surface.focus({preventScroll:true}); },close,shelf=>{
+  const picker = tray((n,source) => { void select(n,undefined,source); surface.focus({preventScroll:true}); },close,shelf=>{
     const shortcut=drawer.querySelector<HTMLElement>('.play-visit');
     visitBook({link,num:id,shelf,origin,visit:shortcut ? Number(shortcut.dataset.visit) : undefined});
     ctx.go('#/book');
@@ -129,12 +130,14 @@ export function play(ctx: Ctx): Screen {
        9.3, 7.9, 8.1,10.4, 9.3,10.4, 9.8, 7.9,
        8.9,10.4,10.4,10.4,10.4, 9.1,10.4,10.4,
        9.8, 9.8, 9.8, 9.8, 9.8, 9.8, 9.8, 9.8,
-       9.8, 10.4, 9.6, 10.2, 9.8, 9.4,
+       9.8, 10.4, 9.6, 10.2, 9.8, 9.4, 10.4,
     ][id-1] ?? 10.42;
     // Lift shorter scenes away from the controls, keeping the lens angle.
     const lift = [1,4,5,6,7,8,9,12,16,17,18,19,20,23,27,29,31,33,35,36,38,39,41,47].includes(id) ? .77 : .27;
     // Leave air between the mobile's rainbow and the wordmark.
-    const offset = id===37 ? -.03 : lift;
+    // Duck sits on the awning. Leave space for the order when the
+    // phone turns sideways and the arrows move off the bottom edge.
+    const offset = id===44 ? -.65 : id===37 ? -.03 : lift;
     view.look.y = 2.02-offset;
     view.pos.y = 4.4-offset;
   }
@@ -146,7 +149,7 @@ export function play(ctx: Ctx): Screen {
       // Fit the drum in the gap, allowing for the rim coming towards the lens.
       const edge = Math.max(top.right,innerWidth-rail.left) + 4;
       const gap = Math.max(innerWidth/2,innerWidth-2*edge,1);
-      view.fitHeight = Math.max(10.93,10.25*(innerHeight-8)/gap);
+      view.fitHeight = Math.max(id===44?11.56:10.93,10.25*(innerHeight-8)/gap);
       world.frameInset(4,4);
     } else {
       view.fitHeight = id===37 ? 10.29 : 9.98;
@@ -197,7 +200,7 @@ export function play(ctx: Ctx): Screen {
     cancel(); voice?.stop();
     if (retry) retry.hidden = true;
     showedTray = true;
-    picker.open(at,extras?.patch?.button.dataset,shelf,visit);
+    picker.open(at,extras?.patch?.button.dataset,shelf,visit ?? suggested);
     trayMode(true);
     audio.chime('boing');
   }
@@ -284,10 +287,11 @@ export function play(ctx: Ctx): Screen {
     }
     void select(choices[Math.floor(Math.random()*choices.length)]);
   }
-  let postcard:HTMLElement|undefined;
-  function invite() {
+  let postcard:HTMLElement|undefined, suggested:number|undefined;
+  function invite(toy?:number) {
+    suggested=toy;
     const pocket=extras?.patch?.button.dataset;
-    const dest=invitation(id,pocket?.contains,pocket?.aboard);
+    const dest=toy ?? invitation(id,pocket?.contains,pocket?.aboard);
     if(!dest || dest===id || postcard?.dataset.card===String(dest))return;
     postcard?.remove();
     postcard=picture(dest);
@@ -298,7 +302,7 @@ export function play(ctx: Ctx): Screen {
     released=time;
   }
   function showChoice(num:number,lead?:number) {
-    postcard?.remove();postcard=undefined;
+    postcard?.remove();postcard=undefined;suggested=undefined;
     id = num;
     visited.add(num);
     link = '#/play/'+(!lead ? num : num===37 ? 'mobile-'+mobilePets[lead-1] : 'show-'+lead);
@@ -313,7 +317,7 @@ export function play(ctx: Ctx): Screen {
     world.use(null,{instant:true});
     world.scene.background = normal;
   }
-  async function select(num:number,lead?:number) {
+  async function select(num:number,lead?:number,invitedBy?:number) {
     // Home or browser Back can have happened before the next room mounts.
     if (link && link !== location.hash) return;
     const fromTrain = mounted?.num===35 || mounted?.num===50;
@@ -380,7 +384,9 @@ export function play(ctx: Ctx): Screen {
         preparePrograms: [22, 35, 48].includes(num),
       });
       activity = active = make({
-        root,drum,id:num,lead,gone:()=>world.current?.group!==group,
+        root,drum,id:num,lead,invitedBy,
+        invite:toy=>{ if (world.current?.group===group && id===num) invite(toy); },
+        gone:()=>world.current?.group!==group,
         paused:()=>!active || !world.ok || document.hidden || !drawer.hidden,
         visitor:() => playmates?.duck?.point() ?? friend?.position(),
         guiding:()=>!!demo,
@@ -408,7 +414,7 @@ export function play(ctx: Ctx): Screen {
         showChoice(mounted.num,mounted.lead);
       } else {
         clearStage();
-        retry = button('Try again','play-retry',()=>select(num,lead),picture(num));
+        retry = button('Try again','play-retry',()=>select(num,lead,invitedBy),picture(num));
         el.insertBefore(retry,head);
       }
       open(num);
@@ -433,7 +439,19 @@ export function play(ctx: Ctx): Screen {
     const {x,y} = project(h);
     return onStage(x,y);
   }
+  // Merely passing a toy with the arrows, or loading Tickles on the
+  // way to the drawer, must not replace the child's last choice.
+  let remembered='';
+  function keepPlace() {
+    if (!active || !link || remembered===link || !drawer.hidden) return;
+    remembered=link;
+    remember('lastToy',link.slice('#/play/'.length));
+  }
+  el.addEventListener('pointerdown',e=>{
+    if (e.target===surface || extras?.patch?.button.contains(e.target as Node)) keepPlace();
+  },true);
   function down(p: Touch) {
+    keepPlace();
     wake(); played = true; hints = 0; released = time; if (id === 36) voice?.sound('parade');
     active?.down?.(p);
   }
@@ -444,6 +462,7 @@ export function play(ctx: Ctx): Screen {
     feedback.begin(e.pointerId,e.clientX,e.clientY);
     const start = point(e);
     const p = {...start,id:e.pointerId,key:world.hit(e.clientX,e.clientY,e.pointerType==='touch'),dx:0,dy:0,age:0,count:fingers.size+1};
+    if (fingers.size) extras?.patch?.clearTracking();
     const guest = !!(extras?.down(p) || visitor?.down(p));
     fingers.set(e.pointerId,{start,point:p,time:performance.now(),moved:false,guest});
     if (guest) wake();
@@ -460,14 +479,14 @@ export function play(ctx: Ctx): Screen {
     if (!end) {
       // The painter already leaves a bright mark at the fingertip.
       if (id!==11) feedback.drag(e.pointerId,e.clientX,e.clientY);
-      if (!f.guest && p.count===1 && f.moved) extras?.patch?.tracking(e.clientX,e.clientY);
+      if (!f.guest && p.count===1 && f.moved) extras?.patch?.tracking(p.id,e.clientX,e.clientY);
       visitor?.move(p);
       if (!f.guest) active?.move?.(p);
       return;
     }
     feedback.end(e.pointerId);
     fingers.delete(e.pointerId); released = time; wake();
-    if (cancelled || fingers.size) extras?.patch?.button.classList.remove('hungry');
+    if (cancelled || fingers.size) extras?.patch?.clearTracking();
     if (!cancelled && !f.guest && !fingers.size && f.moved && extras?.patch) {
       const src=project(f.start);
       if (extras.patch.tuck(p,e.clientX,e.clientY,src.x,src.y)) cancelled=true;
